@@ -145,7 +145,7 @@ function ui(){const t=T[c.lang];document.documentElement.lang=c.lang;
  $("#url").placeholder={yt:"https://youtube.com/watch?v=…",tw:"https://twitch.tv/…/clip/…",gd:"https://drive.google.com/…"}[c.tab];
  $("#key").value=c.key;$("#model").value=c.model;$("#dl").innerHTML=MD[c.provider].map(m=>`<option value="${m}">`).join("");
  $$(".chips[data-k]").forEach(g=>g.querySelectorAll("button").forEach(b=>{const s=g.dataset.k in c?c:st;b.classList.toggle("on",b.dataset.v==s[g.dataset.k])}));
- $$(".thumb").forEach(b=>b.classList.toggle("on",b.dataset.l===st.layout));$$("#clips button").forEach(b=>b.textContent=t.pick);paint()}
+ $$(".thumb").forEach(b=>b.classList.toggle("on",b.dataset.l===st.layout));$$("#clips button").forEach(b=>b.textContent=t.pick);$$("#clips .clip").forEach((d,i)=>{const k=clips[i],en=c.lang==="en";if(!k)return;d.querySelector("b").textContent=en&&k.title_en||k.title;d.querySelector("p").textContent=en&&k.reason_en||k.reason;const p=d.querySelector(".pbtn");if(p)p.textContent=t.play});paint()}
 $$(".chips[data-k]").forEach(g=>g.onclick=e=>{const b=e.target.closest("button");if(!b)return;const k=g.dataset.k,s=k in c?c:st;s[k]=b.dataset.v;
  if(k==="provider")c.model=MD[c.provider][0];save();ui()});
 $("#th").onclick=e=>{const b=e.target.closest(".thumb");if(b){st.layout=b.dataset.l;ui()}};
@@ -172,7 +172,7 @@ addEventListener("pointerup",()=>dg=null);
 $("#find").onclick=async()=>{const t=T[c.lang],url=$("#url").value.trim();if(!url)return msg(t.needurl,1);if(!c.key)return msg(t.needkey,1);
  msg(t.busy);$("#clips").innerHTML="";$("#lay").hidden=true;
  try{const d=await api("/api/analyze",{url,provider:c.provider,key:c.key,model:c.model,dur:c.dur,query:$("#q").value,lang:c.lang});clips=d.clips;url0=url;msg(d.title+(d.channel?" · "+d.channel:""));showTags(d.hashtags||[]);
-  $("#clips").innerHTML=clips.map((k,i)=>`<div class="clip"><b>${esc(k.title)}</b><span>${mm(k.start)}–${mm(k.end)} · ${esc(k.score)}/10</span><p>${esc(k.reason)}</p><button data-i="${i}">${t.pick}</button><i class="pbtn" data-p="${i}">${t.play}</i></div>`).join("")}catch(e){msg(e.message,1)}};
+  $("#clips").innerHTML=clips.map((k,i)=>`<div class="clip"><b>${esc(c.lang==="en"&&k.title_en||k.title)}</b><span>${mm(k.start)}–${mm(k.end)} · ${esc(k.score)}/10</span><p>${esc(c.lang==="en"&&k.reason_en||k.reason)}</p><button data-i="${i}">${t.pick}</button><i class="pbtn" data-p="${i}">${t.play}</i></div>`).join("")}catch(e){msg(e.message,1)}};
 $("#clips").onclick=async e=>{const b=e.target.closest("button");if(!b)return;cur=clips[b.dataset.i];msg(T[c.lang].frame);
  try{const d=await api("/api/frame",{url:url0,t:+cur.start+2});await new Promise((ok,no)=>{img.onload=ok;img.onerror=no;img.src=d.img});
   S.width=img.naturalWidth;S.height=img.naturalHeight;$("#lay").hidden=false;ui();$("#lay").scrollIntoView({behavior:"smooth"});msg("")}catch(x){msg(x.message,1)}};
