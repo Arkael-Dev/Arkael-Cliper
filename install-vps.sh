@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Arkael Clipper - pasang otomatis di VPS Ubuntu/Debian (server + login + tunnel Cloudflare)
+# Opsional notifikasi Telegram: tambahkan TG_TOKEN='...' TG_CHAT='...' setelah PASS=...
 # Pakai:  curl -fsSL https://raw.githubusercontent.com/Arkael-Dev/Arkael-Cliper/main/install-vps.sh | sudo env PASS='KataSandiWeb' bash
 set -euo pipefail
 
@@ -68,6 +69,54 @@ systemctl daemon-reload
 systemctl enable --now clipweb
 systemctl restart caddy
 systemctl enable --now cftunnel
+
+echo "==> Pembersihan otomatis (hasil render lebih dari 24 jam dihapus)"
+apt-get install -y cron
+cat >/etc/cron.d/clipweb-clean <<'EOF'
+0 * * * * root find /home/clip/clipweb/out -type f -mmin +1440 -delete 2>/dev/null
+EOF
+
+if [ -n "${TG_TOKEN:-}" ] && [ -n "${TG_CHAT:-}" ]; then
+  echo "==> Notifikasi Telegram"
+  umask 077
+  printf 'TG_TOKEN=%s\nTG_CHAT=%s\n' "$TG_TOKEN" "$TG_CHAT" >/etc/clipweb.env
+  chmod 600 /etc/clipweb.env
+  umask 022
+  cat >/usr/local/bin/cf-notify.sh <<'EOF'
+#!/usr/bin/env bash
+STATE=/var/lib/clipweb/last_url
+mkdir -p /var/lib/clipweb
+while true; do
+  URL=$(journalctl -u cftunnel --no-pager -o cat 2>/dev/null | grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' | tail -1)
+  if [ -n "$URL" ] && [ "$URL" != "$(cat "$STATE" 2>/dev/null)" ]; then
+    if curl -fsS -m 20 "https://api.telegram.org/bot${TG_TOKEN}/sendMessage" \
+        --data-urlencode "chat_id=${TG_CHAT}" \
+        --data-urlencode "text=Arkael Clipper - alamat web baru:
+$URL
+Login: username arkael" >/dev/null; then
+      echo "$URL" >"$STATE"
+    fi
+  fi
+  sleep 20
+done
+EOF
+  chmod 755 /usr/local/bin/cf-notify.sh
+  cat >/etc/systemd/system/cfnotify.service <<'EOF'
+[Unit]
+Description=Kirim alamat tunnel baru ke Telegram
+After=network-online.target cftunnel.service
+[Service]
+EnvironmentFile=/etc/clipweb.env
+ExecStart=/usr/local/bin/cf-notify.sh
+Restart=always
+[Install]
+WantedBy=multi-user.target
+EOF
+  systemctl daemon-reload
+  systemctl enable --now cfnotify
+else
+  echo "(TG_TOKEN/TG_CHAT tidak diisi, notifikasi Telegram dilewati)"
+fi
 
 echo "==> Menunggu alamat tunnel"
 sleep 12
