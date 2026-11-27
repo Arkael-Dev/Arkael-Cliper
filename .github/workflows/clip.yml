@@ -1,0 +1,99 @@
+name: Clip video
+
+on:
+  workflow_dispatch:
+    inputs:
+      url:
+        description: "Video URL / Alamat video"
+        required: true
+        type: string
+      start:
+        description: "Start (seconds / detik)"
+        required: true
+        default: "0"
+        type: string
+      end:
+        description: "End (seconds / detik)"
+        required: true
+        default: "30"
+        type: string
+      cfg:
+        description: 'Layout options as JSON / Opsi layout JSON, contoh: {"layout":"bulat"}'
+        required: false
+        default: "{}"
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  clip:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install ffmpeg and yt-dlp
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+          python3 -m pip install -U yt-dlp
+
+      - name: Install Node dependencies
+        run: npm ci
+
+      - name: Start server
+        run: |
+          yt-dlp --help 2>/dev/null | grep -q -- '--js-runtimes' && export YTDLP_JS=1 || true
+          nohup node server.js > server.log 2>&1 &
+          for i in $(seq 1 30); do
+            curl -sf localhost:3000/api/health >/dev/null && exit 0
+            sleep 1
+          done
+          echo "Server did not start"; cat server.log; exit 1
+
+      - name: Render clip
+        env:
+          VIDEO_URL: ${{ inputs.url }}
+          START: ${{ inputs.start }}
+          END: ${{ inputs.end }}
+          CFG: ${{ inputs.cfg }}
+        run: |
+          set -euo pipefail
+          [ -n "$CFG" ] || CFG='{}'
+          BODY=$(jq -n --arg url "$VIDEO_URL" --argjson start "$START" --argjson end "$END" \
+            --argjson cfg "$CFG" '{url:$url,start:$start,end:$end,cfg:$cfg}')
+          ID=$(curl -sf -X POST localhost:3000/api/render \
+            -H 'Content-Type: application/json' -d "$BODY" | jq -r .id)
+          echo "Job: $ID"
+          LAST=""
+          for i in $(seq 1 500); do
+            R=$(curl -sf "localhost:3000/api/jobx/$ID")
+            S=$(echo "$R" | jq -r .status)
+            L=$(echo "$R" | jq -r '"\(.stage) \(.pct)% \(.line)"')
+            [ "$L" != "$LAST" ] && echo "$L" && LAST="$L"
+            if [ "$S" = "done" ]; then
+              F=$(echo "$R" | jq -r .file)
+              curl -sf "localhost:3000$F" -o clip.mp4
+              ls -lh clip.mp4
+              exit 0
+            fi
+            if [ "$S" = "error" ]; then
+              echo "FAILED: $(echo "$R" | jq -r .error)"
+              cat server.log || true
+              exit 1
+            fi
+            sleep 3
+          done
+          echo "Timed out"; exit 1
+
+      - name: Upload result
+        uses: actions/upload-artifact@v4
+        with:
+          name: clip
+          path: clip.mp4
+          retention-days: 7
