@@ -3,7 +3,7 @@ const app=express(),OUT=path.join(__dirname,'out'),jobs={};
 fs.mkdirSync(OUT,{recursive:true});
 app.use(express.json({limit:'1mb'}));/*jobify*/const _post=app.post.bind(app);app.post=(p,h)=>{if(p!=='/api/analyze'&&p!=='/api/frame')return _post(p,h);return _post(p,(q,r)=>{const j=id();jobs[j]={status:'run'};r.json({id:j});const f={c:200,status(c){this.c=c;return this},json(o){jobs[j]=this.c>=400?{status:'error',error:o.error}:{status:'done',result:o}}};h(q,f)})};app.use(express.static('public'));app.use('/out',express.static(OUT));
 const sh=(c,a)=>new Promise((ok,no)=>execFile(c,c==='yt-dlp'&&process.env.YTDLP_JS?['--js-runtimes','node',...a]:a,{maxBuffer:1<<28,timeout:600000},(e,o,s)=>e?no(new Error((s||e.message).slice(-400))):ok(o)));
-const okUrl=u=>/^https?:\/\//.test(u||''),id=()=>Math.random().toString(36).slice(2,9);
+const okUrl=u=>{try{const x=new URL(u);return /^https?:$/.test(x.protocol)&&/(^|\.)(youtube\.com|youtu\.be|twitch\.tv|drive\.google\.com)$/.test(x.hostname)}catch(e){return false}},id=()=>Math.random().toString(36).slice(2,9);
 const mm=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
 const n=(x,d)=>{x=+x;return isFinite(x)?Math.min(1,Math.max(0,x)):d};
 const R=r=>({x:n(r.x,0),y:n(r.y,0),w:Math.max(.02,n(r.w,1)),h:Math.max(.02,n(r.h,1))});
