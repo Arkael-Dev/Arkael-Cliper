@@ -27,15 +27,16 @@ jobs:
           HOST: ${{ secrets.VPS_HOST }}
           PORT: ${{ secrets.VPS_PORT }}
           USER_NAME: ${{ secrets.VPS_USER }}
-          KEY: ${{ secrets.VPS_SSH_KEY }}
+          KEY_B64: ${{ secrets.VPS_SSH_KEY_B64 }}
         run: |
           set -euo pipefail
           mkdir -p ~/.ssh && chmod 700 ~/.ssh
-          printf '%s\n' "$KEY" > ~/.ssh/deploy_key
+          printf '%s' "$KEY_B64" | base64 -d > ~/.ssh/deploy_key
           chmod 600 ~/.ssh/deploy_key
+          ssh-keygen -y -f ~/.ssh/deploy_key >/dev/null || { echo "Kunci tidak valid: periksa secret VPS_SSH_KEY_B64"; exit 1; }
           ssh-keyscan -p "$PORT" "$HOST" >> ~/.ssh/known_hosts
           # Kunci di VPS hanya boleh menjalankan skrip deploy (dibatasi di authorized_keys)
-          ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -p "$PORT" "$USER_NAME@$HOST" deploy
+          ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o BatchMode=yes -o PasswordAuthentication=no -p "$PORT" "$USER_NAME@$HOST" deploy
 
       - name: Telegram notification
         if: always()
