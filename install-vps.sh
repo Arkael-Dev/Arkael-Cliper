@@ -118,6 +118,22 @@ else
   echo "(TG_TOKEN/TG_CHAT tidak diisi, notifikasi Telegram dilewati)"
 fi
 
+if [ -n "${SUDO_USER:-}" ] && [ "$SUDO_USER" != "root" ]; then
+  echo "==> Skrip deploy untuk GitHub Actions (user: $SUDO_USER)"
+  cat >/usr/local/bin/clipweb-deploy <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+su - clip -c "cd clipweb && git pull --ff-only && npm ci"
+systemctl restart clipweb
+echo "deploy selesai"
+EOF
+  chown root:root /usr/local/bin/clipweb-deploy
+  chmod 755 /usr/local/bin/clipweb-deploy
+  echo "$SUDO_USER ALL=(root) NOPASSWD: /usr/local/bin/clipweb-deploy" >/etc/sudoers.d/clipweb-deploy
+  chmod 440 /etc/sudoers.d/clipweb-deploy
+  visudo -cf /etc/sudoers.d/clipweb-deploy
+fi
+
 echo "==> Menunggu alamat tunnel"
 sleep 12
 curl -s localhost:3000/api/health && echo " server OK"
