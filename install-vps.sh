@@ -45,7 +45,7 @@ cat >/etc/caddy/Caddyfile <<EOF
 {
   auto_https off
 }
-http://127.0.0.1:8080 {
+http://:8080 {
   bind 127.0.0.1
   basicauth {
     arkael $HASH
