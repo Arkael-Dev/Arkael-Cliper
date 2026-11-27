@@ -106,4 +106,4 @@ app.post('/api/vps',(q,r)=>{const b=q.body||{},a=vload(),i=a.findIndex(x=>x.k===
  if(!v.ip)return r.status(400).json({error:'IP wajib diisi'});
  if(i>=0)a[i]=v;else a.push(v);vsave(a);r.json({ok:1,k:v.k})});
 app.post('/api/vps/del',(q,r)=>{const k=String((q.body||{}).k);vsave(vload().filter(x=>x.k!==k));r.json({ok:1})});
-app.listen(3000,'0.0.0.0',()=>console.log('Web jalan di port 3000'));
+app.listen(3000,'127.0.0.1',()=>console.log('Web jalan di port 3000'));
