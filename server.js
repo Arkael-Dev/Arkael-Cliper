@@ -25,6 +25,16 @@ async function ai(p,key,model,prompt,base){
  const r=await fetch(u,{method:'POST',redirect:'error',headers:h,body:JSON.stringify(b)}),j=await r.json();
  if(!r.ok)throw new Error(JSON.stringify(j.error||j).slice(0,300));return pick(j)}
 function vtt(t){const o=[];let last='';for(const blk of t.split(/\n\n+/)){const m=blk.match(/(\d+):(\d+):(\d+)\.\d+ -->/);if(!m)continue;const s=(+m[1])*3600+(+m[2])*60+(+m[3]);const tx=blk.split('\n').filter(l=>!l.includes('-->')).join(' ').replace(/<[^>]+>/g,'').replace(/\s+/g,' ').trim();if(tx&&tx!==last){o.push(`[${mm(s)}] ${tx}`);last=tx}}return o.join('\n')}
+/*endsnap*/function endSnap(cl,W,min){
+ if(!W||!W.length)return cl;
+ const te=w=>Math.min(w.t1,w.t0+.45),bd=i=>{const w=W[i],n=W[i+1];return /[.!?…]["')\]]*$/.test(w.w)||!n||n.t0-te(w)>=.6};
+ const at=y=>{let a=0,b=W.length-1,r=-1;while(a<=b){const m=(a+b)>>1;if(W[m].t0<=y){r=m;a=m+1}else b=m-1}return r};
+ const pad=j=>{const n=W[j+1];let e=te(W[j])+.5;if(n)e=Math.min(e,n.t0-.05);return Math.round(Math.max(e,te(W[j])+.1)*100)/100};
+ return cl.map(k=>{const x=k.start,y=k.end,i=at(y);if(i<0)return k;
+  if(y>=te(W[i])+.2&&bd(i))return k;
+  for(let j=i;j<W.length&&W[j].t0<y+20;j++)if(bd(j))return{...k,end:pad(j)};
+  for(let j=i-1;j>=0&&W[j].t0>y-20;j--)if(bd(j)&&pad(j)>=x+min&&pad(j)>x+3)return{...k,end:pad(j)};
+  return k})}
 app.post('/api/analyze',async(q,r)=>{try{
  const{url,provider,key,model,dur,query,lang}=q.body;
  if(!okUrl(url))throw new Error('URL tidak valid');if(!key)throw new Error('API key kosong');
@@ -32,7 +42,7 @@ app.post('/api/analyze',async(q,r)=>{try{
  const f='s_'+id();
  try{await sh('yt-dlp',['--skip-download','--write-subs','--write-auto-subs','--sub-langs','id.*,en.*','--sub-format','vtt','--no-playlist','-o',path.join(OUT,f),'--',url])}catch(e){}
  const fs_=fs.readdirSync(OUT).filter(x=>x.startsWith(f)),sf=fs_.find(x=>x.endsWith('.vtt'));
- const tr=sf?vtt(fs.readFileSync(path.join(OUT,sf),'utf8')):'';fs_.forEach(x=>fs.unlinkSync(path.join(OUT,x)));
+ const tr=sf?vtt(fs.readFileSync(path.join(OUT,sf),'utf8')):'';let WD=[];if(q.body.mode==='podcast'){try{const rk=x=>(x.includes('-orig')?0:10)+(/\.id[.-]/.test(x)?0:5),vf=fs_.filter(x=>x.endsWith('.vtt')).sort((a,b)=>rk(a)-rk(b))[0];if(vf)WD=vttWords(fs.readFileSync(path.join(OUT,vf),'utf8'))}catch(e){}}fs_.forEach(x=>fs.unlinkSync(path.join(OUT,x)));
  const hm=(info.heatmap||[]).slice().sort((a,b)=>b.value-a.value).slice(0,8).map(x=>`${mm(x.start_time)}-${mm(x.end_time)}`).join(', ');
  const d=dur==='auto'?'15-60 detik':dur+' detik';
  const{plat,mode}=q.body,long=plat==='long',vd=info.duration||0;
@@ -41,8 +51,8 @@ app.post('/api/analyze',async(q,r)=>{try{
  const fix=a=>a.map(k=>{let x=Math.max(0,+k.start||0),y=+k.end||0;const min=long?(+dur||420):+dur>=60?Math.max(65,+dur):0;if(y-x<min){y=x+min;if(vd&&y>vd){y=vd;x=Math.max(0,y-min)}}return{...k,start:x,end:y}}).filter(k=>k.end>k.start);
  const wajib=+dur>=60&&!long?` Setiap klip WAJIB berdurasi minimal ${Math.max(65,+dur)} detik.`:'';
  const prompt=`Kamu editor klip viral TikTok/Shorts. Video: "${info.title}" (durasi ${mm(info.duration||0)}).\nBagian paling sering diputar ulang: ${hm||'tidak ada data'}.\n${query?'Cari momen: '+query+'\n':''}Transkrip:\n${tr.slice(0,200000)||'(tidak ada transkrip)'}\n\nPilih ${jumlah}, tiap klip sekitar ${d}, tanpa tumpang tindih. Info channel: ${info.channel||info.uploader||'-'}. Tag video: ${(info.tags||[]).slice(0,15).join(', ')||'-'}.\nBalas HANYA JSON: {"clips":[{"start":detik,"end":detik,"title":"judul singkat","reason":"alasan singkat","title_en":"short title","reason_en":"short reason","score":1-10}],"hashtags":["#tag1","#tag2"]}. Isi hashtags dengan 12 hashtag yang cocok dengan niche channel dan isi video untuk TikTok/Shorts/Reels, campur yang luas dan spesifik, tanpa spasi. WAJIB: title dan reason SELALU dalam bahasa Indonesia, title_en dan reason_en SELALU dalam bahasa Inggris, apa pun bahasa transkripnya.`;
- const txt=await ai(provider,key,model,prompt+aturan+wajib+(mode==='podcast'?'\n\nUntuk SETIAP klip tambahkan juga field "hook" (kalimat pembuka pemancing penasaran, 4-9 kata, bahasa Indonesia, tanpa tanda kutip, diambil dari inti klip) dan "hook_en" (versi Inggris).':''),q.body.base);
- /*tags*/{const o=JSON.parse(txt.match(/\{[\s\S]*\}/)[0]);r.json({title:info.title,channel:info.channel||info.uploader||'',clips:fix(o.clips||[]),hashtags:o.hashtags||[]})}}catch(e){r.status(500).json({error:e.message})}});
+ const txt=await ai(provider,key,model,prompt+aturan+wajib+(mode==='podcast'?'\n\nAkhir (end) setiap klip WAJIB tepat setelah kalimat terakhir selesai diucapkan. Jangan pernah memotong pembicara di tengah kalimat atau tengah cerita; lebih baik klip sedikit lebih panjang. Untuk SETIAP klip tambahkan juga field "hook" (kalimat pembuka pemancing penasaran, 4-9 kata, bahasa Indonesia, tanpa tanda kutip, diambil dari inti klip) dan "hook_en" (versi Inggris).':''),q.body.base);
+ /*tags*/{const o=JSON.parse(txt.match(/\{[\s\S]*\}/)[0]);r.json({title:info.title,channel:info.channel||info.uploader||'',clips:endSnap(fix(o.clips||[]),WD,long?(+dur||420):+dur>=60?Math.max(65,+dur):0),hashtags:o.hashtags||[]})}}catch(e){r.status(500).json({error:e.message})}});
 app.post('/api/frame',async(q,r)=>{try{const{url,t}=q.body;if(!okUrl(url))throw new Error('URL tidak valid');
  const nm='f_'+id(),v=path.join(OUT,nm+'.mp4'),s=Math.max(0,Math.floor(+t||0));
  await sh('yt-dlp',['--no-playlist','--download-sections',`*${s}-${s+3}`,'-f','b[height<=720]/bv*[height<=720]+ba/b','--merge-output-format','mp4','-o',v,'--',url]);
