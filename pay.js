@@ -115,13 +115,17 @@ const cb=async q=>{const f=q.from,c=q.message&&q.message.chat.id,d=String(q.data
  let ok={};try{ok=await photo(c,qrPng(O[o.id].qr),cap,rm)}catch(e){}
  if(!ok.ok)api('sendMessage',{chat_id:c,text:cap+'\n(Gambar QR gagal dikirim, buka web untuk melihat QRIS.)',reply_markup:rm})};
 const cmds=async()=>{await api('setMyCommands',{commands:[{command:'paket',description:'Pilih dan beli paket'},{command:'start',description:'Hubungkan akun dan lihat paket'},{command:'bantuan',description:'Bantuan pembayaran'}]});
- if(E.TG_CHAT)await api('setMyCommands',{scope:{type:'chat',chat_id:+E.TG_CHAT},commands:[{command:'paket',description:'Pilih dan beli paket'},{command:'status',description:'Cek HP dan pesanan menunggu'},{command:'lunas',description:'Lunasi manual: /lunas NOMINAL'},{command:'token',description:'Lihat token: /token NOMINAL'},{command:'help',description:'Daftar perintah admin'}]})};
+ if(E.TG_CHAT)await api('setMyCommands',{scope:{type:'chat',chat_id:+E.TG_CHAT},commands:[{command:'paket',description:'Pilih dan beli paket'},{command:'status',description:'Cek HP dan pesanan menunggu'},{command:'lunas',description:'Lunasi manual: /lunas NOMINAL'},{command:'token',description:'Lihat token: /token NOMINAL'},{command:'dev',description:'Token developer (akses penuh)'},{command:'devoff',description:'Cabut semua token developer'},{command:'help',description:'Daftar perintah admin'}]})};
 const cmd=txt=>{const[c,a]=txt.trim().split(/\s+/);
  if(c==='/status'){const l=waiting();tg((Date.now()-LAST<18e4?'✅ HP/watcher hidup':'⚠️ HP/watcher tidak mengirim kabar')+' (kabar terakhir '+ago(Date.now()-LAST)+' lalu)\nPesanan menunggu: '+(l.length?l.map(o=>rp(o.amt)+' ('+ago(Date.now()-o.t)+' lalu, '+(o.ct||'-')+')').join(', '):'tidak ada'))}
  else if(c==='/lunas'){const v=+String(a||'').replace(/[^\d]/g,'');if(!v)return tg('Format: /lunas 2022 (nominal tepat dari pesanan)');
   const o=waiting().filter(x=>x.amt===v).sort((x,y)=>y.t-x.t)[0];if(!o)return tg('Tidak ada pesanan menunggu dengan nominal '+rp(v)+' (24 jam terakhir). Cek /status');settle(o)}
  else if(c==='/token'){const v=+String(a||'').replace(/[^\d]/g,'');const o=Object.values(O).filter(x=>x.st==='paid'&&x.amt===v).sort((x,y)=>y.t-x.t)[0];tg(o?'Token '+rp(o.amt)+': '+o.tok.match(/.{4}/g).join('-')+'\nKontak: '+(o.ct||'-'):'Tidak ada pesanan lunas dengan nominal '+rp(v))}
- else if(c==='/start'||c==='/help')tg('Perintah:\n/status - cek HP dan pesanan menunggu\n/lunas NOMINAL - lunasi manual, contoh: /lunas 2022\n/token NOMINAL - lihat token dan kontak pembeli')};
+ else if(c==='/dev'){const tok=newTok(),u=siteUrl(),f=tok.match(/.{4}/g).join('-');
+  O['dv'+Date.now().toString(36)]={st:'paid',t:Date.now(),amt:0,plan:'bulan',ct:'developer',tok,exp:Date.now()+365*DAY,left:0,sids:[],dev:1};save();
+  api('sendMessage',{chat_id:E.TG_CHAT,parse_mode:'HTML',text:'🛠 Token developer (akses penuh tanpa bayar, 1 tahun)\n<code>'+f+'</code>\nKetuk token untuk menyalin, tempel di kolom "Punya token?" lalu Aktifkan.'+(u?'\nAtau ketuk tombol di bawah untuk langsung masuk.':''),reply_markup:u?{inline_keyboard:[[{text:'🌐 Buka sebagai developer',url:u+'/auth/dt?t='+tok}]]}:undefined})}
+ else if(c==='/devoff'){let n=0;for(const k in O)if(O[k].dev){delete O[k];n++}save();tg('Token developer dicabut: '+n)}
+ else if(c==='/start'||c==='/help')tg('Perintah:\n/dev - token developer (akses penuh, tanpa bayar)\n/devoff - cabut semua token developer\n/status - cek HP dan pesanan menunggu\n/lunas NOMINAL - lunasi manual, contoh: /lunas 2022\n/token NOMINAL - lihat token dan kontak pembeli')};
 const poll=async()=>{try{BOTU=(await(await fetch('https://api.telegram.org/bot'+E.TG_TOKEN+'/getMe')).json()).result.username||''}catch(e){}try{await cmds()}catch(e){}for(;;){try{const j=await(await fetch('https://api.telegram.org/bot'+E.TG_TOKEN+'/getUpdates?timeout=25&offset='+OFF)).json();if(!j.ok)throw 0;
  for(const u of j.result||[]){OFF=u.update_id+1;if(u.callback_query){cb(u.callback_query);continue}const m=u.message;if(m&&m.text&&m.chat.type==='private'){if(/^\/paket\b/.test(m.text))home(m.chat.id,m.from);else if(/^\/bantuan\b/.test(m.text))api('sendMessage',{chat_id:m.chat.id,text:'Sudah bayar tapi token belum masuk? Pastikan kamu sudah menekan Start di bot ini, lalu hubungi admin @'+(E.TG_USER||'arqzey')+' dengan bukti transfer.'})}if(m&&m.text&&String(m.chat.id)===String(E.TG_CHAT))cmd(m.text);
   if(m&&m.text&&m.chat.type==='private'&&/^\/start/.test(m.text)){const un=(m.from.username||'').toLowerCase();if(un)TU[un]=m.chat.id;TU[String(m.from.id)]=m.chat.id;saveTU();home(m.chat.id,m.from)}}}catch(e){await new Promise(r=>setTimeout(r,5e3))}}};
@@ -161,6 +165,9 @@ module.exports=function(app,jobs){
   catch(e){r.status(400).send('Login GitHub gagal. <a href="/">Kembali</a>')}});
  app.get('/auth/dev',(q,r)=>{if(!E.DEV_TOKEN||!same(q.query.k||'',E.DEV_TOKEN))return r.status(403).send('Token salah');
   setCk(q,r,'ac_dev',sign('dev:'+(Date.now()+30*DAY)),30*86400);r.redirect('/')});
+ app.get('/auth/dt',(q,r)=>{if(!lim(ipOf(q)+'dt',10))return r.status(429).send('Terlalu sering, tunggu sebentar.');
+  const k=String(q.query.t||'').toUpperCase().replace(/[^A-Z0-9]/g,''),o=byTok(k);if(!o||!o.dev||o.exp<=Date.now())return r.status(403).send('Token developer salah atau sudah dicabut.');
+  setCk(q,r,'ac_dev',sign('dev:'+(Date.now()+30*DAY)),30*86400);r.redirect('/')});
  app.get('/auth/out',(q,r)=>{setCk(q,r,'ac_dev','',0);setCk(q,r,'ac_tk','',0);r.redirect('/')});
 
  // ---- beli paket: QRIS dinamis (nominal unik), lunas otomatis dari notifikasi HP ----
@@ -194,6 +201,7 @@ module.exports=function(app,jobs){
   if(!lim(ipOf(q)+'t',10))return r.status(429).json({error:'Terlalu sering, tunggu sebentar.'});
   const t=String((q.body&&q.body.token)||'').toUpperCase().replace(/[^A-Z0-9]/g,''),o=byTok(t);
   if(!o||o.exp<=Date.now())return r.status(404).json({error:'Token tidak valid atau masa aktif sudah habis.'});
+  if(o.dev){setCk(q,r,'ac_dev',sign('dev:'+(Date.now()+30*DAY)),30*86400);return r.json({ok:1,dev:1})}
   if(PLANS[o.plan].clips&&o.left<=0)return r.status(403).json({error:'Token 1 klip ini sudah terpakai.'});
   const[ot,os]=unsign(ck(q).ac_tk).split(':');let sid=ot===t&&o.sids.includes(os)?os:null;
   if(!sid){if(o.sids.length>=2)return r.status(403).json({error:'Token sudah dipakai di 2 perangkat.'});sid=crypto.randomBytes(8).toString('hex');o.sids.push(sid);save()}
