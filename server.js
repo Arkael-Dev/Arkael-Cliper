@@ -1,4 +1,5 @@
 const express=require('express'),{execFile}=require('child_process'),fs=require('fs'),path=require('path');
+try{require('dns').setDefaultResultOrder('ipv4first');require('net').setDefaultAutoSelectFamilyAttemptTimeout&&require('net').setDefaultAutoSelectFamilyAttemptTimeout(1000)}catch(e){}
 process.on('uncaughtException',e=>console.log('[uncaught]',String(e&&e.stack||e).slice(0,400)));process.on('unhandledRejection',e=>console.log('[unhandled]',String(e&&e.stack||e).slice(0,400)));
 const app=express(),OUT=path.join(__dirname,'out'),jobs={};
 fs.mkdirSync(OUT,{recursive:true});
