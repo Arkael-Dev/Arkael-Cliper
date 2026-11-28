@@ -24,7 +24,7 @@ const hit={},lim=(k,max)=>{const n=Date.now();hit[k]=(hit[k]||[]).filter(x=>n-x<
 const ipOf=q=>String(q.headers['cf-connecting-ip']||(q.headers['x-forwarded-for']||'').split(',')[0].trim()||q.socket.remoteAddress||'');
 const rp=n=>'Rp'+n.toLocaleString('id-ID');
 // ---- gratis 1 klip untuk pengguna baru (per perangkat via cookie + batas per IP) ----
-const FF=path.join(DIR,'free.json'),FREE_IP_MAX=+E.FREE_IP_MAX||2,FREE_DAYS=30;let FR={d:{},i:{}};
+const FF=path.join(DIR,'free.json'),FREE_IP_MAX=+E.FREE_IP_MAX||1,FREE_DAYS=30;let FR={d:{},i:{}};
 try{FR=JSON.parse(fs.readFileSync(FF,'utf8'));FR.d=FR.d||{};FR.i=FR.i||{}}catch(e){}
 const saveF=()=>{try{fs.mkdirSync(DIR,{recursive:true});fs.writeFileSync(FF,JSON.stringify(FR))}catch(e){}};
 const iph=q=>crypto.createHmac('sha256',SECRET).update(ipOf(q)).digest('hex').slice(0,16);
@@ -44,7 +44,7 @@ const settle=o=>{const P=PLANS[o.plan];o.st='paid';o.tok=newTok();o.exp=Date.now
  tg('💰 Pembayaran QRIS masuk\nPaket: '+P.n+'\nNominal: '+rp(o.amt)+'\nToken: '+o.tok.match(/.{4}/g).join('-')+'\nAktif sampai: '+new Date(o.exp).toLocaleString('id-ID',{timeZone:'Asia/Jakarta'})+' WIB')};
 
 module.exports=function(app,jobs){
- app.get('/api/me',(q,r)=>{const o=ON&&access(q),dv=isDev(q),id=ON&&!dv?devId(q,r):'';
+ app.get('/api/me',(q,r)=>{r.setHeader('Cache-Control','no-store');const o=ON&&access(q),dv=isDev(q),id=ON&&!dv?devId(q,r):'';
   r.json({pay:ON,dev:dv,free:!!(ON&&!dv&&!o&&freeLeft(q,id)),tg:E.TG_USER||'arqzey',access:o?{plan:PLANS[o.plan].n,exp:o.exp,left:PLANS[o.plan].clips?o.left:null}:null,
    plans:Object.entries(PLANS).map(([k,v])=>({k,n:v.n,p:v.p})),gh:!!E.GH_CLIENT_ID,tok:!!E.DEV_TOKEN})});
  if(!ON)return;

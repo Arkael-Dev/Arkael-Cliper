@@ -6,7 +6,7 @@ const E=(tag,a,...k)=>{const e=document.createElement(tag);for(const[x,v]of Obje
 const sleep=ms=>new Promise(r=>setTimeout(r,ms)),status=id=>J('/api/pay/status/'+id).catch(()=>({st:'none'}));
 const dt=x=>new Date(x).toLocaleString(en()?'en-GB':'id-ID',{dateStyle:'medium',timeStyle:'short'});
 const fmt=s=>(s.match(/.{1,4}/g)||[s]).join('-');
-let me;try{me=await J('/api/me')}catch(e){return}
+const NS={cache:'no-store'};let me;try{me=await J('/api/me',NS)}catch(e){return}
 if(!me.pay)return;
 const old=document.getElementById('donasi-box'),oldPar=old&&old.parentNode;if(old)old.remove();
 
@@ -36,7 +36,8 @@ if(cols&&cols.parentNode)cols.parentNode.insertBefore(box,cols);else(oldPar||doc
 
 let view='plans',cur=null,showPlans=false,tokVal='',pid=0;
 const say=(x,bad)=>{msgEl.textContent=x||'';msgEl.style.color=bad?'#ff8a8a':'#7dffb0'};
-async function reload(){try{me=await J('/api/me')}catch(e){}render()}
+const sig=m=>JSON.stringify([m.dev,m.free,m.access&&[m.access.plan,m.access.left,m.access.exp]]);
+async function reload(force){try{const n=await J('/api/me',NS),ch=sig(n)!==sig(me);me=n;if(ch||force)render()}catch(e){}}
 
 function statusView(){
  const s=E('div',{c:'qs'});
@@ -56,7 +57,7 @@ async function poll(order){const my=++pid;while(my===pid){await sleep(3000);if(m
  if(s.st==='expired'||s.st==='none'){LS.removeItem('ac_order');view='plans';cur=null;say(t('QRIS kedaluwarsa. Pilih paket lagi.','QRIS expired. Pick a plan again.'),1);render();return}}}
 async function paid(tok){pid++;LS.removeItem('ac_order');cur={tok};tokVal=fmt(tok);view='done';
  try{await post('/api/pay/token',{token:tok});say(t('Token aktif otomatis. Silakan pakai Arkael Clipper.','Token activated automatically. Enjoy Arkael Clipper.'))}catch(e){say(t('Pembayaran diterima. Tekan Aktifkan di bawah.','Payment received. Press Activate below.'))}
- showPlans=false;await reload()}
+ showPlans=false;await reload(true)}
 
 const lib=()=>window.QRCode?Promise.resolve():new Promise(ok=>{const s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js';s.onload=s.onerror=ok;document.head.append(s)});
 function payView(){
@@ -73,7 +74,7 @@ function doneView(){return E('div',{c:'pay'},E('b',{t:t('Pembayaran diterima ✅
 
 function tokenRow(){const inp=E('input',{placeholder:t('Punya token? Masukkan di sini','Have a token? Enter it here'),value:tokVal,oninput:e=>{tokVal=e.target.value}});
  return E('div',{c:'tk'},inp,E('button',{type:'button',c:'gh',t:t('Aktifkan','Activate'),onclick:async()=>{const v=inp.value.trim();if(!v)return say(t('Isi token dulu.','Enter your token first.'),1);
-  try{await post('/api/pay/token',{token:v});LS.removeItem('ac_order');tokVal='';say(t('Token aktif. Silakan pakai Arkael Clipper.','Token activated.'));await reload()}catch(e){say(e.message,1)}}}))}
+  try{await post('/api/pay/token',{token:v});LS.removeItem('ac_order');tokVal='';say(t('Token aktif. Silakan pakai Arkael Clipper.','Token activated.'));await reload(true)}catch(e){say(e.message,1)}}}))}
 function contact(){const u=me.tg||'arqzey';return E('div',{c:'ct'},t('Butuh bantuan atau pembayaran belum terdeteksi? Hubungi admin di Telegram ','Need help or payment not detected? Contact the admin on Telegram '),E('a',{href:'https://t.me/'+u,target:'_blank',rel:'noopener',t:'@'+u}))}
 
 function render(){box.replaceChildren(E('h2',{c:'qh',t:'🛒 '+t('Beli Paket','Buy a plan')}),statusView(),view==='pay'&&cur?payView():view==='done'?doneView():plansView(),tokenRow(),msgEl,contact())}
@@ -85,9 +86,14 @@ try{const o=JSON.parse(LS.getItem('ac_order')||'null');if(o){const s=await statu
 
 // gerbang di sisi peramban: dev, paket aktif, atau jatah gratis boleh render
 const F=window.fetch.bind(window);
+const isRender=(u,o)=>{try{const s=typeof u==='string'?u:(u&&u.url)||String(u),m=String((o&&o.method)||(u&&u.method)||'GET').toUpperCase();return m==='POST'&&new URL(s,location.href).pathname==='/api/render'}catch(e){return false}};
 window.fetch=async(u,o)=>{
- const isR=String(u)==='/api/render'&&o&&o.method==='POST';
+ const isR=isRender(u,o);
  if(isR&&!me.dev){await reload();
   if(!me.access&&!me.free){view='plans';render();box.scrollIntoView({behavior:'smooth',block:'start'});say(t('Jatah gratis habis. Pilih paket, bayar QRIS, lalu lanjut membuat klip.','Free clip used. Pick a plan and pay with QRIS to continue.'),1);throw new Error(t('Jatah gratis habis. Pilih paket di menu Beli Paket.','Free clip used. Pick a plan in the Buy menu.'))}}
- const r=await F(u,o);if(isR&&!me.dev)setTimeout(reload,1500);return r};
+ const r=await F(u,o);if(isR&&!me.dev){[600,3000,10000].forEach(d=>setTimeout(reload,d))}return r};
+
+// status selalu sinkron dengan server (bayar di HP, pakai di PC, dll.)
+const tick=()=>{if(!document.hidden&&view!=='pay')reload()};
+setInterval(tick,8000);document.addEventListener('visibilitychange',tick);window.addEventListener('focus',tick);
 })();
