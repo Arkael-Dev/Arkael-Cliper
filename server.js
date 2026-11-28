@@ -9,12 +9,17 @@ const n=(x,d)=>{x=+x;return isFinite(x)?Math.min(1,Math.max(0,x)):d};
 const R=r=>({x:n(r.x,0),y:n(r.y,0),w:Math.max(.02,n(r.w,1)),h:Math.max(.02,n(r.h,1))});
 setInterval(()=>{for(const f of fs.readdirSync(OUT)){const p=path.join(OUT,f);if(Date.now()-fs.statSync(p).mtimeMs>3600e3)fs.unlinkSync(p)}},600e3);
 app.get('/api/health',(q,r)=>r.json({ok:true}));
-async function ai(p,key,model,prompt){
+async function customUrl(base){let x;try{x=new URL(String(base||'').trim().replace(/\/+$/,'').replace(/\/chat\/completions$/,'')+'/chat/completions')}catch(e){throw new Error('Base URL tidak valid')}
+ if(x.protocol!=='https:'||x.port)throw new Error('Base URL harus https tanpa port khusus');
+ const ips=await require('dns').promises.lookup(x.hostname,{all:true});
+ if(ips.some(({address:a})=>!/^(\d+\.){3}\d+$/.test(a)?!/^[23]/.test(a):/^(0|10|127|169\.254|192\.168|172\.(1[6-9]|2\d|3[01])|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])|22[4-9]|2[345]\d)\./.test(a)))throw new Error('Base URL mengarah ke jaringan internal, ditolak');
+ return x.href}
+async function ai(p,key,model,prompt,base){
  let u,h={'Content-Type':'application/json'},b,pick;
  if(p==='gemini'){u=`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;h['x-goog-api-key']=key;b={contents:[{parts:[{text:prompt}]}],generationConfig:{responseMimeType:'application/json'}};pick=j=>j.candidates[0].content.parts.filter(p=>!p.thought).map(p=>p.text||'').join('')}
  else if(p==='anthropic'){u='https://api.anthropic.com/v1/messages';h['x-api-key']=key;h['anthropic-version']='2023-06-01';b={model,max_tokens:8000,messages:[{role:'user',content:prompt}]};pick=j=>j.content.filter(p=>p.type==='text').map(p=>p.text).join('')}
- else{u=p==='openai'?'https://api.openai.com/v1/chat/completions':'https://openrouter.ai/api/v1/chat/completions';h.Authorization='Bearer '+key;b={model,messages:[{role:'user',content:prompt}]};pick=j=>j.choices[0].message.content}
- const r=await fetch(u,{method:'POST',headers:h,body:JSON.stringify(b)}),j=await r.json();
+ else{u=p==='openai'?'https://api.openai.com/v1/chat/completions':p==='deepseek'?'https://api.deepseek.com/chat/completions':p==='custom'?await customUrl(base):'https://openrouter.ai/api/v1/chat/completions';h.Authorization='Bearer '+key;b={model,messages:[{role:'user',content:prompt}]};pick=j=>j.choices[0].message.content}
+ const r=await fetch(u,{method:'POST',redirect:'error',headers:h,body:JSON.stringify(b)}),j=await r.json();
  if(!r.ok)throw new Error(JSON.stringify(j.error||j).slice(0,300));return pick(j)}
 function vtt(t){const o=[];let last='';for(const blk of t.split(/\n\n+/)){const m=blk.match(/(\d+):(\d+):(\d+)\.\d+ -->/);if(!m)continue;const s=(+m[1])*3600+(+m[2])*60+(+m[3]);const tx=blk.split('\n').filter(l=>!l.includes('-->')).join(' ').replace(/<[^>]+>/g,'').replace(/\s+/g,' ').trim();if(tx&&tx!==last){o.push(`[${mm(s)}] ${tx}`);last=tx}}return o.join('\n')}
 app.post('/api/analyze',async(q,r)=>{try{
@@ -33,7 +38,7 @@ app.post('/api/analyze',async(q,r)=>{try{
  const fix=a=>a.map(k=>{let x=Math.max(0,+k.start||0),y=+k.end||0;const min=long?(+dur||420):+dur>=60?Math.max(65,+dur):0;if(y-x<min){y=x+min;if(vd&&y>vd){y=vd;x=Math.max(0,y-min)}}return{...k,start:x,end:y}}).filter(k=>k.end>k.start);
  const wajib=+dur>=60&&!long?` Setiap klip WAJIB berdurasi minimal ${Math.max(65,+dur)} detik.`:'';
  const prompt=`Kamu editor klip viral TikTok/Shorts. Video: "${info.title}" (durasi ${mm(info.duration||0)}).\nBagian paling sering diputar ulang: ${hm||'tidak ada data'}.\n${query?'Cari momen: '+query+'\n':''}Transkrip:\n${tr.slice(0,200000)||'(tidak ada transkrip)'}\n\nPilih ${jumlah}, tiap klip sekitar ${d}, tanpa tumpang tindih. Info channel: ${info.channel||info.uploader||'-'}. Tag video: ${(info.tags||[]).slice(0,15).join(', ')||'-'}.\nBalas HANYA JSON: {"clips":[{"start":detik,"end":detik,"title":"judul singkat","reason":"alasan singkat","title_en":"short title","reason_en":"short reason","score":1-10}],"hashtags":["#tag1","#tag2"]}. Isi hashtags dengan 12 hashtag yang cocok dengan niche channel dan isi video untuk TikTok/Shorts/Reels, campur yang luas dan spesifik, tanpa spasi. WAJIB: title dan reason SELALU dalam bahasa Indonesia, title_en dan reason_en SELALU dalam bahasa Inggris, apa pun bahasa transkripnya.`;
- const txt=await ai(provider,key,model,prompt+aturan+wajib);
+ const txt=await ai(provider,key,model,prompt+aturan+wajib,q.body.base);
  /*tags*/{const o=JSON.parse(txt.match(/\{[\s\S]*\}/)[0]);r.json({title:info.title,channel:info.channel||info.uploader||'',clips:fix(o.clips||[]),hashtags:o.hashtags||[]})}}catch(e){r.status(500).json({error:e.message})}});
 app.post('/api/frame',async(q,r)=>{try{const{url,t}=q.body;if(!okUrl(url))throw new Error('URL tidak valid');
  const nm='f_'+id(),v=path.join(OUT,nm+'.mp4'),s=Math.max(0,Math.floor(+t||0));
