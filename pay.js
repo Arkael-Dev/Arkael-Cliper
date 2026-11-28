@@ -41,15 +41,19 @@ const access=q=>{const[t,sid]=unsign(ck(q).ac_tk).split(':'),o=t&&byTok(t);
  if(!o||o.exp<=Date.now()||!(o.sids||[]).includes(sid))return null;
  return PLANS[o.plan].clips&&o.left<=0?null:o};
 const settle=o=>{const P=PLANS[o.plan];o.st='paid';o.tok=newTok();o.exp=Date.now()+P.ms;o.left=P.clips||0;o.sids=[];save();
- tg('💰 Pembayaran QRIS masuk\n\n📦 Paket: '+P.n+'\n💵 Nominal: '+rp(o.amt)+'\n👤 Kontak: '+(o.ct||'-')+'\n🔑 Token: '+o.tok.match(/.{4}/g).join('-')+'\n⏰ Aktif sampai: '+new Date(o.exp).toLocaleString('id-ID',{timeZone:'Asia/Jakarta'})+' WIB');dm(o)};
+ tgH('💰 Pembayaran QRIS masuk\n\n📦 Paket: '+H(P.n)+'\n💵 Nominal: '+rp(o.amt)+'\n👤 Kontak: '+H(o.ct||'-')+'\n🔑 Token: <code>'+o.tok.match(/.{4}/g).join('-')+'</code>\n⏰ Aktif sampai: '+new Date(o.exp).toLocaleString('id-ID',{timeZone:'Asia/Jakarta'})+' WIB');dm(o)};
 
 let LAST=Date.now(),DOWN=false,OFF=0,BOTU='';
 const okCt=s=>/^[^\s@]{1,64}@[^\s@]{1,100}\.[^\s@]{2,}$/.test(s)||/^\+?\d[\d\s-]{8,16}$/.test(s)||/^@?[A-Za-z0-9_]{5,32}$/.test(s);
 const TF=path.join(DIR,'tgusers.json');let TU={};try{TU=JSON.parse(fs.readFileSync(TF,'utf8'))}catch(e){}
 const saveTU=()=>{try{fs.mkdirSync(DIR,{recursive:true});fs.writeFileSync(TF,JSON.stringify(TU))}catch(e){}};
 const tgTo=(c,t)=>{if(E.TG_TOKEN)fetch('https://api.telegram.org/bot'+E.TG_TOKEN+'/sendMessage',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({chat_id:c,text:t})}).catch(()=>{})};
+const H=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+const sendH=(c,x)=>{if(!E.TG_TOKEN||!c)return;const u='https://api.telegram.org/bot'+E.TG_TOKEN+'/sendMessage',p=b=>fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}).then(r=>r.json());
+ p({chat_id:c,text:x,parse_mode:'HTML'}).then(j=>{if(!j.ok)return p({chat_id:c,text:x.replace(/<[^>]+>/g,'').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&amp;/g,'&')})}).catch(()=>{})};
+const tgH=x=>sendH(E.TG_CHAT,x),tgToH=(c,x)=>sendH(c,x);
 const dm=o=>{const c=o.chat||TU[String(o.ct||'').replace(/^@/,'').toLowerCase()];if(!c)return;const P=PLANS[o.plan];
- tgTo(c,'✅ Pembayaran diterima\n\n📦 Paket: '+P.n+'\n🔑 Token: '+o.tok.match(/.{4}/g).join('-')+'\n⏰ Aktif sampai: '+new Date(o.exp).toLocaleString('id-ID',{timeZone:'Asia/Jakarta'})+' WIB\n\n👉 Masukkan token di web (kolom "Punya token?") lalu tekan Aktifkan.')};
+ tgToH(c,'✅ Pembayaran diterima\n\n📦 Paket: '+H(P.n)+'\n🔑 Token: <code>'+o.tok.match(/.{4}/g).join('-')+'</code>\n⏰ Aktif sampai: '+new Date(o.exp).toLocaleString('id-ID',{timeZone:'Asia/Jakarta'})+' WIB\n\n👉 Ketuk token untuk menyalin, lalu masukkan di web (kolom "Punya token?") dan tekan Aktifkan.')};
 const ago=ms=>{const m=Math.round(ms/6e4);return m<60?m+' menit':(Math.round(m/6)/10)+' jam'};
 const waiting=()=>Object.values(O).filter(o=>(o.st==='pending'||o.st==='expired')&&Date.now()-o.t<DAY);
 const zlib=require('zlib');
@@ -121,7 +125,7 @@ const cmd=txt=>{const[c0,a]=txt.trim().split(/\s+/),c=String(c0||'').toLowerCase
   tg('📊 STATUS SISTEM\n'+(ok?'✅ HP/watcher hidup':'⚠️ HP/watcher tidak mengirim kabar')+'\nKabar terakhir: '+ago(Date.now()-LAST)+' lalu\n\n🧾 Pesanan menunggu: '+(l.length||'tidak ada')+(l.length?'\n'+sh.map(o=>(o.st==='pending'&&Date.now()-o.t<TTL?'🟢 ':'⚪ ')+rp(o.amt)+' · '+ago(Date.now()-o.t)+' lalu · '+(o.ct||'-')).join('\n')+(l.length>sh.length?'\n… dan '+(l.length-sh.length)+' lainnya':'')+'\n\n🟢 masih berlaku   ⚪ kedaluwarsa (bisa /lunas)':''))}
  else if(c==='/lunas'){const v=+String(a||'').replace(/[^\d]/g,'');if(!v)return tg('ℹ️ Format: /lunas 2022\nIsi nominal persis dari pesanan (cek /status)');
   const o=waiting().filter(x=>x.amt===v).sort((x,y)=>y.t-x.t)[0];if(!o)return tg('❌ Tidak ada pesanan menunggu dengan nominal '+rp(v)+' (24 jam terakhir).\nCek /status');settle(o)}
- else if(c==='/token'){const v=+String(a||'').replace(/[^\d]/g,'');const o=Object.values(O).filter(x=>x.st==='paid'&&x.amt===v).sort((x,y)=>y.t-x.t)[0];tg(o?'🔑 Token '+rp(o.amt)+'\n'+o.tok.match(/.{4}/g).join('-')+'\n👤 Kontak: '+(o.ct||'-'):'❌ Tidak ada pesanan lunas dengan nominal '+rp(v))}
+ else if(c==='/token'){const v=+String(a||'').replace(/[^\d]/g,'');const o=Object.values(O).filter(x=>x.st==='paid'&&x.amt===v).sort((x,y)=>y.t-x.t)[0];tgH(o?(o.dev?'🛠 Token developer':'🔑 Token '+rp(o.amt))+'\n<code>'+o.tok.match(/.{4}/g).join('-')+'</code>\n👤 Kontak: '+H(o.ct||'-'):'❌ Tidak ada pesanan lunas dengan nominal '+rp(v))}
  else if(c==='/dev'){const tok=newTok(),u=siteUrl(),f=tok.match(/.{4}/g).join('-');
   O['dv'+Date.now().toString(36)]={st:'paid',t:Date.now(),amt:0,plan:'bulan',ct:'developer',tok,exp:Date.now()+365*DAY,left:0,sids:[],dev:1};save();
   api('sendMessage',{chat_id:E.TG_CHAT,parse_mode:'HTML',text:'🛠 Token developer (akses penuh tanpa bayar, 1 tahun)\n<code>'+f+'</code>\nKetuk token untuk menyalin, tempel di kolom "Punya token?" lalu Aktifkan.'+(u?'\nAtau ketuk tombol di bawah untuk langsung masuk.':''),reply_markup:u?{inline_keyboard:[[{text:'🌐 Buka sebagai developer',url:u+'/auth/dt?t='+tok}]]}:undefined})}
