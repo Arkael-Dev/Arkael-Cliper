@@ -147,7 +147,7 @@ const poll=async()=>{try{BOTU=(await(await fetch('https://api.telegram.org/bot'+
 module.exports=function(app,jobs){
  app.get('/api/me',(q,r)=>{r.setHeader('Cache-Control','no-store');site(q);const o=ON&&access(q),dv=isDev(q),id=ON&&!dv?devId(q,r):'';
   r.json({pay:ON,dev:dv,free:!!(ON&&!dv&&!o&&freeLeft(q,id)),tg:E.TG_USER||'arqzey',access:o?{plan:PLANS[o.plan].n,exp:o.exp,left:PLANS[o.plan].clips?o.left:null}:null,
-   plans:Object.entries(PLANS).map(([k,v])=>({k,n:v.n,p:v.p})),gh:!!E.GH_CLIENT_ID,tok:!!E.DEV_TOKEN,bot:BOTU})});
+   plans:Object.entries(PLANS).map(([k,v])=>({k,n:v.n,p:v.p})),gh:!!E.GH_CLIENT_ID,tok:!!E.DEV_TOKEN,bot:BOTU||E.TG_BOT||'arkaelcliper_bot'})});
  if(!ON)return;
  app.get('/api/tg/check',(q,r)=>{r.setHeader('Cache-Control','no-store');if(!lim(ipOf(q)+'k',20))return r.status(429).json({error:'Terlalu sering, tunggu sebentar.'});const u=String(q.query.u||'').replace(/^@/,'').toLowerCase().slice(0,40);r.json({ok:!!(u&&TU[u])})});
  const CF=path.join(DIR,'contacts.json');let CS={};try{CS=JSON.parse(fs.readFileSync(CF,'utf8'))}catch(e){}
