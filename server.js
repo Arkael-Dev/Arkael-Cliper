@@ -5,7 +5,8 @@ app.use(express.json({limit:'1mb'}));/*jobify*/const _post=app.post.bind(app);ap
 require('./pay')(app,jobs);
 const RC=(()=>{try{return require('child_process').execFileSync('yt-dlp',['--help'],{encoding:'utf8',maxBuffer:1<<26}).includes('--remote-components')}catch(e){return false}})();
 const ytJs=a=>process.env.YTDLP_JS?['--js-runtimes','node',...(RC?['--remote-components','ejs:github']:[]),...a]:a;
-const sh=(c,a)=>new Promise((ok,no)=>execFile(c,c==='yt-dlp'?ytJs(a):a,{maxBuffer:1<<28,timeout:600000},(e,o,s)=>e?no(new Error((s||e.message).slice(-400))):ok(o)));
+const NICE=(()=>{try{require('child_process').execFileSync('nice',['-n','0','true']);return true}catch(e){return false}})();const nz=(c,a)=>NICE?['nice',['-n','15',c,...a]]:[c,a];
+const sh=(c,a)=>new Promise((ok,no)=>execFile(...nz(c,c==='yt-dlp'?ytJs(a):a),{maxBuffer:1<<28,timeout:600000},(e,o,s)=>e?no(new Error((s||e.message).slice(-400))):ok(o)));
 const okUrl=u=>{try{const x=new URL(u);return /^https?:$/.test(x.protocol)&&/(^|\.)(youtube\.com|youtu\.be|twitch\.tv|drive\.google\.com)$/.test(x.hostname)}catch(e){return false}},id=()=>Math.random().toString(36).slice(2,9);
 const mm=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
 const PN={tiktok:'TikTok',reels:'Instagram Reels',shorts:'YouTube Shorts',long:'YouTube'};
@@ -88,7 +89,7 @@ function jlog(j,t){const J=jobs[j];if(!J)return;t=String(t).replace(/\s+/g,' ').
 const splitL=cb=>{let b='';return d=>{b+=d;const a=b.split(/[\r\n]+/);b=a.pop();a.forEach(cb)}};
 function runp0(j,cmd,args,onLine){return new Promise((ok,no)=>{
  const A=cmd==='yt-dlp'?ytJs(args):args;
- let err='',p;try{p=spawn(cmd,A)}catch(x){return no(x)}
+ let err='',p;try{p=spawn(...nz(cmd,A))}catch(x){return no(x)}
  const kill=setTimeout(()=>{jlog(j,'Batas waktu 60 menit, proses dihentikan');p.kill('SIGKILL')},3600000);
  p.stdout.on('data',splitL(l=>onLine(l,0)));
  p.stderr.on('data',splitL(l=>{if(!/^\s*(frame|size)=|\d+(\.\d+)?%/.test(l))err=(err+'\n'+l).slice(-500);onLine(l,1)}));
@@ -151,7 +152,7 @@ function makeAss(words,hook,T,off,o){o=o||aOpt({});const ev=[];
 function makeCoverAss(text,o){return assHead(o)+`Dialogue: 0,0:00:00.00,9:59:59.00,Cover,,0,0,0,,{\\an5\\pos(${o.W/2},${o.covY})}${hookLines(text,o.cx)}\n`}
 const probe=async v=>{const o=JSON.parse(await sh('ffprobe',['-v','error','-select_streams','v:0','-show_entries','stream=width,height,start_time','-of','json',v])).streams[0]||{};return{w:+o.width||0,h:+o.height||0,st:+o.start_time||0}};
 function motion(j,J,v,T){return new Promise((ok,no)=>{const W=96,H=54,FS=W*H,FPS=10,fr=[];let buf=Buffer.alloc(0),prev=null;
- const p=spawn('ffmpeg',['-v','error','-i',v,'-an','-vf',`fps=${FPS},scale=${W}:${H},format=gray`,'-f','rawvideo','-']);let err='';
+ const p=spawn(...nz('ffmpeg',['-v','error','-i',v,'-an','-vf',`fps=${FPS},scale=${W}:${H},format=gray`,'-f','rawvideo','-']));let err='';
  p.stderr.on('data',d=>err=(err+d).slice(-300));
  p.stdout.on('data',d=>{buf=Buffer.concat([buf,d]);while(buf.length>=FS){const f=buf.subarray(0,FS);buf=buf.subarray(FS);const e=new Float32Array(W);let tot=0;
   if(prev){for(let y=0;y<H;y++)for(let x=0;x<W;x++){if(Math.abs(f[y*W+x]-prev[y*W+x])>14){e[x]++;tot++}}}
@@ -197,11 +198,12 @@ const wCli=()=>wFind(process.env.WHISPER_CLI,path.join(wHome(),'whisper.cpp','bu
 const wMod=()=>wFind(process.env.WHISPER_MODEL_FILE,path.join(wHome(),'whisper.cpp','models','ggml-'+(process.env.WHISPER_MODEL||'base')+'.bin'));
 const wPy=()=>wFind(process.env.WHISPER_PY,path.join(wHome(),'whisper-venv','bin','python'));
 async function cppWords(wav){const o=path.join(OUT,'c_'+id());
- try{await sh(wCli(),['-m',wMod(),'-f',wav,'-l',process.env.WHISPER_LANG||'auto','-ml','1','-sow','-oj','-of',o,'-np','-t',String(process.env.WHISPER_THREADS||4)]);
+ try{await sh(wCli(),['-m',wMod(),'-f',wav,'-l',process.env.WHISPER_LANG||'auto','-ml','1','-sow','-oj','-of',o,'-np','-t',String(process.env.WHISPER_THREADS||2)]);
   const j=JSON.parse(fs.readFileSync(o+'.json','utf8'));
   return(j.transcription||[]).map(x=>({t0:(x.offsets?+x.offsets.from:tsec(x.timestamps&&x.timestamps.from)*1000)/1000,t1:(x.offsets?+x.offsets.to:tsec(x.timestamps&&x.timestamps.to)*1000)/1000,w:String(x.text||'')}))}
  finally{try{fs.unlinkSync(o+'.json')}catch(e){}}}
-async function whisperWords(j,J,v,T){const w=path.join(OUT,'a_'+id()+'.wav'),t0=Date.now(),cpp=!!(wCli()&&wMod()),py=wPy();
+let WQ=Promise.resolve();const whisperWords=(...a)=>{const r=WQ.then(()=>whisperWords0(...a));WQ=r.catch(()=>{});return r};
+async function whisperWords0(j,J,v,T){const w=path.join(OUT,'a_'+id()+'.wav'),t0=Date.now(),cpp=!!(wCli()&&wMod()),py=wPy();
  if(!cpp&&!py){jlog(j,'Whisper belum terpasang di server ini (whisper.cpp), subtitle dilewati');return[]}
  const hb=setInterval(()=>{J.last=Date.now();J.line='Transkrip suara ... '+Math.round((Date.now()-t0)/1000)+' dtk'},3000);
  try{jlog(j,'Caption tidak ada, transkrip suara ('+(cpp?'whisper.cpp':'faster-whisper')+') ...');
