@@ -1,62 +1,93 @@
 (async()=>{
-const en=()=>/^en/.test(document.documentElement.lang||navigator.language),rp=n=>'Rp'+n.toLocaleString('id-ID'),LS=localStorage;
+const en=()=>/^en/.test(document.documentElement.lang||navigator.language),t=(i,e)=>en()?e:i,rp=n=>'Rp'+n.toLocaleString('id-ID'),LS=localStorage;
 const J=(u,o)=>fetch(u,o).then(async r=>{const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||'Error');return j});
 const post=(u,b)=>J(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});
-const el=(t,s,x)=>{const e=document.createElement(t);if(s)e.style.cssText=s;if(x!=null)e.textContent=x;return e};
+const E=(tag,a,...k)=>{const e=document.createElement(tag);for(const[x,v]of Object.entries(a||{})){if(x==='c')e.className=v;else if(x==='s')e.style.cssText=v;else if(x==='t')e.textContent=v;else if(x.startsWith('on'))e[x]=v;else e.setAttribute(x,v)}e.append(...k.flat().filter(Boolean));return e};
 const sleep=ms=>new Promise(r=>setTimeout(r,ms)),status=id=>J('/api/pay/status/'+id).catch(()=>({st:'none'}));
-const dt=t=>new Date(t).toLocaleString(en()?'en-GB':'id-ID',{dateStyle:'medium',timeStyle:'short'});
+const dt=x=>new Date(x).toLocaleString(en()?'en-GB':'id-ID',{dateStyle:'medium',timeStyle:'short'});
+const fmt=s=>(s.match(/.{1,4}/g)||[s]).join('-');
 let me;try{me=await J('/api/me')}catch(e){return}
 if(!me.pay)return;
 const old=document.getElementById('donasi-box'),oldPar=old&&old.parentNode;if(old)old.remove();
 
-const box=el('section','margin:0 0 12px;text-align:center;padding:14px;border:1px solid #ffffff22;border-radius:18px;background:#12132a');box.id='qris-box';
-const st=el('div','margin-bottom:10px;line-height:1.5'),bq=el('button','');bq.type='button';bq.className='big';
-const row=el('div','margin-top:12px;display:flex;gap:8px;justify-content:center'),inp=el('input','flex:1;max-width:260px;padding:10px;border-radius:10px;border:1px solid #ffffff33;background:#0003;color:inherit;text-transform:uppercase');
-const ba=el('button','padding:10px 16px;border-radius:10px');ba.type='button';
-const msgEl=el('div','margin-top:8px;font-size:14px;min-height:18px');
-inp.placeholder=en()?'Token':'Masukkan token';ba.textContent=en()?'Activate':'Aktifkan';bq.textContent='QRIS · '+(en()?'Buy a plan':'Beli paket');
-row.append(inp,ba);box.append(st,bq,row,msgEl);
-{const cols=document.querySelector('.cols'),w=document.querySelector('.w')||document.body;if(cols&&cols.parentNode)cols.parentNode.insertBefore(box,cols);else(oldPar||w).append(box)}
-const say=(t,bad)=>{msgEl.textContent=t;msgEl.style.color=bad?'#ff8a8a':'#7dffb0'};
-function draw(){
- if(me.dev){st.innerHTML='';st.append(el('span','',en()?'Developer mode: rendering is free. ':'Mode developer: render gratis. '));const a=el('a','color:inherit;text-decoration:underline',en()?'Log out':'Keluar');a.href='/auth/out';st.append(a);bq.hidden=row.hidden=false;return}
- bq.hidden=row.hidden=false;
- if(me.access){const a=me.access;st.textContent='✅ '+(en()?'Active: ':'Aktif: ')+a.plan+(a.left!=null?' · '+(en()?'clips left ':'sisa klip ')+a.left:'')+' · '+(en()?'until ':'sampai ')+dt(a.exp);st.style.color='#7dffb0'}
- else{st.textContent='⛔ '+(en()?'Not usable yet. Tap QRIS to buy a plan, then enter your token.':'Tidak bisa digunakan. Klik tombol QRIS untuk beli paket, lalu masukkan token.');st.style.color='#ff8a8a'}
- if(me.gh&&!me.access){const a=el('a','display:block;margin-top:6px;font-size:13px;color:inherit;text-decoration:underline',en()?'Developer login':'Login developer');a.href='/auth/github';st.append(a)}}
-async function reload(){try{me=await J('/api/me')}catch(e){}draw()}
-draw();
+const DESC={klip:['1x render · berlaku 7 hari','1 render · valid 7 days'],hari:['Render bebas · 24 jam','Unlimited renders · 24 h'],minggu:['Render bebas · 7 hari','Unlimited renders · 7 days'],dua:['Render bebas · 14 hari','Unlimited renders · 14 days'],bulan:['Full akses · 30 hari','Full access · 30 days']};
+document.head.append(E('style',{t:`
+#qris-box{margin:0 0 12px;padding:16px;border:1px solid #ffffff22;border-radius:18px;background:#12132a;color:#e6eefb}
+#qris-box .qh{margin:0 0 6px;font-size:18px;font-weight:800}
+#qris-box .qs{font-size:14px;line-height:1.5;margin:4px 0 10px}
+#qris-box .pk{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px;margin:10px 0}
+#qris-box .pc{display:flex;flex-direction:column;gap:4px;align-items:center;text-align:center;padding:12px 8px;border-radius:14px;border:1px solid #ffffff2e;background:#1b1f3d;color:inherit;cursor:pointer;font:inherit}
+#qris-box .pc b{font-size:15px}#qris-box .pc .pr{font-size:20px;font-weight:800;color:#9ad0ff}#qris-box .pc small{font-size:12px;color:#a6abd6}
+#qris-box .pc .by{margin-top:6px;width:100%;padding:8px;border-radius:10px;background:linear-gradient(90deg,#a855f7,#4f8cff);color:#fff;font-weight:700;font-size:14px}
+#qris-box .pc.best{border-color:#a855f7;box-shadow:0 0 0 1px #a855f7 inset}
+#qris-box .gh{background:#ffffff10;color:inherit;border:1px solid #ffffff2e;border-radius:10px;padding:10px 14px;font:inherit;cursor:pointer}
+#qris-box .tk{display:flex;gap:8px;justify-content:center;margin-top:10px;flex-wrap:wrap}
+#qris-box .tk input{flex:1;min-width:170px;max-width:280px;padding:10px;border-radius:10px;border:1px solid #ffffff33;background:#0003;color:inherit;text-transform:uppercase}
+#qris-box .ct{margin-top:12px;font-size:13px;color:#a6abd6;text-align:center}
+#qris-box .ct a{color:#7ec8ff;font-weight:700;text-decoration:none}
+#qris-box .qm{margin-top:8px;font-size:14px;min-height:18px;text-align:center}
+#qris-box .qr{background:#fff;padding:12px;border-radius:12px;display:inline-block;margin:10px 0}
+#qris-box .pay{text-align:center}
+`}));
 
-ba.onclick=async()=>{const t=inp.value.trim();if(!t)return say(en()?'Enter your token first.':'Isi token dulu.',1);
- try{await post('/api/pay/token',{token:t});LS.removeItem('ac_order');inp.value='';await reload();say(en()?'Token activated.':'Token aktif. Silakan pakai Arkael Clipper.')}catch(e){say(e.message,1)}};
+const box=E('section',{id:'qris-box'}),msgEl=E('div',{c:'qm'});
+const cols=document.querySelector('.cols');
+if(cols&&cols.parentNode)cols.parentNode.insertBefore(box,cols);else(oldPar||document.querySelector('.w')||document.body).append(box);
 
-const BS='display:block;width:100%;margin:8px 0;padding:12px;border-radius:12px;border:1px solid #ffffff33;background:#1d2547;color:inherit;font-size:16px';
+let view='plans',cur=null,showPlans=false,tokVal='',pid=0;
+const say=(x,bad)=>{msgEl.textContent=x||'';msgEl.style.color=bad?'#ff8a8a':'#7dffb0'};
+async function reload(){try{me=await J('/api/me')}catch(e){}render()}
+
+function statusView(){
+ const s=E('div',{c:'qs'});
+ if(me.dev){s.append(t('Mode developer: render gratis. ','Developer mode: rendering is free. '),E('a',{href:'/auth/out',s:'color:inherit;text-decoration:underline',t:t('Keluar','Log out')}));return s}
+ if(me.access){const a=me.access;s.textContent='✅ '+t('Aktif: ','Active: ')+a.plan+(a.left!=null?' · '+t('sisa klip ','clips left ')+a.left:'')+' · '+t('sampai ','until ')+dt(a.exp);s.style.color='#7dffb0';return s}
+ if(me.free){s.textContent='🎁 '+t('Kamu punya 1x klip GRATIS. Langsung buat klip sekarang! Setelah itu pilih paket di bawah.','You have 1 FREE clip. Make one now! After that, pick a plan below.');s.style.color='#ffe08a';return s}
+ s.textContent='⛔ '+t('Jatah gratis sudah dipakai. Pilih paket di bawah untuk lanjut membuat klip.','Your free clip is used. Pick a plan below to keep clipping.');s.style.color='#ff8a8a';return s}
+
+function plansView(){
+ if(me.access&&!showPlans)return E('div',{s:'text-align:center'},E('button',{type:'button',c:'gh',t:t('➕ Perpanjang / beli paket lagi','➕ Renew / buy another plan'),onclick:()=>{showPlans=true;render()}}));
+ return E('div',{},E('div',{c:'pk'},me.plans.map(p=>E('button',{type:'button',c:'pc'+(p.k==='bulan'?' best':''),onclick:()=>start(p.k)},
+  E('b',{t:p.n}),E('span',{c:'pr',t:rp(p.p)}),E('small',{t:(DESC[p.k]||['',''])[en()?1:0]}),E('span',{c:'by',t:t('Beli sekarang','Buy now')})))))}
+
+async function start(k){say(t('Membuat QRIS…','Creating QRIS…'));try{const j=await post('/api/pay/create',{plan:k});LS.setItem('ac_order',JSON.stringify({id:j.order}));cur={order:j.order,qr:j.qr,price:j.price};view='pay';say('');render();poll(j.order)}catch(e){say(e.message,1)}}
+async function poll(order){const my=++pid;while(my===pid){await sleep(3000);if(my!==pid)return;const s=await status(order);if(my!==pid)return;
+ if(s.st==='paid')return paid(s.tok);
+ if(s.st==='expired'||s.st==='none'){LS.removeItem('ac_order');view='plans';cur=null;say(t('QRIS kedaluwarsa. Pilih paket lagi.','QRIS expired. Pick a plan again.'),1);render();return}}}
+async function paid(tok){pid++;LS.removeItem('ac_order');cur={tok};tokVal=fmt(tok);view='done';
+ try{await post('/api/pay/token',{token:tok});say(t('Token aktif otomatis. Silakan pakai Arkael Clipper.','Token activated automatically. Enjoy Arkael Clipper.'))}catch(e){say(t('Pembayaran diterima. Tekan Aktifkan di bawah.','Payment received. Press Activate below.'))}
+ showPlans=false;await reload()}
+
 const lib=()=>window.QRCode?Promise.resolve():new Promise(ok=>{const s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js';s.onload=s.onerror=ok;document.head.append(s)});
-function modal(){const ov=el('div','position:fixed;inset:0;background:#000b;z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px'),c=el('div','background:#11172b;color:#e6eefb;border-radius:16px;padding:18px;max-width:360px;width:100%;max-height:92vh;overflow:auto;text-align:center');ov.append(c);document.body.append(ov);return{c,close:()=>ov.remove(),alive:()=>ov.isConnected}}
-const btn=(t,f,s)=>{const b=el('button',s||BS,t);b.type='button';b.onclick=f;return b};
-function plans(m,note){m.c.replaceChildren(el('b','',en()?'Choose a plan':'Pilih paket'));
- if(note)m.c.append(el('div','color:#ff8a8a;font-size:13px;margin-top:6px',note));
- for(const p of me.plans)m.c.append(btn(p.n+' — '+rp(p.p),()=>start(m,p.k)));
- m.c.append(btn(en()?'Close':'Tutup',m.close,BS+';background:none'))}
-async function start(m,k){try{const j=await post('/api/pay/create',{plan:k});LS.setItem('ac_order',JSON.stringify({id:j.order}));qr(m,j)}catch(e){plans(m,e.message)}}
-function qr(m,j){m.c.replaceChildren(el('b','',(en()?'Pay exactly ':'Bayar tepat ')+rp(j.price)));
- const q=el('div','background:#fff;padding:12px;border-radius:12px;display:inline-block;margin:12px 0');m.c.append(q);
- lib().then(()=>{try{new QRCode(q,{text:j.qr,width:240,height:240,correctLevel:QRCode.CorrectLevel.M})}catch(e){q.textContent='QR gagal dimuat'}});
- m.c.append(el('div','font-size:14px;color:#a6abd6',en()?'Scan with any QRIS app. The amount must match exactly. Your token appears here once paid.':'Scan dengan aplikasi QRIS apa saja. Nominal harus pas. Token muncul di sini setelah bayar.'),btn(en()?'Close':'Tutup',m.close,BS+';background:none'));
- (async()=>{while(m.alive()){await sleep(3000);if(!m.alive())return;const s=await status(j.order);
-  if(s.st==='paid')return token(m,s.tok);
-  if(s.st==='expired'||s.st==='none'){LS.removeItem('ac_order');return plans(m,en()?'QRIS expired. Pick a plan again.':'QRIS kedaluwarsa. Pilih paket lagi.')}}})()}
-function token(m,t){const s=t.match(/.{4}/g).join('-');inp.value=s;
- m.c.replaceChildren(el('b','',en()?'Payment received ✅':'Pembayaran diterima ✅'),el('div','font-size:14px;margin:8px 0;color:#a6abd6',en()?'Save this token, then press Activate on the page.':'Simpan token ini, lalu tekan Aktifkan di halaman.'),
-  el('div','font-size:22px;font-weight:700;letter-spacing:1px;margin:12px 0;word-break:break-all',s),
-  btn(en()?'Copy token':'Salin token',()=>{try{navigator.clipboard.writeText(s)}catch(e){}}),btn(en()?'Close':'Tutup',m.close,BS+';background:none'))}
-bq.onclick=async()=>{const m=modal(),o=JSON.parse(LS.getItem('ac_order')||'null');
- if(o){const s=await status(o.id);if(s.st==='paid')return token(m,s.tok);if(s.st==='pending')return qr(m,{order:o.id,qr:s.qr,price:s.price});LS.removeItem('ac_order')}
- plans(m)};
+function payView(){
+ const q=E('div',{c:'qr'});
+ lib().then(()=>{try{new QRCode(q,{text:cur.qr,width:230,height:230,correctLevel:QRCode.CorrectLevel.M})}catch(e){q.textContent=t('QR gagal dimuat','QR failed to load')}});
+ return E('div',{c:'pay'},E('div',{s:'font-size:15px'},t('Bayar tepat ','Pay exactly ')),E('div',{s:'font-size:26px;font-weight:800;color:#9ad0ff',t:rp(cur.price)}),q,
+  E('div',{s:'font-size:13px;color:#a6abd6;margin-bottom:10px',t:t('Scan dengan aplikasi QRIS apa saja (GoPay, DANA, OVO, m-banking). Nominal harus pas sampai digit terakhir. Berlaku 15 menit. Token otomatis muncul setelah bayar.','Scan with any QRIS app. The amount must match exactly. Valid for 15 minutes. Your token appears automatically once paid.')}),
+  E('button',{type:'button',c:'gh',t:t('← Pilih paket lain','← Pick another plan'),onclick:()=>{pid++;LS.removeItem('ac_order');view='plans';cur=null;say('');render()}}))}
+function doneView(){return E('div',{c:'pay'},E('b',{t:t('Pembayaran diterima ✅','Payment received ✅')}),
+ E('div',{s:'font-size:13px;margin:8px 0;color:#a6abd6',t:t('Simpan token ini (cadangan jika ganti perangkat).','Save this token (backup if you switch devices).')}),
+ E('div',{s:'font-size:21px;font-weight:800;letter-spacing:1px;margin:10px 0;word-break:break-all',t:tokVal}),
+ E('button',{type:'button',c:'gh',t:t('Salin token','Copy token'),onclick:()=>{try{navigator.clipboard.writeText(tokVal)}catch(e){}}}),' ',
+ E('button',{type:'button',c:'gh',t:t('Tutup','Close'),onclick:()=>{view='plans';cur=null;render()}}))}
 
+function tokenRow(){const inp=E('input',{placeholder:t('Punya token? Masukkan di sini','Have a token? Enter it here'),value:tokVal,oninput:e=>{tokVal=e.target.value}});
+ return E('div',{c:'tk'},inp,E('button',{type:'button',c:'gh',t:t('Aktifkan','Activate'),onclick:async()=>{const v=inp.value.trim();if(!v)return say(t('Isi token dulu.','Enter your token first.'),1);
+  try{await post('/api/pay/token',{token:v});LS.removeItem('ac_order');tokVal='';say(t('Token aktif. Silakan pakai Arkael Clipper.','Token activated.'));await reload()}catch(e){say(e.message,1)}}}))}
+function contact(){const u=me.tg||'arqzey';return E('div',{c:'ct'},t('Butuh bantuan atau pembayaran belum terdeteksi? Hubungi admin di Telegram ','Need help or payment not detected? Contact the admin on Telegram '),E('a',{href:'https://t.me/'+u,target:'_blank',rel:'noopener',t:'@'+u}))}
+
+function render(){box.replaceChildren(E('h2',{c:'qh',t:'🛒 '+t('Beli Paket','Buy a plan')}),statusView(),view==='pay'&&cur?payView():view==='done'?doneView():plansView(),tokenRow(),msgEl,contact())}
+render();
+
+// lanjutkan pesanan QRIS yang belum selesai
+try{const o=JSON.parse(LS.getItem('ac_order')||'null');if(o){const s=await status(o.id);
+ if(s.st==='paid')await paid(s.tok);else if(s.st==='pending'){cur={order:o.id,qr:s.qr,price:s.price};view='pay';render();poll(o.id)}else LS.removeItem('ac_order')}}catch(e){}
+
+// gerbang di sisi peramban: dev, paket aktif, atau jatah gratis boleh render
 const F=window.fetch.bind(window);
 window.fetch=async(u,o)=>{
- if(String(u)==='/api/render'&&o&&o.method==='POST'&&!me.dev){await reload();
-  if(!me.access){say(en()?'Not usable. Tap QRIS, buy a plan, then enter your token.':'Tidak bisa digunakan. Klik tombol QRIS, beli paket, lalu masukkan token.',1);throw new Error(en()?'Not usable. Buy a plan with QRIS and enter your token.':'Tidak bisa digunakan. Beli paket lewat QRIS dan masukkan token.')}}
- return F(u,o)};
+ const isR=String(u)==='/api/render'&&o&&o.method==='POST';
+ if(isR&&!me.dev){await reload();
+  if(!me.access&&!me.free){view='plans';render();box.scrollIntoView({behavior:'smooth',block:'start'});say(t('Jatah gratis habis. Pilih paket, bayar QRIS, lalu lanjut membuat klip.','Free clip used. Pick a plan and pay with QRIS to continue.'),1);throw new Error(t('Jatah gratis habis. Pilih paket di menu Beli Paket.','Free clip used. Pick a plan in the Buy menu.'))}}
+ const r=await F(u,o);if(isR&&!me.dev)setTimeout(reload,1500);return r};
 })();

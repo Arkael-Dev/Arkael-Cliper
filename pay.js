@@ -21,8 +21,18 @@ try{O=JSON.parse(fs.readFileSync(F,'utf8'))}catch(e){}
 for(const k in O){const o=O[k];if(!(o.st==='paid'&&o.exp>Date.now())&&Date.now()-o.t>7*DAY)delete O[k]}
 const save=()=>{try{fs.mkdirSync(DIR,{recursive:true});fs.writeFileSync(F,JSON.stringify(O))}catch(e){}};
 const hit={},lim=(k,max)=>{const n=Date.now();hit[k]=(hit[k]||[]).filter(x=>n-x<6e4);if(hit[k].length>=max)return false;hit[k].push(n);return true};
-const ipOf=q=>q.headers['x-forwarded-for']||q.socket.remoteAddress||'';
+const ipOf=q=>String(q.headers['cf-connecting-ip']||(q.headers['x-forwarded-for']||'').split(',')[0].trim()||q.socket.remoteAddress||'');
 const rp=n=>'Rp'+n.toLocaleString('id-ID');
+// ---- gratis 1 klip untuk pengguna baru (per perangkat via cookie + batas per IP) ----
+const FF=path.join(DIR,'free.json'),FREE_IP_MAX=+E.FREE_IP_MAX||2,FREE_DAYS=30;let FR={d:{},i:{}};
+try{FR=JSON.parse(fs.readFileSync(FF,'utf8'));FR.d=FR.d||{};FR.i=FR.i||{}}catch(e){}
+const saveF=()=>{try{fs.mkdirSync(DIR,{recursive:true});fs.writeFileSync(FF,JSON.stringify(FR))}catch(e){}};
+const iph=q=>crypto.createHmac('sha256',SECRET).update(ipOf(q)).digest('hex').slice(0,16);
+const ipUse=h=>(FR.i[h]||[]).filter(x=>Date.now()-x<FREE_DAYS*DAY);
+const devId=(q,r)=>{let v=unsign(ck(q).ac_dv);if(v.startsWith('d:'))return v;v='d:'+crypto.randomBytes(10).toString('hex');if(r)setCk(q,r,'ac_dv',sign(v),365*86400);return v};
+const freeLeft=(q,id)=>!FR.d[id]&&ipUse(iph(q)).length<FREE_IP_MAX;
+const useFree=(q,id)=>{const h=iph(q);FR.d[id]=Date.now();FR.i[h]=[...ipUse(h),Date.now()];saveF();return h};
+const unFree=(id,h)=>{delete FR.d[id];if(FR.i[h]){FR.i[h]=ipUse(h);FR.i[h].pop()}saveF()};
 const tg=t=>{if(E.TG_TOKEN&&E.TG_CHAT)fetch('https://api.telegram.org/bot'+E.TG_TOKEN+'/sendMessage',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({chat_id:E.TG_CHAT,text:t})}).catch(()=>{})};
 const newTok=()=>Array.from(crypto.randomBytes(12),b=>'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[b%32]).join('');
 const byTok=t=>Object.values(O).find(o=>o.st==='paid'&&o.tok===t);
@@ -34,8 +44,8 @@ const settle=o=>{const P=PLANS[o.plan];o.st='paid';o.tok=newTok();o.exp=Date.now
  tg('💰 Pembayaran QRIS masuk\nPaket: '+P.n+'\nNominal: '+rp(o.amt)+'\nToken: '+o.tok.match(/.{4}/g).join('-')+'\nAktif sampai: '+new Date(o.exp).toLocaleString('id-ID',{timeZone:'Asia/Jakarta'})+' WIB')};
 
 module.exports=function(app,jobs){
- app.get('/api/me',(q,r)=>{const o=ON&&access(q);
-  r.json({pay:ON,dev:isDev(q),access:o?{plan:PLANS[o.plan].n,exp:o.exp,left:PLANS[o.plan].clips?o.left:null}:null,
+ app.get('/api/me',(q,r)=>{const o=ON&&access(q),dv=isDev(q),id=ON&&!dv?devId(q,r):'';
+  r.json({pay:ON,dev:dv,free:!!(ON&&!dv&&!o&&freeLeft(q,id)),tg:E.TG_USER||'arqzey',access:o?{plan:PLANS[o.plan].n,exp:o.exp,left:PLANS[o.plan].clips?o.left:null}:null,
    plans:Object.entries(PLANS).map(([k,v])=>({k,n:v.n,p:v.p})),gh:!!E.GH_CLIENT_ID,tok:!!E.DEV_TOKEN})});
  if(!ON)return;
 
@@ -87,7 +97,13 @@ module.exports=function(app,jobs){
  app.use(['/api/render','/api/render_old'],(q,r,n)=>{
   if(q.method!=='POST'||isDev(q))return n();
   const o=access(q);
-  if(!o)return r.status(402).json({error:'Tidak bisa digunakan. Klik tombol QRIS, beli paket, lalu masukkan token.'});
+  if(!o){
+   const id=devId(q,r);
+   if(!freeLeft(q,id))return r.status(402).json({error:'Jatah gratis 1 klip sudah dipakai. Pilih paket di menu Beli Paket, bayar QRIS, lalu masukkan token.'});
+   const h=useFree(q,id),oj=r.json.bind(r);
+   r.json=b=>{if(r.statusCode>=400||!b||!b.id)unFree(id,h);else{let k=0;const iv=setInterval(()=>{const J=jobs[b.id];if(!J||++k>360)return clearInterval(iv);
+     if(J.status==='error'){unFree(id,h);clearInterval(iv)}else if(J.status==='done')clearInterval(iv)},5000)}return oj(b)};
+   return n()}
   if(PLANS[o.plan].clips){o.left--;save();const oj=r.json.bind(r);r.json=b=>{if(b&&b.id)refund(o,b.id);return oj(b)}}
   n()});
 };
