@@ -164,9 +164,29 @@ function camExpr(pts,st,stride){stride=stride||1;if(!pts.length)return null;
 function camFit(pts,st){let sd=1,e=camExpr(pts,st,1);while(e&&e.length>70000&&sd<16){sd*=2;e=camExpr(pts,st,sd)}return e}
 async function assOk(){const f=path.join(OUT,'t_'+id()+'.ass');fs.writeFileSync(f,makeAss([{t0:0,t1:1,w:'TES'}],'',1,0));
  try{return await new Promise(ok=>{const p=spawn('ffmpeg',['-v','error','-f','lavfi','-i','color=c=black:s=540x960:d=1:r=5','-vf',`ass=filename=${f}:fontsdir=${PFONT}`,'-frames:v','1','-f','null','-']);p.on('error',()=>ok(false));p.on('close',c=>ok(c===0))})}catch(e){return false}finally{try{fs.unlinkSync(f)}catch(e){}}}
+const wFind=(...c)=>{for(const x of c){try{if(x&&fs.existsSync(x))return x}catch(e){}}return ''};
+const wHome=()=>require('os').homedir();
+const wCli=()=>wFind(process.env.WHISPER_CLI,path.join(wHome(),'whisper.cpp','build','bin','whisper-cli'));
+const wMod=()=>wFind(process.env.WHISPER_MODEL_FILE,path.join(wHome(),'whisper.cpp','models','ggml-'+(process.env.WHISPER_MODEL||'base')+'.bin'));
+const wPy=()=>wFind(process.env.WHISPER_PY,path.join(wHome(),'whisper-venv','bin','python'));
+async function cppWords(wav){const o=path.join(OUT,'c_'+id());
+ try{await sh(wCli(),['-m',wMod(),'-f',wav,'-l',process.env.WHISPER_LANG||'auto','-ml','1','-sow','-oj','-of',o,'-np','-t',String(process.env.WHISPER_THREADS||4)]);
+  const j=JSON.parse(fs.readFileSync(o+'.json','utf8'));
+  return(j.transcription||[]).map(x=>({t0:(x.offsets?+x.offsets.from:tsec(x.timestamps&&x.timestamps.from)*1000)/1000,t1:(x.offsets?+x.offsets.to:tsec(x.timestamps&&x.timestamps.to)*1000)/1000,w:String(x.text||'')}))}
+ finally{try{fs.unlinkSync(o+'.json')}catch(e){}}}
+async function whisperWords(j,J,v,T){const w=path.join(OUT,'a_'+id()+'.wav'),t0=Date.now(),cpp=!!(wCli()&&wMod()),py=wPy();
+ if(!cpp&&!py){jlog(j,'Whisper belum terpasang di server ini (whisper.cpp), subtitle dilewati');return[]}
+ const hb=setInterval(()=>{J.last=Date.now();J.line='Transkrip suara ... '+Math.round((Date.now()-t0)/1000)+' dtk'},3000);
+ try{jlog(j,'Caption tidak ada, transkrip suara ('+(cpp?'whisper.cpp':'faster-whisper')+') ...');
+  await sh('ffmpeg',['-y','-v','error','-i',v,'-vn','-ac','1','-ar','16000',w]);
+  const arr=cpp?await cppWords(w):JSON.parse((await sh(py,[path.join(__dirname,'whisper_words.py'),w,process.env.WHISPER_MODEL||'base'])).trim().split('\n').filter(Boolean).pop());
+  const r=arr.map(x=>({t0:Math.max(0,+x.t0),t1:+x.t1,w:String(x.w).trim()})).filter(x=>x.w&&!/^\[.*\]$|^\(.*\)$|♪/.test(x.w)).map(x=>({t0:x.t0,t1:x.t1>x.t0?x.t1:x.t0+.15,w:x.w.replace(/[.,!?;:…"]+$/g,'').replace(/^["]+/,'')})).filter(x=>x.w&&x.t0<T+1);
+  jlog(j,'Whisper selesai: '+r.length+' kata dalam '+Math.round((Date.now()-t0)/1000)+' dtk');return r}
+ catch(x){jlog(j,'Whisper gagal: '+String(x.message).slice(-110));return[]}
+ finally{clearInterval(hb);J.line='';try{fs.unlinkSync(w)}catch(e){}}}
 async function podPrep(j,J,url,s,T,v,cfg){J.stage='prep';J.pct=Math.max(J.pct,45);const P=cfg._pod={},sub=!!cfg.sub,hook=String(cfg.hook||'').slice(0,120).trim(),fol=!!cfg.follow;
  const pr=await probe(v).catch(()=>({w:0,h:0,st:0}));let words=[];
- if(sub){jlog(j,'Mengambil subtitle per kata ...');words=await podWords(j,url,s,s+T);if(!words.length)jlog(j,'Subtitle tidak ditemukan di video ini (hanya YouTube yang punya caption), subtitle dilewati');else jlog(j,'Subtitle siap: '+words.length+' kata')}
+ if(sub){jlog(j,'Mengambil subtitle per kata ...');words=await podWords(j,url,s,s+T);if(!words.length){jlog(j,'Caption YouTube tidak ada');words=await whisperWords(j,J,v,T)}if(!words.length)jlog(j,'Subtitle tidak tersedia, dilewati');else jlog(j,'Subtitle siap: '+words.length+' kata')}
  if(fol){if(pr.w/pr.h<1.2)jlog(j,'Video bukan lebar (16:9), kamera ikut dilewati');else{jlog(j,'Menganalisis gerakan pembicara untuk kamera ikut ...');
   try{const m=await motion(j,J,v,T),pts=camPath(m,(9/16)/(pr.w/pr.h));P.expr=camFit(pts,pr.st);jlog(j,'Kamera ikut siap ('+pts.length+' titik)')}catch(x){jlog(j,'Kamera ikut gagal, pakai tengah: '+String(x.message).slice(0,100))}}}
  if(words.length||hook){if(await assOk()){const f=path.join(OUT,'a_'+j+'.ass');fs.writeFileSync(f,makeAss(words,hook,T,pr.st));P.ass=f}else jlog(j,'Font/libass tidak berfungsi di server, subtitle dan hook dilewati')}}
