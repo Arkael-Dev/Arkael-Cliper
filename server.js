@@ -105,15 +105,4 @@ app.post('/api/preview',(q,r)=>{const{url,start,end}=q.body;if(!okUrl(url))retur
  }catch(x){J.status='error';J.error=x.message;jlog(j,'GAGAL: '+x.message)}})()});
 app.get('/api/jobx/:id',(q,r)=>{const J=jobs[q.params.id];if(!J)return r.json({status:'error',error:'job tidak ada'});
  r.json({status:J.status,stage:J.stage,pct:J.pct,line:J.line,log:(J.log||[]).slice(-14),idle:Math.round((Date.now()-J.last)/1000),el:Math.round((Date.now()-J.t0)/1000),file:J.file,error:J.error,ps:J.ps})});
-/*vps*/const VPSF=path.join(__dirname,'vps.json');
-const vload=()=>{try{return JSON.parse(fs.readFileSync(VPSF,'utf8'))}catch(x){return[]}};
-const vsave=a=>{fs.writeFileSync(VPSF,JSON.stringify(a,null,1));try{fs.chmodSync(VPSF,0o600)}catch(x){}};
-const vs=(v,n)=>String(v==null?'':v).trim().slice(0,n);
-app.get('/api/vps',(q,r)=>r.json(vload().map(v=>{const o={...v,hasPass:!!v.pass};delete o.pass;return o})));
-app.get('/api/vps/:id/pass',(q,r)=>{const v=vload().find(x=>x.k===q.params.id);r.json({pass:v?v.pass:''})});
-app.post('/api/vps',(q,r)=>{const b=q.body||{},a=vload(),i=a.findIndex(x=>x.k===String(b.k)),old=i>=0?a[i]:{};
- const v={k:String(old.k||id()),vid:vs(b.vid,40),prov:vs(b.prov,60),ip:vs(b.ip,80),port:vs(b.port,6),user:vs(b.user,60),pass:vs(b.pass,120)||old.pass||'',exp:vs(b.exp,20),note:vs(b.note,120)};
- if(!v.ip)return r.status(400).json({error:'IP wajib diisi'});
- if(i>=0)a[i]=v;else a.push(v);vsave(a);r.json({ok:1,k:v.k})});
-app.post('/api/vps/del',(q,r)=>{const k=String((q.body||{}).k);vsave(vload().filter(x=>x.k!==k));r.json({ok:1})});
 app.listen(3000,'127.0.0.1',()=>console.log('Web jalan di port 3000'));
