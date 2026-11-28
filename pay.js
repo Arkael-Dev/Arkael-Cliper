@@ -103,9 +103,12 @@ let SITE='';const SF=path.join(DIR,'site.txt');try{SITE=fs.readFileSync(SF,'utf8
 const siteUrl=()=>String([E.BASE_URL,SITE].find(goodUrl)||'').replace(/\/$/,'');
 const site=q=>{try{const h=q.headers['x-forwarded-host']||q.headers.host,u=(https(q)?'https':'http')+'://'+h;if(!goodUrl(u)||u===SITE)return;SITE=u;fs.mkdirSync(DIR,{recursive:true});fs.writeFileSync(SF,u)}catch(e){}};
 const api=(m,b)=>fetch('https://api.telegram.org/bot'+E.TG_TOKEN+'/'+m,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}).then(r=>r.json()).catch(()=>({}));
+const ingatkan=id=>setTimeout(()=>{const o=O[id];if(!o||o.st!=='pending')return;
+ tg('⏳ Pesanan '+rp(o.amt)+' belum lunas otomatis\n👤 Kontak: '+(o.ct||'-')+'\n\nCek GoPay Merchant. Kalau uang '+rp(o.amt)+' BENAR sudah masuk, ketik:\n/lunas '+o.amt+'\n\nKalau belum masuk, abaikan.');
+ if(o.chat&&String(o.chat)!==String(E.TG_CHAT))api('sendMessage',{chat_id:o.chat,text:'⏳ Menunggu pembayaran '+rp(o.amt)+'.\nSudah bayar tapi token belum masuk? Jangan bayar lagi. Hubungi admin @'+(E.TG_USER||'arqzey')+' dengan bukti transfer.'})},12e4).unref();
 const mkOrder=(k,ct,chat)=>{const P=PLANS[k],used=new Set(live().map(o=>o.amt)),free=[];for(let n=1;n<=99;n++)if(!used.has(P.p+n))free.push(P.p+n);if(!free.length)return null;
  const amt=free[crypto.randomInt(free.length)],id='ac'+Date.now().toString(36)+crypto.randomBytes(4).toString('hex');
- O[id]={st:'pending',t:Date.now(),amt,plan:k,ct,chat,qr:dyn(amt)};save();return{id,amt}};
+ O[id]={st:'pending',t:Date.now(),amt,plan:k,ct,chat,qr:dyn(amt)};save();ingatkan(id);return{id,amt}};
 const KB=()=>({inline_keyboard:Object.entries(PLANS).map(([k,v])=>[{text:'🛒 '+v.n+' · '+rp(v.p),callback_data:'p:'+k}])});
 const home=(c,f)=>{const un=f.username?'@'+f.username:'ID '+f.id;
  api('sendMessage',{chat_id:c,text:'✅ Terhubung sebagai '+un+'\n\n🛒 Pilih paket di bawah.\n💳 Bayar lewat QRIS, token dikirim otomatis ke chat ini.\n\n🌐 Cara lain: beli lewat web, lalu isi kontak Telegram '+(f.username?un:'berupa ID angka '+f.id)+'.',reply_markup:KB()})};
