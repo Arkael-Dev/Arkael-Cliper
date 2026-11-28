@@ -76,8 +76,11 @@ module.exports=function(app,jobs){
   if(o.st==='pending'&&Date.now()-o.t>=TTL){o.st='expired';save()}
   r.json({st:o.st,qr:o.qr,price:o.amt,late:o.st==='expired'&&Date.now()-o.t<GRACE,tok:o.st==='paid'?o.tok:undefined})});
  // dipanggil notif_watcher.py di HP penerima notifikasi uang masuk (header x-pay-key wajib)
- app.post('/api/pay/hook',(q,r)=>{if(!same(q.headers['x-pay-key']||'',HOOK))return r.status(403).end();
-  const txt=String((q.body&&q.body.text)||'').slice(0,500);let n=0;const seen=[];
+ app.post('/api/pay/hook',(q,r)=>{
+  // kunci boleh lewat header x-pay-key, ?k= di alamat, atau field "key" di isi JSON (supaya mudah di aplikasi forwarder)
+  const bd=q.body&&typeof q.body==='object'?q.body:{},key=String(q.headers['x-pay-key']||(q.query&&q.query.k)||bd.key||'');
+  if(!same(key,HOOK)){if(!lim(ipOf(q)+'hk',10))return r.status(429).end();return r.status(403).end()}
+  const txt=String(bd.text||[bd.title,bd.content,bd.body,bd.message].filter(Boolean).join(' ')).slice(0,500);let n=0;const seen=[];
   for(const m of txt.matchAll(/Rp\.?\s?([\d.,]+)/g)){const v=+m[1].replace(/,\d{1,2}$/,'').replace(/[.,]/g,'');if(!v)continue;seen.push(v);
    // pesanan masih berlaku diutamakan; yang baru kedaluwarsa (maks 3 jam) tetap dilunasi agar uang tidak hangus
    const o=Object.values(O).filter(x=>(x.st==='pending'||x.st==='expired')&&x.amt===v&&Date.now()-x.t<GRACE)
