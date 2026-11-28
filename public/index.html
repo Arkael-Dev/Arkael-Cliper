@@ -179,8 +179,8 @@ const steps=mk('div','steps');h.after(steps);
 const cols=mk('div','cols'),side=mk('div'),main=mk('div'),empty=mk('div','empty');cols.append(side,main);steps.after(cols);
 side.append($('#url').closest('section'),$('#key').closest('section'),$('#find'),$('#msg'));
 main.append(empty,$('#clips'));if($('#tags'))main.append($('#tags'));main.append($('#lay'));
-const L={id:{sub:"Potong momen viral jadi 9:16",s:["Sumber","Klip","Layout","Selesai"],e:"Tempel link video, lalu tekan Cari klip. Hasilnya muncul di sini."},en:{sub:"Turn viral moments into 9:16",s:["Source","Clips","Layout","Done"],e:"Paste a video link, then press Find clips. Results show up here."}};
-const text=()=>{const t=L[document.documentElement.lang]||L.id;sub.textContent=t.sub;empty.innerHTML='<b>✂️</b>'+t.e;steps.innerHTML=t.s.map((x,i)=>'<div>'+(i+1)+' · '+x+'</div>').join('')};
+const L={id:{sub:"Potong momen viral jadi mudah ✨",s:["Beranda","Klip","Layout","Selesai"],e:"Tempel link video, lalu tekan Cari klip. Hasilnya muncul di sini."},en:{sub:"Clipping viral moments made easy ✨",s:["Home","Clips","Layout","Done"],e:"Paste a video link, then press Find clips. Results show up here."}};
+const text=()=>{const t=L[document.documentElement.lang]||L.id;sub.textContent=t.sub;empty.innerHTML='<b>✂️</b>'+t.e;steps.innerHTML=t.s.map((x,i)=>'<div>'+x+'</div>').join('')};
 const state=()=>{const has=$('#clips').children.length>0,lay=!$('#lay').hidden;const n=!$('#vid').hidden?3:lay?2:has?1:0;
 [...steps.children].forEach((e,i)=>e.className=i===n?'on':i<n?'ok':'');empty.hidden=has||lay};
 const shape=()=>{const on=$('.thumb.on'),r=!!on&&on.dataset.l==='circle';$('#stage').classList.toggle('round',r);$('#sizerow').hidden=!r;$('#sizerow').nextElementSibling.hidden=r};
@@ -306,4 +306,86 @@ const draw=()=>{const t=TX[c.lang]||TX.id;$("h2").textContent=t.h;$("p").textCon
 $("button").onclick=()=>{box.hidden=!box.hidden;draw()};
 const old=ui;ui=function(){old();draw()};draw();
 })();</script>
+<style id="tema2">
+:root{--bg:#06071a;--ln:#ffffff1f;--ac:#8b3dff;--ac2:#4f8cff;--hot:#ec4fc0;--mu:#a6abd6}
+body{background:radial-gradient(90% 50% at 85% 0,#5b1fb866,transparent 70%),radial-gradient(70% 45% at 0 55%,#1d3a9955,transparent 70%),#06071a;background-attachment:fixed}
+.w{max-width:1240px;padding:18px 14px 40px}
+header{padding:18px;border-radius:22px;border-color:var(--ln);background:#ffffff08;backdrop-filter:blur(14px)}
+.logo{width:54px;height:54px;font-size:26px}
+h1{font-size:26px;background:linear-gradient(90deg,#fff 40%,#b07cff 60%,#ec4fc0);-webkit-background-clip:text;background-clip:text;animation:none}
+.brand small{font-size:13px}
+#online{display:flex;align-items:center;gap:6px;margin-left:auto;padding:6px 12px;border:1px solid var(--ln);border-radius:99px;font-size:12px;white-space:nowrap}
+#online::before{content:"";width:9px;height:9px;border-radius:50%;background:#34e89e;box-shadow:0 0 8px #34e89e}
+#online.off::before{background:#ff5e8a;box-shadow:0 0 8px #ff5e8a}
+header{flex-wrap:wrap}
+.steps{gap:8px;position:sticky;top:0;z-index:20;padding:8px 0;backdrop-filter:blur(10px)}
+.steps div{padding:12px 4px;border-radius:14px;font-size:13px;cursor:pointer;border-color:var(--ln)}
+.steps div:hover{transform:translateY(-2px);border-color:#a855f7}
+.steps .on{background:linear-gradient(135deg,#8b3dff,#4f5bff)}
+section{background:linear-gradient(160deg,#ffffff0f,#ffffff05);border:1px solid var(--ln);border-radius:22px;padding:18px;margin-bottom:14px;backdrop-filter:blur(16px)}
+h2{font-size:16px;margin-bottom:12px}
+.chips{gap:8px}
+button{border:1px solid var(--ln);border-radius:14px;padding:10px 15px}
+button.on{background:linear-gradient(135deg,#8b3dff,#4f5bff 55%,#8b3dff);box-shadow:0 0 0 1px #c9a6ff88,0 6px 20px #8b3dff66}
+input,select,#msel{width:100%;min-height:48px;padding:12px 14px!important;border:1px solid var(--ln)!important;border-radius:14px!important;background:#05061299!important;color:#fff;font:inherit}
+input:focus,select:focus{outline:0;border-color:#8b3dff!important;box-shadow:0 0 0 3px #8b3dff44}
+.row{gap:8px}label{display:block;margin:8px 0 6px;font-size:13px}
+#keylink{display:block!important;text-decoration:none;font-size:14px}
+#keylink[hidden]{display:none!important}
+.big,#find{min-height:54px;font-size:16px;border-radius:18px;background:linear-gradient(90deg,#c04dff,#6a4dff,#ec4fc0,#c04dff);background-size:300% 100%;margin-bottom:6px}
+.big:hover{box-shadow:0 10px 32px #c04dff88;transform:translateY(-1px)}
+.big:disabled{opacity:.55;cursor:wait}
+.clip{border-radius:20px;background:#ffffff0a;border:1px solid var(--ln);border-left:4px solid var(--ac)}
+.busy #msg{padding:16px;border:1px solid var(--ln);border-radius:18px;background:#ffffff0a;color:#fff}
+.busy #msg::after{height:10px;margin-top:12px;background-color:#ffffff14;background-image:linear-gradient(90deg,transparent,#8b3dff,#ec4fc0,transparent)}
+.empty{min-height:220px;display:flex;flex-direction:column;justify-content:center;border-radius:22px;background:#ffffff05}
+.flash{animation:flash .9s ease}
+@keyframes flash{30%{box-shadow:0 0 0 3px #ec4fc0,0 0 30px #ec4fc088}}
+#donasi-box{max-width:620px;margin-left:auto!important;margin-right:auto!important}
+@media(max-width:480px){.chips[data-k=provider],.chips[data-k=tab]{display:grid;grid-template-columns:repeat(3,1fr)}.chips[data-k=provider] button,.chips[data-k=tab] button{padding:12px 4px;font-size:13px;white-space:normal}.steps div{font-size:11px}}
+@media(min-width:880px){.cols{grid-template-columns:440px minmax(0,1fr);gap:18px}.clips-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px;align-items:start}.clips-grid .clip{margin:0}#lay{max-width:760px;margin-left:auto;margin-right:auto}#pv{max-width:760px;margin-left:auto;margin-right:auto}}
+@media(prefers-reduced-motion:reduce){*,::before,::after{animation:none!important;transition:none!important}}
+</style>
+<script id="tema2js">(()=>{
+const $=s=>document.querySelector(s);
+const jenis=$('.chips[data-k="mode"]'),ai=$('#key').closest('section');
+if(jenis)ai.before(jenis.closest('section'));
+$('#clips').classList.add('clips-grid');
+const badge=document.createElement('span');badge.id='online';badge.textContent='...';$('header').append(badge);
+const ping=async()=>{let ok=false;try{ok=(await fetch('/api/health',{cache:'no-store'})).ok}catch(e){}badge.textContent=ok?'Online':'Offline';badge.classList.toggle('off',!ok)};
+ping();setInterval(ping,30000);
+$('.steps').addEventListener('click',e=>{const d=e.target.closest('.steps>div');if(!d)return;const i=[...d.parentNode.children].indexOf(d);
+ const el=[$('#url').closest('section'),$('#clips').children.length?$('#clips'):$('.empty'),$('#lay'),$('#vid')][i];
+ const to=el&&!el.hidden&&el.offsetParent?el:$('.empty').offsetParent?$('.empty'):$('#clips');
+ to.scrollIntoView({behavior:'smooth',block:'start'});to.classList.remove('flash');void to.offsetWidth;to.classList.add('flash')});
+})();</script>
+<style id="mirip">
+.steps div{display:flex;align-items:center;justify-content:center;gap:7px}.steps div::before{content:"";width:17px;height:17px;flex:none;background:center/contain no-repeat}
+.steps div:nth-child(1)::before{background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M3%2011l9-8%209%208v10h-6v-6H9v6H3z%22/%3E%3C/svg%3E")}
+.steps div:nth-child(2)::before{background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Ccircle%20cx%3D%226%22%20cy%3D%226%22%20r%3D%223%22/%3E%3Ccircle%20cx%3D%226%22%20cy%3D%2218%22%20r%3D%223%22/%3E%3Cpath%20d%3D%22M20%204L8.5%2015.5M20%2020L8.5%208.5%22/%3E%3C/svg%3E")}
+.steps div:nth-child(3)::before{background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M4%204h6v6H4zM14%204h6v6h-6zM4%2014h6v6H4zM14%2014h6v6h-6z%22/%3E%3C/svg%3E")}
+.steps div:nth-child(4)::before{background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M4%2012l5%205L20%206%22/%3E%3C/svg%3E")}
+#url,#mt{padding-left:44px!important;background-repeat:no-repeat!important;background-position:14px center!important;background-size:19px!important}
+#url{background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23c3c6e8%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M10%2013a5%205%200%20007%200l3-3a5%205%200%2000-7-7l-1%201M14%2011a5%205%200%2000-7%200l-3%203a5%205%200%20007%207l1-1%22/%3E%3C/svg%3E")!important}
+#mt{background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23c3c6e8%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%229%22/%3E%3Cpath%20d%3D%22M12%207v5l3%202%22/%3E%3C/svg%3E")!important}
+.w{background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%20400%20300%22%20fill%3D%22none%22%20stroke%3D%22%23a24bff%22%3E%3Cpath%20d%3D%22M0%2090C90%20170%20230%200%20400%2040%22%20stroke-width%3D%222%22%20opacity%3D%22.7%22/%3E%3Cpath%20d%3D%22M0%20120C110%20190%20250%2030%20400%2080%22%20opacity%3D%22.4%22/%3E%3Cpath%20d%3D%22M60%200C130%2090%20290%2090%20400%200%22%20opacity%3D%22.35%22/%3E%3C/svg%3E") top center/100% auto no-repeat}
+
+section>h2{flex-wrap:wrap}
+section>h2[data-t=src]::before,section>h2[data-t=ai]::before{width:34px;height:34px;border-radius:11px;display:grid;place-items:center;background:linear-gradient(135deg,#8b3dff,#4f5bff);font-size:15px}
+h2[data-t=src]::before{content:"▶"}h2[data-t=ai]::before{content:"✦"}
+h2[data-t=src]::after,h2[data-t=ai]::after{flex-basis:100%;font-size:12px;font-weight:400;color:var(--mu)}
+html[lang=id] h2[data-t=src]::after{content:"Pilih platform atau masukkan link video"}html[lang=en] h2[data-t=src]::after{content:"Pick a platform or paste a video link"}
+html[lang=id] h2[data-t=ai]::after{content:"Pilih mesin AI terbaik untuk hasil maksimal"}html[lang=en] h2[data-t=ai]::after{content:"Pick the AI engine for the best result"}
+.chips[data-k=tab] button::before,.chips[data-k=provider] button::before{margin-right:7px;font-size:16px}
+[data-v=yt]::before{content:"▶"}[data-v=tw]::before{content:"💬"}[data-v=gd]::before{content:"📁"}
+[data-v=gemini]::before{content:"◆";color:#9fd0ff}[data-v=openai]::before{content:"◎";color:#7ee8c0}[data-v=anthropic]::before{content:"✳";color:#ffa56b}
+[data-v=openrouter]::before{content:"⇄"}[data-v=deepseek]::before{content:"≋";color:#6ea8ff}[data-v=custom]::before{content:"⚙"}
+.chips[data-k=provider] button.on::after{content:"✓";margin-left:7px;font-weight:800}
+[data-k=tab] button.on{background:linear-gradient(120deg,#8b3dff,#ec4fc0)}
+#lo,#po{background:linear-gradient(135deg,#8b3dff,#4f5bff);border-color:transparent}
+label[data-t=key]::before{content:"🔑 "}label[data-t=dur]::before{content:"🕒 "}label[data-t=q]::before{content:"🔍 "}
+#find::before{content:"⚡ "}
+@media(max-width:480px){.steps div{gap:4px}.steps div::before{width:14px;height:14px}.chips[data-k=dur]{display:grid;grid-template-columns:repeat(auto-fill,minmax(62px,1fr))}.chips[data-k=dur] button{min-width:0;padding:10px 2px}header{position:relative}#online{position:absolute;top:12px;right:12px}.brand{margin-top:22px}}
+</style>
+<script id="miripjs">(()=>{const $=s=>document.querySelector(s),ai=$('#key').closest('section'),j=$('.chips[data-k="mode"]');if(j)ai.after(j.closest('section'));})();</script>
 </body></html>
