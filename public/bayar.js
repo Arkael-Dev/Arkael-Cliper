@@ -54,8 +54,8 @@ function plansView(){
 async function start(k){const c=ctVal.trim();if(!okCt(c))return say(t('Isi email, nomor WhatsApp, atau @username Telegram yang benar dulu.','Enter a valid email, WhatsApp number, or Telegram @username first.'),1);try{LS.setItem('ac_ct',c)}catch(e){}say(t('Membuat QRIS…','Creating QRIS…'));try{const j=await post('/api/pay/create',{plan:k,contact:c});LS.setItem('ac_order',JSON.stringify({id:j.order}));cur={order:j.order,qr:j.qr,price:j.price};view='pay';say('');render();poll(j.order)}catch(e){say(e.message,1)}}
 async function poll(order){const my=++pid;while(my===pid){await sleep(3000);if(my!==pid)return;const s=await status(order);if(my!==pid)return;
  if(s.st==='paid')return paid(s.tok);
- if(s.st==='expired'&&s.late){if(!cur.late){cur.late=true;render()}continue}
- if(s.st==='expired'||s.st==='none'){LS.removeItem('ac_order');view='plans';cur=null;say(t('QRIS kedaluwarsa. Pilih paket lagi.','QRIS expired. Pick a plan again.'),1);render();return}}}
+ if(s.st==='expired'){if(!cur.late){cur.late=true;render()}continue}
+ if(s.st==='none'){LS.removeItem('ac_order');view='plans';cur=null;say(t('QRIS kedaluwarsa. Pilih paket lagi.','QRIS expired. Pick a plan again.'),1);render();return}}}
 async function paid(tok){pid++;LS.removeItem('ac_order');cur={tok};tokVal=fmt(tok);view='done';
  try{await post('/api/pay/token',{token:tok});say(t('Token aktif otomatis. Silakan pakai Arkael Clipper.','Token activated automatically. Enjoy Arkael Clipper.'))}catch(e){say(t('Pembayaran diterima. Tekan Aktifkan di bawah.','Payment received. Press Activate below.'))}
  showPlans=false;await reload(true)}
@@ -63,7 +63,7 @@ async function paid(tok){pid++;LS.removeItem('ac_order');cur={tok};tokVal=fmt(to
 const lib=()=>window.QRCode?Promise.resolve():new Promise(ok=>{const s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js';s.onload=s.onerror=ok;document.head.append(s)});
 function payView(){
  if(cur.late)return E('div',{c:'pay'},E('div',{s:'font-size:15px;margin:6px 0;color:#ffe08a',t:'⏳ '+t('Waktu QRIS sudah habis.','The QRIS has expired.')}),
-  E('div',{s:'font-size:13px;color:#a6abd6;margin:8px 0 12px',t:t('Kalau kamu SUDAH membayar, tunggu sebentar: token muncul otomatis begitu pembayaran terdeteksi (maks 3 jam). Bisa juga hubungi admin Telegram dengan bukti transfer. Jangan bayar ulang QR ini.','If you ALREADY paid, wait a moment: your token appears automatically once the payment is detected (up to 3 hours). You can also message the admin on Telegram with your receipt. Do not pay this QR again.')}),
+  E('div',{s:'font-size:13px;color:#a6abd6;margin:8px 0 12px',t:t('Kalau kamu SUDAH membayar tapi token belum muncul di web, hubungi bot Telegram atau admin kami dengan bukti transfer (lihat di bawah). Jangan bayar ulang QR ini.','If you ALREADY paid but no token shows on the web, contact our Telegram bot or the admin with your receipt (see below). Do not pay this QR again.')}),
   E('button',{type:'button',c:'gh',t:t('← Pilih paket lain','← Pick another plan'),onclick:()=>{pid++;LS.removeItem('ac_order');view='plans';cur=null;say('');render()}}));
  const q=E('div',{c:'qr'});
  lib().then(()=>{try{new QRCode(q,{text:cur.qr,width:230,height:230,correctLevel:QRCode.CorrectLevel.M})}catch(e){q.textContent=t('QR gagal dimuat','QR failed to load')}});
@@ -83,14 +83,15 @@ function ctRow(){const inp=E('input',{placeholder:t('Email / WhatsApp / @Telegra
 function tokenRow(){const inp=E('input',{placeholder:t('Punya token? Masukkan di sini','Have a token? Enter it here'),value:tokVal,oninput:e=>{tokVal=e.target.value}});
  return E('div',{c:'tk'},inp,E('button',{type:'button',c:'gh',t:t('Aktifkan','Activate'),onclick:async()=>{const v=inp.value.trim();if(!v)return say(t('Isi token dulu.','Enter your token first.'),1);
   try{await post('/api/pay/token',{token:v});LS.removeItem('ac_order');tokVal='';say(t('Token aktif. Silakan pakai Arkael Clipper.','Token activated.'));await reload(true)}catch(e){say(e.message,1)}}}))}
-function contact(){const u=me.tg||'arqzey';return E('div',{c:'ct'},t('Butuh bantuan atau pembayaran belum terdeteksi? Hubungi admin di Telegram ','Need help or payment not detected? Contact the admin on Telegram '),E('a',{href:'https://t.me/'+u,target:'_blank',rel:'noopener',t:'@'+u}))}
+function contact(){const u=me.tg||'arqzey';const a=(h,x)=>E('a',{href:h,target:'_blank',rel:'noopener',t:x});/*hubungi-bot*/
+ return E('div',{c:'ct'},t('Sudah bayar tapi token tidak muncul di web? Hubungi bot Telegram ','Paid but no token on the web? Contact our Telegram bot '),me.bot?a('https://t.me/'+me.bot,'@'+me.bot):t('kami','us'),t(' atau admin ',' or the admin '),a('https://t.me/'+u,'@'+u))}
 
 function render(){box.replaceChildren(E('h2',{c:'qh',t:'🛒 '+t('Beli Paket','Buy a plan')}),statusView(),view==='pay'&&cur?payView():view==='done'?doneView():plansView(),tokenRow(),msgEl,contact())}
 render();
 
 // lanjutkan pesanan QRIS yang belum selesai
 try{const o=JSON.parse(LS.getItem('ac_order')||'null');if(o){const s=await status(o.id);
- if(s.st==='paid')await paid(s.tok);else if(s.st==='pending'){cur={order:o.id,qr:s.qr,price:s.price};view='pay';render();poll(o.id)}else if(s.st==='expired'&&s.late){cur={order:o.id,late:true};view='pay';render();poll(o.id)}else LS.removeItem('ac_order')}}catch(e){}
+ if(s.st==='paid')await paid(s.tok);else if(s.st==='pending'){cur={order:o.id,qr:s.qr,price:s.price};view='pay';render();poll(o.id)}else if(s.st==='expired'){cur={order:o.id,late:true};view='pay';render();poll(o.id)}else LS.removeItem('ac_order')}}catch(e){}
 
 // gerbang di sisi peramban: dev, paket aktif, atau jatah gratis boleh render
 const F=window.fetch.bind(window);
