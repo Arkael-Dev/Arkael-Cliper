@@ -1,4 +1,5 @@
 const express=require('express'),{execFile}=require('child_process'),fs=require('fs'),path=require('path');
+process.on('uncaughtException',e=>console.log('[uncaught]',String(e&&e.stack||e).slice(0,400)));process.on('unhandledRejection',e=>console.log('[unhandled]',String(e&&e.stack||e).slice(0,400)));
 const app=express(),OUT=path.join(__dirname,'out'),jobs={};
 fs.mkdirSync(OUT,{recursive:true});
 app.use(express.json({limit:'1mb'}));/*jobify*/const _post=app.post.bind(app);app.post=(p,h)=>{if(p!=='/api/analyze'&&p!=='/api/frame')return _post(p,h);return _post(p,(q,r)=>{const j=id();jobs[j]={status:'run'};r.json({id:j});const f={c:200,status(c){this.c=c;return this},json(o){jobs[j]=this.c>=400?{status:'error',error:o.error}:{status:'done',result:o}}};h(q,f)})};app.use(express.static('public'));app.use('/out',express.static(OUT));
