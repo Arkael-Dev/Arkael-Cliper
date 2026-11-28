@@ -99,10 +99,14 @@ function getCt(){const v=ctVal.trim();
  if(ctType==='wa'){let d=v.replace(/[\s-]/g,'');if(/^0\d{8,13}$/.test(d))d='+62'+d.slice(1);else if(/^62\d{8,13}$/.test(d))d='+'+d;return /^\+\d{9,15}$/.test(d)?d:''}
  return /^[^\s@]{1,64}@[^\s@]{1,100}\.[^\s@]{2,}$/.test(v)&&v.length<=80?v:''}
 let ctNote={t:'',ok:1};
-function ctSave(){const c=getCt();
+async function ctSave(){const c=getCt();
  if(!c){ctNote={t:t('Kontak belum benar. Periksa isiannya.','That contact looks invalid.'),ok:0};return render()}
  try{LS.setItem('ac_ct2',JSON.stringify({type:ctType,val:ctVal.trim()}))}catch(e){}
- ctNote={t:t('✅ Kontak tersimpan: ','✅ Contact saved: ')+c,ok:1};render()}
+ ctNote={t:t('Menyimpan…','Saving…'),ok:1};render();
+ try{const j=await post('/api/contact',{contact:c});
+  ctNote={t:t('✅ Kontak tersimpan: ','✅ Contact saved: ')+c+(j.tgStart===false?t(' · tapi belum Start di bot, tekan tombol biru lalu Start.',' · but you have not pressed Start in the bot yet.'):''),ok:j.tgStart===false?0:1}}
+ catch(e){ctNote={t:e.message,ok:0}}
+ render()}
 async function ctCheck(){const c=getCt();
  if(!c){ctNote={t:t('Isi username Telegram dulu.','Enter your Telegram username first.'),ok:0};return render()}
  ctNote={t:t('Mengecek…','Checking…'),ok:1};render();

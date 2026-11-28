@@ -132,6 +132,17 @@ module.exports=function(app,jobs){
    plans:Object.entries(PLANS).map(([k,v])=>({k,n:v.n,p:v.p})),gh:!!E.GH_CLIENT_ID,tok:!!E.DEV_TOKEN,bot:BOTU})});
  if(!ON)return;
  app.get('/api/tg/check',(q,r)=>{r.setHeader('Cache-Control','no-store');if(!lim(ipOf(q)+'k',20))return r.status(429).json({error:'Terlalu sering, tunggu sebentar.'});const u=String(q.query.u||'').replace(/^@/,'').toLowerCase().slice(0,40);r.json({ok:!!(u&&TU[u])})});
+ const CF=path.join(DIR,'contacts.json');let CS={};try{CS=JSON.parse(fs.readFileSync(CF,'utf8'))}catch(e){}
+ app.post('/api/contact',(q,r)=>{/*simpan-kontak*/
+  if(!lim(ipOf(q)+'ct',8))return r.status(429).json({error:'Terlalu sering, tunggu sebentar.'});
+  const ct=String((q.body&&q.body.contact)||'').trim().slice(0,80);if(!okCt(ct))return r.status(400).json({error:'Kontak tidak valid.'});
+  const ty=ct.includes('@')&&!ct.startsWith('@')?'Email':ct.startsWith('@')?'Telegram':'WhatsApp';
+  const k=ct.toLowerCase(),baru=!CS[k]||Date.now()-CS[k]>6*3600e3;CS[k]=Date.now();
+  try{fs.mkdirSync(DIR,{recursive:true});fs.writeFileSync(CF,JSON.stringify(CS))}catch(e){}
+  let info='';if(ty==='Telegram'){const u=ct.replace(/^@/,'').toLowerCase();info=TU[u]?'\nBot: sudah Start, token otomatis masuk DM.':'\nBot: BELUM Start, token tidak bisa dikirim otomatis.'}
+  else info='\nToken tidak dikirim otomatis ke '+ty+', kirim manual lewat /token NOMINAL kalau dia sudah bayar.';
+  if(baru)tg('📇 Kontak disimpan di web\nJenis: '+ty+'\nKontak: '+ct+info);
+  r.json({ok:1,tgStart:ty==='Telegram'?!!TU[ct.replace(/^@/,'').toLowerCase()]:undefined})});
  if(E.TG_TOKEN&&E.TG_CHAT)poll();
  setInterval(()=>{const d=Date.now()-LAST;
   if(d>18e4&&!DOWN){DOWN=true;tg('⚠️ Kabar dari HP/watcher terputus '+ago(d)+'. Pembayaran QRIS tidak lunas otomatis. Nyalakan HP/Termux, atau lunasi manual: /lunas NOMINAL')}
