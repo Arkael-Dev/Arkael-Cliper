@@ -34,11 +34,11 @@ app.post('/api/analyze',async(q,r)=>{try{
  const d=dur==='auto'?'15-60 detik':dur+' detik';
  const{plat,mode}=q.body,long=plat==='long',vd=info.duration||0;
  const jumlah=long?'maksimal 5 klip PANJANG yang utuh alurnya':'minimal 10 klip terbaik, tersebar di seluruh video';
- const aturan=`\n\nPlatform: ${({tiktok:'TikTok (hook kuat di 3 detik pertama)',reels:'Instagram Reels',shorts:'YouTube Shorts',long:'video YouTube durasi panjang'})[plat]||'video pendek'}. Jenis konten: ${mode==='nocam'?'bukan gaming (bisa olahraga, podcast, vlog, berita, dll); kenali jenisnya dari judul dan transkrip':'gaming dengan webcam'}. Waktu transkrip berformat [menit:detik]; start dan end WAJIB dalam total detik. Potong di awal dan akhir kalimat.${long?' Setiap klip WAJIB berdurasi sekitar '+dur+' detik.':''}${query?'\nPERINTAH PENGGUNA (prioritas tertinggi, mengalahkan aturan jumlah, durasi, dan jenis momen di atas): "'+String(query).slice(0,500)+'". Pahami maksudnya, termasuk bahasa santai, singkatan, dan salah ketik. Pilih hanya momen yang benar-benar cocok dan jelaskan kecocokannya di reason. Jika yang cocok lebih sedikit, berikan lebih sedikit; jangan mengarang.':''}`;
+ const aturan=`\n\nPlatform: ${({tiktok:'TikTok (hook kuat di 3 detik pertama)',reels:'Instagram Reels',shorts:'YouTube Shorts',long:'video YouTube durasi panjang'})[plat]||'video pendek'}. Jenis konten: ${mode==='podcast'?'podcast/obrolan (pilih momen opini tajam, cerita lucu, pengakuan, fakta mengejutkan, atau debat; satu klip utuh satu topik dan dibuka kalimat yang kuat)':mode==='nocam'?'bukan gaming (bisa olahraga, podcast, vlog, berita, dll); kenali jenisnya dari judul dan transkrip':'gaming dengan webcam'}. Waktu transkrip berformat [menit:detik]; start dan end WAJIB dalam total detik. Potong di awal dan akhir kalimat.${long?' Setiap klip WAJIB berdurasi sekitar '+dur+' detik.':''}${query?'\nPERINTAH PENGGUNA (prioritas tertinggi, mengalahkan aturan jumlah, durasi, dan jenis momen di atas): "'+String(query).slice(0,500)+'". Pahami maksudnya, termasuk bahasa santai, singkatan, dan salah ketik. Pilih hanya momen yang benar-benar cocok dan jelaskan kecocokannya di reason. Jika yang cocok lebih sedikit, berikan lebih sedikit; jangan mengarang.':''}`;
  const fix=a=>a.map(k=>{let x=Math.max(0,+k.start||0),y=+k.end||0;const min=long?(+dur||420):+dur>=60?Math.max(65,+dur):0;if(y-x<min){y=x+min;if(vd&&y>vd){y=vd;x=Math.max(0,y-min)}}return{...k,start:x,end:y}}).filter(k=>k.end>k.start);
  const wajib=+dur>=60&&!long?` Setiap klip WAJIB berdurasi minimal ${Math.max(65,+dur)} detik.`:'';
  const prompt=`Kamu editor klip viral TikTok/Shorts. Video: "${info.title}" (durasi ${mm(info.duration||0)}).\nBagian paling sering diputar ulang: ${hm||'tidak ada data'}.\n${query?'Cari momen: '+query+'\n':''}Transkrip:\n${tr.slice(0,200000)||'(tidak ada transkrip)'}\n\nPilih ${jumlah}, tiap klip sekitar ${d}, tanpa tumpang tindih. Info channel: ${info.channel||info.uploader||'-'}. Tag video: ${(info.tags||[]).slice(0,15).join(', ')||'-'}.\nBalas HANYA JSON: {"clips":[{"start":detik,"end":detik,"title":"judul singkat","reason":"alasan singkat","title_en":"short title","reason_en":"short reason","score":1-10}],"hashtags":["#tag1","#tag2"]}. Isi hashtags dengan 12 hashtag yang cocok dengan niche channel dan isi video untuk TikTok/Shorts/Reels, campur yang luas dan spesifik, tanpa spasi. WAJIB: title dan reason SELALU dalam bahasa Indonesia, title_en dan reason_en SELALU dalam bahasa Inggris, apa pun bahasa transkripnya.`;
- const txt=await ai(provider,key,model,prompt+aturan+wajib,q.body.base);
+ const txt=await ai(provider,key,model,prompt+aturan+wajib+(mode==='podcast'?'\n\nUntuk SETIAP klip tambahkan juga field "hook" (kalimat pembuka pemancing penasaran, 4-9 kata, bahasa Indonesia, tanpa tanda kutip, diambil dari inti klip) dan "hook_en" (versi Inggris).':''),q.body.base);
  /*tags*/{const o=JSON.parse(txt.match(/\{[\s\S]*\}/)[0]);r.json({title:info.title,channel:info.channel||info.uploader||'',clips:fix(o.clips||[]),hashtags:o.hashtags||[]})}}catch(e){r.status(500).json({error:e.message})}});
 app.post('/api/frame',async(q,r)=>{try{const{url,t}=q.body;if(!okUrl(url))throw new Error('URL tidak valid');
  const nm='f_'+id(),v=path.join(OUT,nm+'.mp4'),s=Math.max(0,Math.floor(+t||0));
@@ -48,7 +48,7 @@ app.post('/api/frame',async(q,r)=>{try{const{url,t}=q.body;if(!okUrl(url))throw 
 const crop=r=>`crop=iw*${r.w}:ih*${r.h}:iw*${r.x}:ih*${r.y}`;
 const fill=(W,H,a=.5)=>`scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H}:(iw-ow)*${a}:(ih-oh)/2`;
 const whole=(W,H)=>`scale=${W}:${H}:force_original_aspect_ratio=decrease,pad=${W}:${H}:(ow-iw)/2:(oh-ih)/2`;
-function graph(c){if(c.out==='wide')return '[0:v]scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2,setsar=1[v]';const g=R(c.game||{}),m=R(c.cam||{}),a=n(c.crop,.5),cam=c.wc==='draw';
+function graph(c){if(c._pod)return podGraph(c);if(c.out==='wide')return '[0:v]scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2,setsar=1[v]';const g=R(c.game||{}),m=R(c.cam||{}),a=n(c.crop,.5),cam=c.wc==='draw';
  const G=(W,H)=>`${crop(g)},${c.fit==='whole'?whole(W,H):fill(W,H,a)}`,C=(W,H)=>`${crop(m)},${fill(W,H)}`;
  const st={split:.38,half:.5,basecam:.3}[c.layout];
  if(st&&cam){const ch=Math.round(st*1920/2)*2,gh=1920-ch,first=c.layout==='basecam'?false:c.top==='cam';return `[0:v]${C(1080,ch)}[c];[0:v]${G(1080,gh)}[g];${first?'[c][g]':'[g][c]'}vstack[v]`}
@@ -81,13 +81,67 @@ const dlh=(j,lo,hi,T)=>l=>{const J=jobs[j];if(!J)return;let f=null,m;
  if(m=l.match(/(\d+(?:\.\d+)?)%/))f=+m[1]/100;
  else if(m=l.match(/time=(\d+):(\d+):(\d+(?:\.\d+)?)/))f=((+m[1])*3600+(+m[2])*60+(+m[3]))/T;
  if(f!==null){J.pct=Math.max(J.pct,Math.round(lo+(hi-lo)*Math.min(1,f)));J.line=l.trim().replace(/\s+/g,' ').slice(0,120);J.last=Date.now()}else jlog(j,l)};
+/*podcast*/
+const PFONT=path.join(__dirname,'public','fonts'),PCOL='&H001AC2FF';
+const tsec=x=>{const m=String(x).match(/(?:(\d+):)?(\d+):(\d+)[.,](\d+)/);return m?(+(m[1]||0))*3600+(+m[2])*60+(+m[3])+(+('0.'+m[4])):0};
+function vttWords(txt){const cues=[],out=[];let timed=false;
+ for(const blk of txt.replace(/\r/g,'').split(/\n\n+/)){const L=blk.split('\n'),i=L.findIndex(l=>l.includes('-->'));if(i<0)continue;const m=L[i].match(/([\d:.]+)\s*-->\s*([\d:.]+)/);if(m)cues.push({a:tsec(m[1]),b:tsec(m[2]),L:L.slice(i+1)})}
+ for(const c of cues)for(const l of c.L){if(!/<\d+:\d+:\d+\.\d+>/.test(l))continue;timed=true;
+  const p=l.split(/<(\d+:\d+:\d+\.\d+)>/),seg=[{t:c.a,x:p[0]}];for(let k=1;k<p.length;k+=2)seg.push({t:tsec(p[k]),x:p[k+1]||''});
+  seg.forEach((g,k)=>{const end=k+1<seg.length?seg[k+1].t:c.b,ws=g.x.replace(/<[^>]+>/g,'').trim().split(/\s+/).filter(Boolean);ws.forEach((w,q)=>{const d=(end-g.t)/ws.length;out.push({t0:g.t+q*d,t1:g.t+(q+1)*d,w})})})}
+ if(!timed){let last='';for(const c of cues){const tx=c.L.join(' ').replace(/<[^>]+>/g,'').replace(/\s+/g,' ').trim();if(!tx||tx===last)continue;last=tx;const ws=tx.split(' '),d=(c.b-c.a)/ws.length;ws.forEach((w,q)=>out.push({t0:c.a+q*d,t1:c.a+(q+1)*d,w}))}}
+ out.sort((a,b)=>a.t0-b.t0);const r=[];for(const w of out){const p=r[r.length-1];if(p&&p.w===w.w&&Math.abs(p.t0-w.t0)<.06)continue;if(p&&p.t1>w.t0)p.t1=Math.max(p.t0+.05,w.t0);r.push({...w})}return r}
+async function podWords(j,url,s,e){const f='w_'+id();
+ try{await sh('yt-dlp',['--skip-download','--write-auto-subs','--write-subs','--sub-langs','id-orig,id,en-orig,en','--sub-format','vtt','--no-playlist','-o',path.join(OUT,f),'--',url])}catch(x){jlog(j,'Caption tidak bisa diambil: '+String(x.message).slice(0,120))}
+ const fl=fs.readdirSync(OUT).filter(x=>x.startsWith(f)&&x.endsWith('.vtt')),rank=x=>(x.includes('-orig')?0:10)+(/\.id[.-]/.test(x)?0:5),pick=fl.sort((a,b)=>rank(a)-rank(b))[0];
+ let w=[];if(pick)w=vttWords(fs.readFileSync(path.join(OUT,pick),'utf8'));fs.readdirSync(OUT).filter(x=>x.startsWith(f)).forEach(x=>{try{fs.unlinkSync(path.join(OUT,x))}catch(y){}});
+ return w.filter(x=>x.t1>s&&x.t0<e).map(x=>({t0:Math.max(0,x.t0-s),t1:x.t1-s,w:x.w}))}
+const aT=x=>{x=Math.max(0,x);const h=Math.floor(x/3600),m=Math.floor(x%3600/60),s=x%60;return h+':'+String(m).padStart(2,'0')+':'+s.toFixed(2).padStart(5,'0')};
+const aX=t=>String(t).replace(/[{}\\]/g,'').toUpperCase();
+function hookLines(t){const o=[];let l='';for(const w of aX(t).trim().split(/\s+/).filter(Boolean)){if(l&&(l+' '+w).length>17){o.push(l);l=w}else l=l?l+' '+w:w}if(l)o.push(l);return o.join('\\N')}
+function makeAss(words,hook,T,off){const ev=[];
+ if(hook){ev.push(`Dialogue: 1,${aT(off)},${aT(off+Math.min(4,T))},Hook,,0,0,0,,{\\fad(250,350)}${hookLines(hook)}`)}
+ const ch=[];let cur=[];for(const w of words){const p=cur[cur.length-1];if(cur.length&&(cur.length>=3||cur.map(x=>x.w).join(' ').length+w.w.length>20||w.t0-p.t1>.7)){ch.push(cur);cur=[]}cur.push(w)}if(cur.length)ch.push(cur);
+ ch.forEach((c,ci)=>{const nx=ch[ci+1];c.forEach((w,i)=>{const a=w.t0,b=i+1<c.length?c[i+1].t0:Math.min(w.t1+.3,nx?nx[0].t0:1e9);if(b<=a)return;
+  const tx=c.map((x,k)=>k===i?`{\\c${PCOL.replace('&H00','&H')}&}${aX(x.w)}{\\c&HFFFFFF&}`:aX(x.w)).join(' ');
+  ev.push(`Dialogue: 0,${aT(a+off)},${aT(b+off)},Sub,,0,0,0,,{\\an5\\pos(540,1190)}${tx}`)})});
+ return `[Script Info]\nScriptType: v4.00+\nPlayResX: 1080\nPlayResY: 1920\nWrapStyle: 0\nScaledBorderAndShadow: yes\n\n[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\nStyle: Sub,Poppins,88,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,-1,0,0,0,100,100,0,0,1,8,2,5,70,70,0,1\nStyle: Hook,Poppins,66,&H00000000,&H00000000,${PCOL},&H00000000,-1,0,0,0,100,100,0,0,3,16,0,8,80,80,250,1\n\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n${ev.join('\n')}\n`}
+const probe=async v=>{const o=JSON.parse(await sh('ffprobe',['-v','error','-select_streams','v:0','-show_entries','stream=width,height,start_time','-of','json',v])).streams[0]||{};return{w:+o.width||0,h:+o.height||0,st:+o.start_time||0}};
+function motion(j,J,v,T){return new Promise((ok,no)=>{const W=96,H=54,FS=W*H,FPS=4,fr=[];let buf=Buffer.alloc(0),prev=null;
+ const p=spawn('ffmpeg',['-v','error','-i',v,'-an','-vf',`fps=${FPS},scale=${W}:${H},format=gray`,'-f','rawvideo','-']);let err='';
+ p.stderr.on('data',d=>err=(err+d).slice(-300));
+ p.stdout.on('data',d=>{buf=Buffer.concat([buf,d]);while(buf.length>=FS){const f=buf.subarray(0,FS);buf=buf.subarray(FS);const e=new Float32Array(W);let tot=0;
+  if(prev){for(let y=0;y<H;y++)for(let x=0;x<W;x++){if(Math.abs(f[y*W+x]-prev[y*W+x])>14){e[x]++;tot++}}}
+  fr.push({e,cut:!!prev&&tot>FS*.45});prev=Buffer.from(f);J.pct=Math.max(J.pct,Math.min(55,45+Math.round(10*fr.length/Math.max(1,T*FPS))));J.last=Date.now()}});
+ p.on('error',no);p.on('close',c=>c===0||fr.length?ok({fr,W,FPS}):no(new Error(err||'ffmpeg exit '+c)))})}
+function camPath(m,ww0){const{fr,W,FPS}=m,ww=Math.max(2,Math.round(ww0*W)),lo=ww/2/W,hi=1-lo,pts=[];let ema=new Float32Array(W),p=.5,tg=.5,snap=4;
+ for(let i=0;i<fr.length;i++){const f=fr[i];let jump=false;if(f.cut){ema.fill(0);snap=3}else for(let x=0;x<W;x++)ema[x]=ema[x]*.82+f.e[x]*.18;
+  let best=0,bs=-1,all=0;const sums=[];for(let a=0;a+ww<=W;a++){let s=0;for(let x=a;x<a+ww;x++)s+=ema[x];sums.push(s);if(s>bs){bs=s;best=a}}for(let x=0;x<W;x++)all+=ema[x];
+  const bc=Math.min(hi,Math.max(lo,(best+ww/2)/W)),ca=Math.max(0,Math.min(sums.length-1,Math.round(tg*W-ww/2))),cs=sums[ca]||0;
+  if(all>2){if(snap>0)tg=bc;else if(bs>1.5*cs+1&&Math.abs(bc-tg)>.1)tg=bc}
+  const old=p;if(snap>0){p=tg;snap--;jump=Math.abs(p-old)>.05}else p+=Math.max(-.09,Math.min(.09,(tg-p)*.3));
+  pts.push({t:i/FPS,x:p,jump})}
+ return pts}
+function camExpr(pts,st){if(!pts.length)return null;let e=pts[0].x.toFixed(4);for(let i=1;i<pts.length;i++){const d=pts[i].x-pts[i-1].x;if(Math.abs(d)<.004)continue;const dur=pts[i].jump?.05:pts[i].t-pts[i-1].t,a=pts[i].jump?pts[i].t-.05:pts[i-1].t;e+=`+(${d.toFixed(4)})*clip((t-${(a+st).toFixed(2)})/${dur.toFixed(2)},0,1)`}return e}
+async function assOk(){const f=path.join(OUT,'t_'+id()+'.ass');fs.writeFileSync(f,makeAss([{t0:0,t1:1,w:'TES'}],'',1,0));
+ try{const o=await new Promise((ok,no)=>{const p=spawn('ffmpeg',['-v','error','-f','lavfi','-i','color=c=black:s=540x960:d=1:r=5','-vf',`ass=filename=${f}:fontsdir=${PFONT}`,'-frames:v','1','-f','rawvideo','-pix_fmt','gray','-']);const b=[];p.stdout.on('data',d=>b.push(d));p.on('error',no);p.on('close',()=>ok(Buffer.concat(b)))});return o.some(x=>x>120)}catch(e){return false}finally{try{fs.unlinkSync(f)}catch(e){}}}
+async function podPrep(j,J,url,s,T,v,cfg){J.stage='prep';J.pct=Math.max(J.pct,45);const P=cfg._pod={},sub=!!cfg.sub,hook=String(cfg.hook||'').slice(0,120).trim(),fol=!!cfg.follow;
+ const pr=await probe(v).catch(()=>({w:0,h:0,st:0}));let words=[];
+ if(sub){jlog(j,'Mengambil subtitle per kata ...');words=await podWords(j,url,s,s+T);if(!words.length)jlog(j,'Subtitle tidak ditemukan di video ini (hanya YouTube yang punya caption), subtitle dilewati')}
+ if(fol){if(pr.w/pr.h<1.2)jlog(j,'Video bukan lebar (16:9), kamera ikut dilewati');else{jlog(j,'Menganalisis gerakan pembicara untuk kamera ikut ...');
+  try{const m=await motion(j,J,v,T),pts=camPath(m,(9/16)/(pr.w/pr.h));P.expr=camExpr(pts,pr.st);jlog(j,'Kamera ikut siap ('+pts.length+' titik)')}catch(x){jlog(j,'Kamera ikut gagal, pakai tengah: '+String(x.message).slice(0,100))}}}
+ if(words.length||hook){if(await assOk()){const f=path.join(OUT,'a_'+j+'.ass');fs.writeFileSync(f,makeAss(words,hook,T,pr.st));P.ass=f}else jlog(j,'Font/libass tidak berfungsi di server, subtitle dan hook dilewati')}}
+function podGraph(c){const P=c._pod;let g;
+ if(P.expr)g=`[0:v]scale=-2:1920,crop=1080:1920:'clip(iw*(${P.expr})-540,0,iw-1080)':0,setsar=1[b]`;
+ else g=graph({...c,_pod:null}).replace(/\[v\]$/,'[b]');
+ return g+';'+(P.ass?`[b]ass=filename=${P.ass}:fontsdir=${PFONT}[v]`:'[b]null[v]')}
 app.post('/api/render',(q,r)=>{const{url,start,end,cfg}=q.body;if(!okUrl(url))return r.status(400).json({error:'URL tidak valid'});
  const j=id();jobs[j]=mkjob();r.json({id:j});
  (async()=>{const J=jobs[j],v=path.join(OUT,'v_'+j+'.mp4'),o=path.join(OUT,'clip_'+j+'.mp4');try{
   const s=Math.floor(+start),e=Math.max(s+2,Math.ceil(+end)),T=e-s;
   J.stage='download';jlog(j,'Mengunduh bagian video '+mm(s)+' - '+mm(e)+' ...');
   await runp(j,'yt-dlp',['--no-playlist','--newline','--download-sections',`*${s}-${e}`,'-f','bv*[height<=1080]+ba/b','--merge-output-format','mp4','--force-keyframes-at-cuts','-o',v,'--',url],dlh(j,0,45,T));
-  J.stage='render';J.pct=Math.max(J.pct,45);J.line='';jlog(j,'Unduh selesai. Merender ke 9:16 (layout: '+((cfg||{}).layout||'-')+') ...');
+  if(cfg){delete cfg._pod;if(cfg.pod&&cfg.out!=='wide')await podPrep(j,J,url,s,T,v,cfg)}J.stage='render';J.pct=Math.max(J.pct,45);J.line='';jlog(j,'Unduh selesai. Merender ke 9:16 (layout: '+((cfg||{}).layout||'-')+') ...');
   await runp(j,'ffmpeg',['-y','-nostats','-progress','pipe:1','-i',v,'-filter_complex',graph(cfg||{}),'-map','[v]','-map','0:a?','-c:v','libx264','-preset','veryfast','-crf','23','-pix_fmt','yuv420p','-c:a','aac','-movflags','+faststart',o],(l,isErr)=>{
    if(isErr)return;let m;
    if(m=l.match(/^out_time_(?:us|ms)=(\d+)/)){const sec=+m[1]/1e6;J.pct=Math.max(J.pct,Math.min(99,Math.round(45+55*Math.min(1,sec/T))));J.line='Render '+sec.toFixed(1)+'s / '+T+'s'+(J.speed?' - kecepatan '+J.speed:'');J.last=Date.now()}
