@@ -117,29 +117,51 @@ function makeAss(words,hook,T,off){const ev=[];
   ev.push(`Dialogue: 0,${aT(a+off)},${aT(b+off)},Sub,,0,0,0,,{\\an5\\pos(540,1340)}${subTxt(c,i)}`)})});
  return `[Script Info]\nScriptType: v4.00+\nPlayResX: 1080\nPlayResY: 1920\nWrapStyle: 2\nScaledBorderAndShadow: yes\n\n[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\nStyle: Sub,Poppins,96,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,-1,0,0,0,100,100,0,0,1,9,2,5,70,70,0,1\nStyle: Hook,Poppins,66,&H00000000,&H00000000,${PCOL},&H00000000,-1,0,0,0,100,100,0,0,3,16,0,8,80,80,250,1\n\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n${ev.join('\n')}\n`}
 const probe=async v=>{const o=JSON.parse(await sh('ffprobe',['-v','error','-select_streams','v:0','-show_entries','stream=width,height,start_time','-of','json',v])).streams[0]||{};return{w:+o.width||0,h:+o.height||0,st:+o.start_time||0}};
-function motion(j,J,v,T){return new Promise((ok,no)=>{const W=96,H=54,FS=W*H,FPS=4,fr=[];let buf=Buffer.alloc(0),prev=null;
+function motion(j,J,v,T){return new Promise((ok,no)=>{const W=96,H=54,FS=W*H,FPS=10,fr=[];let buf=Buffer.alloc(0),prev=null;
  const p=spawn('ffmpeg',['-v','error','-i',v,'-an','-vf',`fps=${FPS},scale=${W}:${H},format=gray`,'-f','rawvideo','-']);let err='';
  p.stderr.on('data',d=>err=(err+d).slice(-300));
  p.stdout.on('data',d=>{buf=Buffer.concat([buf,d]);while(buf.length>=FS){const f=buf.subarray(0,FS);buf=buf.subarray(FS);const e=new Float32Array(W);let tot=0;
   if(prev){for(let y=0;y<H;y++)for(let x=0;x<W;x++){if(Math.abs(f[y*W+x]-prev[y*W+x])>14){e[x]++;tot++}}}
   fr.push({e,cut:!!prev&&tot>FS*.45});prev=Buffer.from(f);J.pct=Math.max(J.pct,Math.min(55,45+Math.round(10*fr.length/Math.max(1,T*FPS))));J.last=Date.now()}});
  p.on('error',no);p.on('close',c=>c===0||fr.length?ok({fr,W,FPS}):no(new Error(err||'ffmpeg exit '+c)))})}
-function camPath(m,ww0){const{fr,W,FPS}=m,ww=Math.max(2,Math.round(ww0*W)),lo=ww/2/W,hi=1-lo,pts=[];let ema=new Float32Array(W),p=.5,tg=.5,snap=4;
- for(let i=0;i<fr.length;i++){const f=fr[i];let jump=false;if(f.cut){ema.fill(0);snap=3}else for(let x=0;x<W;x++)ema[x]=ema[x]*.82+f.e[x]*.18;
-  let best=0,bs=-1,all=0;const sums=[];for(let a=0;a+ww<=W;a++){let s=0;for(let x=a;x<a+ww;x++)s+=ema[x];sums.push(s);if(s>bs){bs=s;best=a}}for(let x=0;x<W;x++)all+=ema[x];
-  const bc=Math.min(hi,Math.max(lo,(best+ww/2)/W)),ca=Math.max(0,Math.min(sums.length-1,Math.round(tg*W-ww/2))),cs=sums[ca]||0;
-  if(all>2){if(snap>0)tg=bc;else if(bs>1.5*cs+1&&Math.abs(bc-tg)>.1)tg=bc}
-  const old=p;if(snap>0){p=tg;snap--;jump=Math.abs(p-old)>.05}else p+=Math.max(-.09,Math.min(.09,(tg-p)*.3));
-  pts.push({t:i/FPS,x:p,jump})}
- return pts}
-function camExpr(pts,st){if(!pts.length)return null;let e=pts[0].x.toFixed(4);for(let i=1;i<pts.length;i++){const d=pts[i].x-pts[i-1].x;if(Math.abs(d)<.004)continue;const dur=pts[i].jump?.05:pts[i].t-pts[i-1].t,a=pts[i].jump?pts[i].t-.05:pts[i-1].t;e+=`+(${d.toFixed(4)})*clip((t-${(a+st).toFixed(2)})/${dur.toFixed(2)},0,1)`}return e}
+function camPath(m,ww0){const{fr,W,FPS}=m,N=fr.length;if(!N)return[];
+ const ww=Math.max(2,Math.round(ww0*W)),lo=ww/2/W,hi=1-lo,cl=v=>Math.min(hi,Math.max(lo,v)),al=1-Math.exp(-1/(FPS*.45)),ema=new Float32Array(W),E=[],raw=[];
+ for(let i=0;i<N;i++){const f=fr[i];if(f.cut)ema.fill(0);else for(let x=0;x<W;x++)ema[x]+=(f.e[x]-ema[x])*al;
+  let best=0,bs=-1,all=0;for(let x=0;x<W;x++)all+=ema[x];
+  for(let a=0;a+ww<=W;a++){let s=0;for(let x=a;x<a+ww;x++)s+=ema[x];if(s>bs){bs=s;best=a}}
+  let nu=0,de=0;for(let x=best;x<best+ww;x++){nu+=ema[x]*(x+.5);de+=ema[x]}
+  E.push(Float32Array.from(ema));raw.push({c:de>0?cl(nu/de/W):null,s:bs,tot:all,cut:!!f.cut})}
+ const winSum=(i,t)=>{const a=Math.max(0,Math.min(W-ww,Math.round(t*W-ww/2)));let s=0;for(let x=a;x<a+ww;x++)s+=E[i][x];return s};
+ const need=Math.ceil(FPS*1.2),tgs=new Array(N).fill(null),jumps=new Set();let tg=null,cand=0,cs0=0,pend=true,ps=0;
+ for(let i=0;i<N;i++){const r=raw[i];
+  if(i>0&&r.cut){pend=true;ps=i;cand=0;jumps.add(i)}
+  if(pend){if(r.c!=null&&r.tot>2){tg=r.c;for(let k=ps;k<=i;k++)tgs[k]=tg;pend=false;cand=0;continue}if(i-ps>FPS*1.5)pend=false}
+  else if(tg!=null&&r.c!=null&&r.tot>2){const d=Math.abs(r.c-tg);
+   if(d>.12&&r.s>1.5*winSum(i,tg)+1){if(!cand)cs0=i;if(++cand>=need){tg=r.c;for(let k=cs0;k<=i;k++)tgs[k]=tg;cand=0;continue}}
+   else{cand=Math.max(0,cand-2);if(d>.05)tg+=(r.c-tg)*.03}}
+  tgs[i]=tg}
+ let first=tgs.find(v=>v!=null);if(first==null)first=.5;let last=first;for(let i=0;i<N;i++){if(tgs[i]==null)tgs[i]=last;else last=tgs[i]}
+ const R=Math.max(1,Math.round(FPS*.65)),out=new Array(N);let a0=0;
+ for(let i=1;i<=N;i++){if(i<N&&!jumps.has(i))continue;
+  let v=tgs.slice(a0,i);for(let pass=0;pass<2;pass++){const u=v;v=u.map((_,k)=>{let s=0;for(let q=k-R;q<=k+R;q++)s+=u[Math.min(u.length-1,Math.max(0,q))];return s/(2*R+1)})}
+  v.forEach((x,k)=>out[a0+k]=cl(x));a0=i}
+ return out.map((x,i)=>({t:i/FPS,x,jump:jumps.has(i)}))}
+function camExpr(pts,st,stride){stride=stride||1;if(!pts.length)return null;
+ const kp=pts.filter((q,i)=>i===0||i%stride===0||q.jump||(pts[i+1]&&pts[i+1].jump)||i===pts.length-1);
+ let lv=kp[0].x,lt=kp[0].t,e=lv.toFixed(4);
+ for(let i=1;i<kp.length;i++){const q=kp[i],d=q.x-lv;
+  if(q.jump){const a=(kp[i-1].t+q.t)/2-.03;if(Math.abs(d)>=.001)e+=`+(${d.toFixed(4)})*clip((t-${(a+st).toFixed(2)})/.06,0,1)`;lv=q.x;lt=q.t;continue}
+  if(Math.abs(d)<.003){if(Math.abs(d)<.0005)lt=q.t;continue}
+  const dur=Math.max(.05,q.t-lt);e+=`+(${d.toFixed(4)})*clip((t-${(lt+st).toFixed(2)})/${dur.toFixed(3)},0,1)`;lv=q.x;lt=q.t}
+ return e}
+function camFit(pts,st){let sd=1,e=camExpr(pts,st,1);while(e&&e.length>70000&&sd<16){sd*=2;e=camExpr(pts,st,sd)}return e}
 async function assOk(){const f=path.join(OUT,'t_'+id()+'.ass');fs.writeFileSync(f,makeAss([{t0:0,t1:1,w:'TES'}],'',1,0));
  try{return await new Promise(ok=>{const p=spawn('ffmpeg',['-v','error','-f','lavfi','-i','color=c=black:s=540x960:d=1:r=5','-vf',`ass=filename=${f}:fontsdir=${PFONT}`,'-frames:v','1','-f','null','-']);p.on('error',()=>ok(false));p.on('close',c=>ok(c===0))})}catch(e){return false}finally{try{fs.unlinkSync(f)}catch(e){}}}
 async function podPrep(j,J,url,s,T,v,cfg){J.stage='prep';J.pct=Math.max(J.pct,45);const P=cfg._pod={},sub=!!cfg.sub,hook=String(cfg.hook||'').slice(0,120).trim(),fol=!!cfg.follow;
  const pr=await probe(v).catch(()=>({w:0,h:0,st:0}));let words=[];
  if(sub){jlog(j,'Mengambil subtitle per kata ...');words=await podWords(j,url,s,s+T);if(!words.length)jlog(j,'Subtitle tidak ditemukan di video ini (hanya YouTube yang punya caption), subtitle dilewati');else jlog(j,'Subtitle siap: '+words.length+' kata')}
  if(fol){if(pr.w/pr.h<1.2)jlog(j,'Video bukan lebar (16:9), kamera ikut dilewati');else{jlog(j,'Menganalisis gerakan pembicara untuk kamera ikut ...');
-  try{const m=await motion(j,J,v,T),pts=camPath(m,(9/16)/(pr.w/pr.h));P.expr=camExpr(pts,pr.st);jlog(j,'Kamera ikut siap ('+pts.length+' titik)')}catch(x){jlog(j,'Kamera ikut gagal, pakai tengah: '+String(x.message).slice(0,100))}}}
+  try{const m=await motion(j,J,v,T),pts=camPath(m,(9/16)/(pr.w/pr.h));P.expr=camFit(pts,pr.st);jlog(j,'Kamera ikut siap ('+pts.length+' titik)')}catch(x){jlog(j,'Kamera ikut gagal, pakai tengah: '+String(x.message).slice(0,100))}}}
  if(words.length||hook){if(await assOk()){const f=path.join(OUT,'a_'+j+'.ass');fs.writeFileSync(f,makeAss(words,hook,T,pr.st));P.ass=f}else jlog(j,'Font/libass tidak berfungsi di server, subtitle dan hook dilewati')}}
 function podGraph(c){const P=c._pod;let g;
  if(P.expr)g=`[0:v]scale=-2:1920,crop=1080:1920:'clip(iw*(${P.expr})-540,0,iw-1080)':0,setsar=1[b]`;
