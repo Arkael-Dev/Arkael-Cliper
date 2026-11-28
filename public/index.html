@@ -540,4 +540,61 @@ ui();
 #th .thumb canvas{width:100%;height:auto;aspect-ratio:9/16;border-radius:8px}
 #th .thumb span{margin:0;font-size:12px;line-height:1.2;text-align:center}
 </style>
+<style id="faqcss">
+#mhint{margin:-2px 0 12px;font-size:13px;line-height:1.5;color:var(--mu,#a6abd6)}
+#faq-box details{border:1px solid var(--ln,#ffffff1f);border-radius:14px;padding:12px 14px;margin:0 0 10px;background:#ffffff08}
+#faq-box summary{cursor:pointer;font-weight:700;font-size:15px}
+#faq-box details[open]>summary{margin-bottom:8px}
+#faq-box .fb{font-size:14px;line-height:1.6;color:var(--mu,#a6abd6)}
+#faq-box .fb ol,#faq-box .fb ul{margin:6px 0 0;padding-left:20px}
+#faq-box .fb li{margin:0 0 6px}
+#faq-box .fb b{color:#fff}
+#faq-box .fb a{color:var(--ac2,#22d3ee);font-weight:700;text-decoration:none}
+#faq-box details.fm{background:transparent;border:0;padding:0;margin:0}
+#faq-box details.fm>summary{font-size:16px;padding:2px 0}
+</style>
+<script id="faqjs">(()=>{
+const $=s=>document.querySelector(s);
+const TIER={"deepseek-flash":"h","deepseek-v4-pro":"k","gemini-3.8-flash":"r","gemini-3.5-flash-lite":"h","gemini-3.6-flash":"s","gpt-5.4-mini":"h","gpt-6-luna":"s","gpt-5.6-luna":"s","claude-haiku-5-5":"h","claude-sonnet-5-5":"s","claude-opus-5-5":"k","openrouter/free":"a","google/gemma-4-31b-it:free":"g","google/gemma-4-26b-a4b-it:free":"g","nvidia/nemotron-3-ultra-550b-a55b:free":"g"};
+const HT={id:{
+h:"⚡ Hemat: cepat dan murah. Cukup untuk kebanyakan video, mulai dari sini.",
+s:"⚖️ Seimbang: kualitas dan harga di tengah. Coba kalau hasil model hemat kurang pas.",
+k:"🧠 Kuat: biasanya paling teliti memilih momen, tapi lebih lambat dan lebih mahal.",
+r:"⭐ Disarankan: paling pas untuk pemula, seimbang antara kecepatan, kualitas, dan harga.",
+g:"🆓 Gratis: tanpa biaya API, tapi bisa antre atau kena batas pemakaian dari penyedia.",
+a:"🆓 Otomatis: sistem memilih model gratis yang sedang tersedia. Hasil bisa berbeda tiap kali.",
+o:"✍️ Nama model diketik sendiri. Pastikan cocok dengan penyedia AI yang dipilih.",
+c:"🔧 Custom AI: isi Base URL dan nama model sesuai penyedia AI kamu.",
+foot:"Bingung memilih? Pakai yang bertanda (disarankan) atau (hemat). Model berbeda bisa memilih momen berbeda."},
+en:{
+h:"⚡ Budget: fast and cheap. Good enough for most videos, start here.",
+s:"⚖️ Balanced: mid quality and mid price. Try it if the budget model's picks are off.",
+k:"🧠 Strong: usually the most careful at picking moments, but slower and pricier.",
+r:"⭐ Recommended: the best fit for beginners, balancing speed, quality and price.",
+g:"🆓 Free: no API cost, but you may queue or hit the provider's usage limits.",
+a:"🆓 Auto: the system picks a free model that is available. Results can differ each time.",
+o:"✍️ You typed the model name yourself. Make sure it matches the selected AI provider.",
+c:"🔧 Custom AI: enter the Base URL and model name from your AI provider.",
+foot:"Not sure? Pick the one marked (disarankan) or (hemat). Different models may pick different moments."}};
+const upd=()=>{const h=$("#mhint");if(!h)return;const t=HT[c.lang]||HT.id;let k;
+ if(c.provider==="custom")k="c";else if(c.custom||!(MD[c.provider]||[]).includes(c.model))k="o";else k=TIER[c.model];
+ h.textContent=((k?t[k]+" ":"")+(k==="c"||k==="o"?"":t.foot)).trim()};
+const sel=$("#msel");if(sel){const h=document.createElement("p");h.id="mhint";sel.after(h)}
+let bot="",tg="arqzey",last="";
+const okU=v=>/^[A-Za-z0-9_]{3,40}$/.test(String(v||""))?String(v):"";
+const lnk=u=>'<a href="https://t.me/'+u+'" target="_blank" rel="noopener">@'+u+'</a>';
+const FQ=()=>{const id=c.lang!=="en",L=(a,b)=>id?a:b,who=(bot?lnk(bot)+L(" atau admin "," or admin "):"")+lnk(tg);return[
+ [L("Cara pakai","How to use"),'<ol><li>'+L('Pilih sumber (YouTube, Twitch, atau Google Drive), lalu tempel link videonya.','Pick a source (YouTube, Twitch or Google Drive), then paste the video link.')+'</li><li>'+L('Pilih jenis konten dan format tujuan (TikTok, Reels, Shorts).','Pick the content type and output format (TikTok, Reels, Shorts).')+'</li><li>'+L('Pilih mesin AI, isi API key, lalu pilih model. Keterangan model ada di bawah pilihannya.','Pick an AI engine, enter your API key, then choose a model. A short note appears under the model picker.')+'</li><li>'+L('Pilih durasi klip, lalu tekan <b>Buat Klip</b>.','Choose the clip length, then press <b>Generate Clip</b>.')+'</li><li>'+L('Pilih salah satu klip hasil AI, atur layout 9:16, tekan <b>Render klip</b>, lalu unduh.','Pick one of the AI clips, set up the 9:16 layout, press <b>Render clip</b>, then download.')+'</li></ol>'],
+ [L("Apa yang dilakukan AI?","What does the AI do?"),L('AI membaca transkrip video dan data bagian yang paling sering diputar ulang, lalu memilih momen yang paling berpotensi menarik dan menulis hashtag (mode Podcast juga menulis hook). AI tidak merender video: pemotongan, layout, dan subtitle dikerjakan server kami. API key disimpan di browser ini, dan biaya pemakaian AI mengikuti penyedia yang kamu pilih.','The AI reads the video transcript and the most-replayed sections, picks the moments most likely to land, and writes hashtags (Podcast mode also writes a hook). It does not render the video: cutting, layout and subtitles are done by our server. Your API key is stored in this browser, and AI usage costs follow the provider you choose.')],
+ [L("Batasan video","Video limits"),'<ul><li>'+L('Sumber: YouTube, klip Twitch, dan Google Drive.','Sources: YouTube, Twitch clips and Google Drive.')+'</li><li>'+L('Hasil selalu vertikal 9:16.','Output is always vertical 9:16.')+'</li><li>'+L('Durasi klip: 15 detik sampai 3 menit, Auto, atau 7 dan 10 menit untuk format YouTube panjang.','Clip length: 15 seconds to 3 minutes, Auto, or 7 and 10 minutes for the YouTube long format.')+'</li><li>'+L('Video tanpa caption atau transkrip memberi AI lebih sedikit bahan, jadi pilihan momen bisa kurang tepat.','Videos without captions or a transcript give the AI less to work with, so its picks may be less accurate.')+'</li><li>'+L('Subtitle per kata (mode Podcast) bergantung pada caption video; kalau tidak ada, hasil bisa tanpa subtitle. Kamera ikut hanya untuk video lebar 16:9.','Word-by-word subtitles (Podcast mode) depend on the video captions; without them the result may have no subtitles. Camera follow only works on wide 16:9 video.')+'</li><li>'+L('Proses dihentikan otomatis kalau melewati 60 menit.','A job is stopped automatically if it runs past 60 minutes.')+'</li><li>'+L('Hasil klip dihapus dari server sekitar 1 jam setelah dibuat, jadi unduh segera.','Finished clips are deleted from the server about 1 hour after they are made, so download them right away.')+'</li></ul>'],
+ [L("Token hilang atau belum muncul?","Lost token or not showing?"),'<ul><li>'+L('Token muncul di web setelah pembayaran. Tekan <b>Salin token</b> dan simpan sebagai cadangan.','Your token shows on the site after payment. Press <b>Copy token</b> and keep it as a backup.')+'</li><li>'+L('Ganti perangkat atau token hilang dari layar: tempel token di kolom <b>Punya token?</b> lalu tekan <b>Aktifkan</b>.','Switched device or the token left the screen: paste it in the <b>Have a token?</b> field and press <b>Activate</b>.')+'</li><li>'+L('Kalau Telegram sudah terhubung (tekan Start di bot), token juga dikirim ke chat bot. Cari di sana.','If Telegram is connected (you pressed Start on the bot), the token is also sent to the bot chat. Look there.')+'</li><li>'+L('Token tidak ada di mana pun: hubungi ','Token nowhere to be found: contact ')+who+L(' dengan bukti transfer dan nominal persis yang dibayar. Jangan bayar ulang.',' with your transfer proof and the exact amount you paid. Do not pay again.')+'</li></ul>']]};
+const s=document.createElement("section");s.id="faq-box";
+const draw=()=>{const key=c.lang+"|"+bot+"|"+tg;if(key===last)return;last=key;const was=s.querySelector("details.fm"),open=!!(was&&was.open),id=c.lang!=="en";
+ s.innerHTML='<details class="fm"><summary>❓ '+(id?"Bantuan (FAQ)":"Help (FAQ)")+'</summary>'+FQ().map(([q,a])=>'<details><summary>'+q+'</summary><div class="fb">'+a+'</div></details>').join("")+'</details>';
+ if(open)s.querySelector("details.fm").open=true};
+const dn=document.getElementById("donasi-box");if(dn)dn.before(s);else(document.querySelector(".w")||document.body).append(s);
+const old=ui;ui=function(){old();upd();draw()};
+upd();draw();
+fetch("/api/me",{cache:"no-store"}).then(r=>r.json()).then(m=>{bot=okU(m.bot);tg=okU(m.tg)||"arqzey";draw()}).catch(()=>{});
+})();</script>
 <script src="bayar.js?v=9"></script></body></html>
