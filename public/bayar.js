@@ -7,19 +7,19 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms)),status=id=>J('/api/pay/status/'
 const dt=t=>new Date(t).toLocaleString(en()?'en-GB':'id-ID',{dateStyle:'medium',timeStyle:'short'});
 let me;try{me=await J('/api/me')}catch(e){return}
 if(!me.pay)return;
-const old=document.getElementById('donasi-box');if(old)old.remove();
+const old=document.getElementById('donasi-box'),oldPar=old&&old.parentNode;if(old)old.remove();
 
-const box=el('section','margin:14px auto;text-align:center;max-width:620px;padding:0 6px');box.id='qris-box';
+const box=el('section','margin:0 0 12px;text-align:center;padding:14px;border:1px solid #ffffff22;border-radius:18px;background:#12132a');box.id='qris-box';
 const st=el('div','margin-bottom:10px;line-height:1.5'),bq=el('button','');bq.type='button';bq.className='big';
 const row=el('div','margin-top:12px;display:flex;gap:8px;justify-content:center'),inp=el('input','flex:1;max-width:260px;padding:10px;border-radius:10px;border:1px solid #ffffff33;background:#0003;color:inherit;text-transform:uppercase');
 const ba=el('button','padding:10px 16px;border-radius:10px');ba.type='button';
 const msgEl=el('div','margin-top:8px;font-size:14px;min-height:18px');
 inp.placeholder=en()?'Token':'Masukkan token';ba.textContent=en()?'Activate':'Aktifkan';bq.textContent='QRIS · '+(en()?'Buy a plan':'Beli paket');
 row.append(inp,ba);box.append(st,bq,row,msgEl);
-(old?old.parentNode:document.querySelector('.w')||document.body).append(box);
+{const cols=document.querySelector('.cols'),w=document.querySelector('.w')||document.body;if(cols&&cols.parentNode)cols.parentNode.insertBefore(box,cols);else(oldPar||w).append(box)}
 const say=(t,bad)=>{msgEl.textContent=t;msgEl.style.color=bad?'#ff8a8a':'#7dffb0'};
 function draw(){
- if(me.dev){st.innerHTML='';st.append(el('span','',en()?'Developer mode: rendering is free. ':'Mode developer: render gratis. '));const a=el('a','color:inherit;text-decoration:underline',en()?'Log out':'Keluar');a.href='/auth/out';st.append(a);bq.hidden=row.hidden=true;return}
+ if(me.dev){st.innerHTML='';st.append(el('span','',en()?'Developer mode: rendering is free. ':'Mode developer: render gratis. '));const a=el('a','color:inherit;text-decoration:underline',en()?'Log out':'Keluar');a.href='/auth/out';st.append(a);bq.hidden=row.hidden=false;return}
  bq.hidden=row.hidden=false;
  if(me.access){const a=me.access;st.textContent='✅ '+(en()?'Active: ':'Aktif: ')+a.plan+(a.left!=null?' · '+(en()?'clips left ':'sisa klip ')+a.left:'')+' · '+(en()?'until ':'sampai ')+dt(a.exp);st.style.color='#7dffb0'}
  else{st.textContent='⛔ '+(en()?'Not usable yet. Tap QRIS to buy a plan, then enter your token.':'Tidak bisa digunakan. Klik tombol QRIS untuk beli paket, lalu masukkan token.');st.style.color='#ff8a8a'}
