@@ -11,8 +11,8 @@ setInterval(()=>{for(const f of fs.readdirSync(OUT)){const p=path.join(OUT,f);if
 app.get('/api/health',(q,r)=>r.json({ok:true}));
 async function ai(p,key,model,prompt){
  let u,h={'Content-Type':'application/json'},b,pick;
- if(p==='gemini'){u=`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;h['x-goog-api-key']=key;b={contents:[{parts:[{text:prompt}]}],generationConfig:{responseMimeType:'application/json'}};pick=j=>j.candidates[0].content.parts[0].text}
- else if(p==='anthropic'){u='https://api.anthropic.com/v1/messages';h['x-api-key']=key;h['anthropic-version']='2023-06-01';b={model,max_tokens:8000,messages:[{role:'user',content:prompt}]};pick=j=>j.content[0].text}
+ if(p==='gemini'){u=`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;h['x-goog-api-key']=key;b={contents:[{parts:[{text:prompt}]}],generationConfig:{responseMimeType:'application/json'}};pick=j=>j.candidates[0].content.parts.filter(p=>!p.thought).map(p=>p.text||'').join('')}
+ else if(p==='anthropic'){u='https://api.anthropic.com/v1/messages';h['x-api-key']=key;h['anthropic-version']='2023-06-01';b={model,max_tokens:8000,messages:[{role:'user',content:prompt}]};pick=j=>j.content.filter(p=>p.type==='text').map(p=>p.text).join('')}
  else{u=p==='openai'?'https://api.openai.com/v1/chat/completions':'https://openrouter.ai/api/v1/chat/completions';h.Authorization='Bearer '+key;b={model,messages:[{role:'user',content:prompt}]};pick=j=>j.choices[0].message.content}
  const r=await fetch(u,{method:'POST',headers:h,body:JSON.stringify(b)}),j=await r.json();
  if(!r.ok)throw new Error(JSON.stringify(j.error||j).slice(0,300));return pick(j)}

@@ -330,4 +330,24 @@ ui=function(){const long=c.plat==="long",nocam=c.mode==="nocam";
  show(row("fit"),!long);show(row("crop"),!long);show($("#bg"),!long);if($("#bc"))$("#bc").style.display=st.wc==="draw"?"block":"none"};
 ui();
 })();</script>
+<script id="pilihmodel">(()=>{
+const L={gemini:[["gemini-3.8-flash","Gemini 3.8 Flash (disarankan)"],["gemini-3.5-flash-lite","Gemini 3.5 Flash-Lite (hemat)"],["gemini-3.6-flash","Gemini 3.6 Flash"]],
+openai:[["gpt-5.4-mini","GPT-5.4 mini (hemat)"],["gpt-6-luna","GPT-6 Luna"],["gpt-5.6-luna","GPT-5.6 Luna"]],
+anthropic:[["claude-haiku-5-5","Claude Haiku 5.5 (hemat)"],["claude-sonnet-5-5","Claude Sonnet 5.5"],["claude-opus-5-5","Claude Opus 5.5"]],
+openrouter:[["openrouter/free","Otomatis (gratis)"],["google/gemma-4-31b-it:free","Gemma 4 31B (gratis)"],["google/gemma-4-26b-a4b-it:free","Gemma 4 26B (gratis)"],["nvidia/nemotron-3-ultra-550b-a55b:free","Nemotron 3 Ultra (gratis)"]]};
+const K={gemini:"https://aistudio.google.com/apikey",openai:"https://platform.openai.com/api-keys",anthropic:"https://console.anthropic.com/settings/keys",openrouter:"https://openrouter.ai/keys"};
+for(const p in L)MD[p]=L[p].map(m=>m[0]);
+const inp=document.querySelector("#model"),sel=document.createElement("select"),a=document.createElement("a");
+sel.id="msel";sel.style.cssText="width:100%;padding:11px;margin-bottom:8px;border-radius:10px;border:1px solid var(--ln,#292c52);background:#12132a;color:#fff;font:inherit";
+inp.before(sel);a.id="keylink";a.target="_blank";a.rel="noopener";a.style.cssText="display:inline-block;margin:6px 0;color:var(--ac2,#22d3ee)";document.querySelector("#key").parentNode.after(a);
+const known=()=>MD[c.provider].includes(c.model);
+if(!known()&&!c.custom){c.model=MD[c.provider][0];save()}
+const old=ui;
+ui=function(){old();const own=!known()||c.custom;
+ sel.innerHTML=L[c.provider].map(([v,n])=>'<option value="'+v+'">'+n+'</option>').join("")+'<option value="">'+(c.lang==="en"?"Type it myself…":"Ketik sendiri…")+'</option>';
+ sel.value=own?"":c.model;inp.style.display=own?"":"none";a.href=K[c.provider];a.textContent=c.lang==="en"?"Get an API key ↗":"Ambil API key ↗"};
+sel.onchange=()=>{c.custom=!sel.value;if(sel.value)c.model=sel.value;save();ui();if(c.custom)inp.focus()};
+document.querySelector('.chips[data-k="provider"]').addEventListener("click",()=>{c.custom=false;c.model=MD[c.provider][0];save();ui()});
+ui();
+})();</script>
 </body></html>
