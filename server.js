@@ -27,9 +27,13 @@ app.post('/api/analyze',async(q,r)=>{try{
  const tr=sf?vtt(fs.readFileSync(path.join(OUT,sf),'utf8')):'';fs_.forEach(x=>fs.unlinkSync(path.join(OUT,x)));
  const hm=(info.heatmap||[]).slice().sort((a,b)=>b.value-a.value).slice(0,8).map(x=>`${mm(x.start_time)}-${mm(x.end_time)}`).join(', ');
  const d=dur==='auto'?'15-60 detik':dur+' detik';
- const prompt=`Kamu editor klip viral TikTok/Shorts. Video: "${info.title}" (durasi ${mm(info.duration||0)}).\nBagian paling sering diputar ulang: ${hm||'tidak ada data'}.\n${query?'Cari momen: '+query+'\n':''}Transkrip:\n${tr.slice(0,200000)||'(tidak ada transkrip)'}\n\nPilih minimal 10 klip terbaik (lebih jika diminta, tersebar di seluruh video), tiap klip sekitar ${d}, tanpa tumpang tindih. Info channel: ${info.channel||info.uploader||'-'}. Tag video: ${(info.tags||[]).slice(0,15).join(', ')||'-'}.\nBalas HANYA JSON: {"clips":[{"start":detik,"end":detik,"title":"judul singkat","reason":"alasan singkat","title_en":"short title","reason_en":"short reason","score":1-10}],"hashtags":["#tag1","#tag2"]}. Isi hashtags dengan 12 hashtag yang cocok dengan niche channel dan isi video untuk TikTok/Shorts/Reels, campur yang luas dan spesifik, tanpa spasi. WAJIB: title dan reason SELALU dalam bahasa Indonesia, title_en dan reason_en SELALU dalam bahasa Inggris, apa pun bahasa transkripnya.`;
- const txt=await ai(provider,key,model,prompt);
- /*tags*/{const o=JSON.parse(txt.match(/\{[\s\S]*\}/)[0]);r.json({title:info.title,channel:info.channel||info.uploader||'',clips:o.clips||[],hashtags:o.hashtags||[]})}}catch(e){r.status(500).json({error:e.message})}});
+ const{plat,mode}=q.body,long=plat==='long',vd=info.duration||0;
+ const jumlah=long?'maksimal 5 klip PANJANG yang utuh alurnya':'minimal 10 klip terbaik, tersebar di seluruh video';
+ const aturan=`\n\nPlatform: ${({tiktok:'TikTok (hook kuat di 3 detik pertama)',reels:'Instagram Reels',shorts:'YouTube Shorts',long:'video YouTube durasi panjang'})[plat]||'video pendek'}. Jenis konten: ${mode==='nocam'?'bukan gaming (bisa olahraga, podcast, vlog, berita, dll); kenali jenisnya dari judul dan transkrip':'gaming dengan webcam'}. Waktu transkrip berformat [menit:detik]; start dan end WAJIB dalam total detik. Potong di awal dan akhir kalimat.${long?' Setiap klip WAJIB berdurasi sekitar '+dur+' detik.':''}${query?'\nPERINTAH PENGGUNA (prioritas tertinggi, mengalahkan aturan jumlah, durasi, dan jenis momen di atas): "'+String(query).slice(0,500)+'". Pahami maksudnya, termasuk bahasa santai, singkatan, dan salah ketik. Pilih hanya momen yang benar-benar cocok dan jelaskan kecocokannya di reason. Jika yang cocok lebih sedikit, berikan lebih sedikit; jangan mengarang.':''}`;
+ const fix=a=>a.map(k=>{let x=Math.max(0,+k.start||0),y=+k.end||0;if(long){y=x+(+dur||420);if(vd&&y>vd){y=vd;x=Math.max(0,y-(+dur||420))}}return{...k,start:x,end:y}}).filter(k=>k.end>k.start);
+ const prompt=`Kamu editor klip viral TikTok/Shorts. Video: "${info.title}" (durasi ${mm(info.duration||0)}).\nBagian paling sering diputar ulang: ${hm||'tidak ada data'}.\n${query?'Cari momen: '+query+'\n':''}Transkrip:\n${tr.slice(0,200000)||'(tidak ada transkrip)'}\n\nPilih ${jumlah}, tiap klip sekitar ${d}, tanpa tumpang tindih. Info channel: ${info.channel||info.uploader||'-'}. Tag video: ${(info.tags||[]).slice(0,15).join(', ')||'-'}.\nBalas HANYA JSON: {"clips":[{"start":detik,"end":detik,"title":"judul singkat","reason":"alasan singkat","title_en":"short title","reason_en":"short reason","score":1-10}],"hashtags":["#tag1","#tag2"]}. Isi hashtags dengan 12 hashtag yang cocok dengan niche channel dan isi video untuk TikTok/Shorts/Reels, campur yang luas dan spesifik, tanpa spasi. WAJIB: title dan reason SELALU dalam bahasa Indonesia, title_en dan reason_en SELALU dalam bahasa Inggris, apa pun bahasa transkripnya.`;
+ const txt=await ai(provider,key,model,prompt+aturan);
+ /*tags*/{const o=JSON.parse(txt.match(/\{[\s\S]*\}/)[0]);r.json({title:info.title,channel:info.channel||info.uploader||'',clips:fix(o.clips||[]),hashtags:o.hashtags||[]})}}catch(e){r.status(500).json({error:e.message})}});
 app.post('/api/frame',async(q,r)=>{try{const{url,t}=q.body;if(!okUrl(url))throw new Error('URL tidak valid');
  const nm='f_'+id(),v=path.join(OUT,nm+'.mp4'),s=Math.max(0,Math.floor(+t||0));
  await sh('yt-dlp',['--no-playlist','--download-sections',`*${s}-${s+3}`,'-f','b[height<=720]/bv*[height<=720]+ba/b','--merge-output-format','mp4','-o',v,'--',url]);
@@ -38,7 +42,7 @@ app.post('/api/frame',async(q,r)=>{try{const{url,t}=q.body;if(!okUrl(url))throw 
 const crop=r=>`crop=iw*${r.w}:ih*${r.h}:iw*${r.x}:ih*${r.y}`;
 const fill=(W,H,a=.5)=>`scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H}:(iw-ow)*${a}:(ih-oh)/2`;
 const whole=(W,H)=>`scale=${W}:${H}:force_original_aspect_ratio=decrease,pad=${W}:${H}:(ow-iw)/2:(oh-ih)/2`;
-function graph(c){const g=R(c.game||{}),m=R(c.cam||{}),a=n(c.crop,.5),cam=c.wc==='draw';
+function graph(c){if(c.out==='wide')return '[0:v]scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2,setsar=1[v]';const g=R(c.game||{}),m=R(c.cam||{}),a=n(c.crop,.5),cam=c.wc==='draw';
  const G=(W,H)=>`${crop(g)},${c.fit==='whole'?whole(W,H):fill(W,H,a)}`,C=(W,H)=>`${crop(m)},${fill(W,H)}`;
  const st={split:.38,half:.5,basecam:.3}[c.layout];
  if(st&&cam){const ch=Math.round(st*1920/2)*2,gh=1920-ch,first=c.layout==='basecam'?false:c.top==='cam';return `[0:v]${C(1080,ch)}[c];[0:v]${G(1080,gh)}[g];${first?'[c][g]':'[g][c]'}vstack[v]`}
@@ -62,7 +66,7 @@ const splitL=cb=>{let b='';return d=>{b+=d;const a=b.split(/[\r\n]+/);b=a.pop();
 function runp(j,cmd,args,onLine){return new Promise((ok,no)=>{
  const A=cmd==='yt-dlp'&&process.env.YTDLP_JS?['--js-runtimes','node',...args]:args;
  let err='',p;try{p=spawn(cmd,A)}catch(x){return no(x)}
- const kill=setTimeout(()=>{jlog(j,'Batas waktu 15 menit, proses dihentikan');p.kill('SIGKILL')},900000);
+ const kill=setTimeout(()=>{jlog(j,'Batas waktu 60 menit, proses dihentikan');p.kill('SIGKILL')},3600000);
  p.stdout.on('data',splitL(l=>onLine(l,0)));
  p.stderr.on('data',splitL(l=>{if(!/^\s*(frame|size)=|\d+(\.\d+)?%/.test(l))err=(err+'\n'+l).slice(-500);onLine(l,1)}));
  p.on('error',x=>{clearTimeout(kill);no(x)});
