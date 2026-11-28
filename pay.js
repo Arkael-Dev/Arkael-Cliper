@@ -41,23 +41,31 @@ const access=q=>{const[t,sid]=unsign(ck(q).ac_tk).split(':'),o=t&&byTok(t);
  if(!o||o.exp<=Date.now()||!(o.sids||[]).includes(sid))return null;
  return PLANS[o.plan].clips&&o.left<=0?null:o};
 const settle=o=>{const P=PLANS[o.plan];o.st='paid';o.tok=newTok();o.exp=Date.now()+P.ms;o.left=P.clips||0;o.sids=[];save();
- tg('💰 Pembayaran QRIS masuk\nPaket: '+P.n+'\nNominal: '+rp(o.amt)+'\nToken: '+o.tok.match(/.{4}/g).join('-')+'\nAktif sampai: '+new Date(o.exp).toLocaleString('id-ID',{timeZone:'Asia/Jakarta'})+' WIB')};
+ tg('💰 Pembayaran QRIS masuk\nPaket: '+P.n+'\nNominal: '+rp(o.amt)+'\nKontak: '+(o.ct||'-')+'\nToken: '+o.tok.match(/.{4}/g).join('-')+'\nAktif sampai: '+new Date(o.exp).toLocaleString('id-ID',{timeZone:'Asia/Jakarta'})+' WIB');dm(o)};
 
-let LAST=Date.now(),DOWN=false,OFF=0;
+let LAST=Date.now(),DOWN=false,OFF=0,BOTU='';
+const okCt=s=>/^[^\s@]{1,64}@[^\s@]{1,100}\.[^\s@]{2,}$/.test(s)||/^\+?\d[\d\s-]{8,16}$/.test(s)||/^@?[A-Za-z0-9_]{5,32}$/.test(s);
+const TF=path.join(DIR,'tgusers.json');let TU={};try{TU=JSON.parse(fs.readFileSync(TF,'utf8'))}catch(e){}
+const saveTU=()=>{try{fs.mkdirSync(DIR,{recursive:true});fs.writeFileSync(TF,JSON.stringify(TU))}catch(e){}};
+const tgTo=(c,t)=>{if(E.TG_TOKEN)fetch('https://api.telegram.org/bot'+E.TG_TOKEN+'/sendMessage',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({chat_id:c,text:t})}).catch(()=>{})};
+const dm=o=>{const c=TU[String(o.ct||'').replace(/^@/,'').toLowerCase()];if(!c)return;const P=PLANS[o.plan];
+ tgTo(c,'✅ Pembayaran diterima\nPaket: '+P.n+'\nToken: '+o.tok.match(/.{4}/g).join('-')+'\nMasukkan token ini di web (kolom "Punya token?") lalu tekan Aktifkan.\nAktif sampai: '+new Date(o.exp).toLocaleString('id-ID',{timeZone:'Asia/Jakarta'})+' WIB')};
 const ago=ms=>{const m=Math.round(ms/6e4);return m<60?m+' menit':(Math.round(m/6)/10)+' jam'};
 const waiting=()=>Object.values(O).filter(o=>(o.st==='pending'||o.st==='expired')&&Date.now()-o.t<DAY);
 const cmd=txt=>{const[c,a]=txt.trim().split(/\s+/);
- if(c==='/status'){const l=waiting();tg((Date.now()-LAST<18e4?'✅ HP/watcher hidup':'⚠️ HP/watcher tidak mengirim kabar')+' (kabar terakhir '+ago(Date.now()-LAST)+' lalu)\nPesanan menunggu: '+(l.length?l.map(o=>rp(o.amt)+' ('+ago(Date.now()-o.t)+' lalu)').join(', '):'tidak ada'))}
+ if(c==='/status'){const l=waiting();tg((Date.now()-LAST<18e4?'✅ HP/watcher hidup':'⚠️ HP/watcher tidak mengirim kabar')+' (kabar terakhir '+ago(Date.now()-LAST)+' lalu)\nPesanan menunggu: '+(l.length?l.map(o=>rp(o.amt)+' ('+ago(Date.now()-o.t)+' lalu, '+(o.ct||'-')+')').join(', '):'tidak ada'))}
  else if(c==='/lunas'){const v=+String(a||'').replace(/[^\d]/g,'');if(!v)return tg('Format: /lunas 2022 (nominal tepat dari pesanan)');
   const o=waiting().filter(x=>x.amt===v).sort((x,y)=>y.t-x.t)[0];if(!o)return tg('Tidak ada pesanan menunggu dengan nominal '+rp(v)+' (24 jam terakhir). Cek /status');settle(o)}
- else if(c==='/start'||c==='/help')tg('Perintah:\n/status - cek HP dan pesanan menunggu\n/lunas NOMINAL - lunasi manual, contoh: /lunas 2022')};
-const poll=async()=>{for(;;){try{const j=await(await fetch('https://api.telegram.org/bot'+E.TG_TOKEN+'/getUpdates?timeout=25&offset='+OFF)).json();if(!j.ok)throw 0;
- for(const u of j.result||[]){OFF=u.update_id+1;const m=u.message;if(m&&m.text&&String(m.chat.id)===String(E.TG_CHAT))cmd(m.text)}}catch(e){await new Promise(r=>setTimeout(r,5e3))}}};
+ else if(c==='/token'){const v=+String(a||'').replace(/[^\d]/g,'');const o=Object.values(O).filter(x=>x.st==='paid'&&x.amt===v).sort((x,y)=>y.t-x.t)[0];tg(o?'Token '+rp(o.amt)+': '+o.tok.match(/.{4}/g).join('-')+'\nKontak: '+(o.ct||'-'):'Tidak ada pesanan lunas dengan nominal '+rp(v))}
+ else if(c==='/start'||c==='/help')tg('Perintah:\n/status - cek HP dan pesanan menunggu\n/lunas NOMINAL - lunasi manual, contoh: /lunas 2022\n/token NOMINAL - lihat token dan kontak pembeli')};
+const poll=async()=>{try{BOTU=(await(await fetch('https://api.telegram.org/bot'+E.TG_TOKEN+'/getMe')).json()).result.username||''}catch(e){}for(;;){try{const j=await(await fetch('https://api.telegram.org/bot'+E.TG_TOKEN+'/getUpdates?timeout=25&offset='+OFF)).json();if(!j.ok)throw 0;
+ for(const u of j.result||[]){OFF=u.update_id+1;const m=u.message;if(m&&m.text&&String(m.chat.id)===String(E.TG_CHAT))cmd(m.text);
+  if(m&&m.text&&m.chat.type==='private'&&/^\/start/.test(m.text)){const un=(m.from.username||'').toLowerCase();if(un)TU[un]=m.chat.id;TU[String(m.from.id)]=m.chat.id;saveTU();tgTo(m.chat.id,'Halo! Kamu terdaftar. Kalau kamu beli paket di web dan mengisi kontak Telegram ini, token dikirim otomatis ke sini.'+(un?'':'\n(Akunmu tidak punya username, isi ID Telegram angka '+m.from.id+' di web.)'))}}}catch(e){await new Promise(r=>setTimeout(r,5e3))}}};
 
 module.exports=function(app,jobs){
  app.get('/api/me',(q,r)=>{r.setHeader('Cache-Control','no-store');const o=ON&&access(q),dv=isDev(q),id=ON&&!dv?devId(q,r):'';
   r.json({pay:ON,dev:dv,free:!!(ON&&!dv&&!o&&freeLeft(q,id)),tg:E.TG_USER||'arqzey',access:o?{plan:PLANS[o.plan].n,exp:o.exp,left:PLANS[o.plan].clips?o.left:null}:null,
-   plans:Object.entries(PLANS).map(([k,v])=>({k,n:v.n,p:v.p})),gh:!!E.GH_CLIENT_ID,tok:!!E.DEV_TOKEN})});
+   plans:Object.entries(PLANS).map(([k,v])=>({k,n:v.n,p:v.p})),gh:!!E.GH_CLIENT_ID,tok:!!E.DEV_TOKEN,bot:BOTU})});
  if(!ON)return;
  if(E.TG_TOKEN&&E.TG_CHAT)poll();
  setInterval(()=>{const d=Date.now()-LAST;
@@ -83,10 +91,11 @@ module.exports=function(app,jobs){
  app.post('/api/pay/create',(q,r)=>{
   if(!lim(ipOf(q)+'c',5))return r.status(429).json({error:'Terlalu sering, tunggu sebentar.'});
   const k=q.body&&q.body.plan;if(typeof k!=='string'||!Object.hasOwn(PLANS,k))return r.status(400).json({error:'Paket tidak dikenal.'});
+  const ct=String((q.body&&q.body.contact)||'').trim().slice(0,80);if(!okCt(ct))return r.status(400).json({error:'Isi email, nomor WhatsApp, atau username Telegram yang benar.'});
   const P=PLANS[k],used=new Set(live().map(o=>o.amt)),free=[];for(let n=1;n<=99;n++)if(!used.has(P.p+n))free.push(P.p+n);
   if(!free.length)return r.status(503).json({error:'Antrean pembayaran penuh, coba lagi sebentar.'});
   const amt=free[crypto.randomInt(free.length)],id='ac'+Date.now().toString(36)+crypto.randomBytes(4).toString('hex');
-  O[id]={st:'pending',t:Date.now(),amt,plan:k,qr:dyn(amt)};save();r.json({order:id,qr:O[id].qr,price:amt})});
+  O[id]={st:'pending',t:Date.now(),amt,plan:k,ct,qr:dyn(amt)};save();r.json({order:id,qr:O[id].qr,price:amt})});
  app.get('/api/pay/status/:id',(q,r)=>{const o=O[q.params.id];if(!o)return r.status(404).json({st:'none'});
   if(o.st==='pending'&&Date.now()-o.t>=TTL){o.st='expired';save()}
   r.json({st:o.st,qr:o.qr,price:o.amt,late:o.st==='expired'&&Date.now()-o.t<GRACE,tok:o.st==='paid'?o.tok:undefined})});

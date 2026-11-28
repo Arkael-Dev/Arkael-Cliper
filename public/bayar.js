@@ -48,10 +48,10 @@ function statusView(){
 
 function plansView(){
  if(me.access&&!showPlans)return E('div',{s:'text-align:center'},E('button',{type:'button',c:'gh',t:t('➕ Perpanjang / beli paket lagi','➕ Renew / buy another plan'),onclick:()=>{showPlans=true;render()}}));
- return E('div',{},E('div',{c:'pk'},me.plans.map(p=>E('button',{type:'button',c:'pc'+(p.k==='bulan'?' best':''),onclick:()=>start(p.k)},
+ return E('div',{},ctRow(),E('div',{c:'pk'},me.plans.map(p=>E('button',{type:'button',c:'pc'+(p.k==='bulan'?' best':''),onclick:()=>start(p.k)},
   E('b',{t:p.n}),E('span',{c:'pr',t:rp(p.p)}),E('small',{t:(DESC[p.k]||['',''])[en()?1:0]}),E('span',{c:'by',t:t('Beli sekarang','Buy now')})))))}
 
-async function start(k){say(t('Membuat QRIS…','Creating QRIS…'));try{const j=await post('/api/pay/create',{plan:k});LS.setItem('ac_order',JSON.stringify({id:j.order}));cur={order:j.order,qr:j.qr,price:j.price};view='pay';say('');render();poll(j.order)}catch(e){say(e.message,1)}}
+async function start(k){const c=ctVal.trim();if(!okCt(c))return say(t('Isi email, nomor WhatsApp, atau @username Telegram yang benar dulu.','Enter a valid email, WhatsApp number, or Telegram @username first.'),1);try{LS.setItem('ac_ct',c)}catch(e){}say(t('Membuat QRIS…','Creating QRIS…'));try{const j=await post('/api/pay/create',{plan:k,contact:c});LS.setItem('ac_order',JSON.stringify({id:j.order}));cur={order:j.order,qr:j.qr,price:j.price};view='pay';say('');render();poll(j.order)}catch(e){say(e.message,1)}}
 async function poll(order){const my=++pid;while(my===pid){await sleep(3000);if(my!==pid)return;const s=await status(order);if(my!==pid)return;
  if(s.st==='paid')return paid(s.tok);
  if(s.st==='expired'&&s.late){if(!cur.late){cur.late=true;render()}continue}
@@ -76,6 +76,10 @@ function doneView(){return E('div',{c:'pay'},E('b',{t:t('Pembayaran diterima ✅
  E('button',{type:'button',c:'gh',t:t('Salin token','Copy token'),onclick:()=>{try{navigator.clipboard.writeText(tokVal)}catch(e){}}}),' ',
  E('button',{type:'button',c:'gh',t:t('Tutup','Close'),onclick:()=>{view='plans';cur=null;render()}}))}
 
+let ctVal='';try{ctVal=LS.getItem('ac_ct')||''}catch(e){}
+const okCt=s=>/^[^\s@]{1,64}@[^\s@]{1,100}\.[^\s@]{2,}$/.test(s)||/^\+?\d[\d\s-]{8,16}$/.test(s)||/^@?[A-Za-z0-9_]{5,32}$/.test(s);
+function ctRow(){const inp=E('input',{placeholder:t('Email / WhatsApp / @Telegram (wajib)','Email / WhatsApp / @Telegram (required)'),value:ctVal,maxlength:'80',oninput:e=>{ctVal=e.target.value}});
+ return E('div',{s:'margin:0 0 10px'},E('div',{c:'tk'},inp),E('div',{s:'font-size:12px;color:#a6abd6;margin-top:4px'},t('Untuk mengirim token jika tidak muncul di web. Pakai Telegram? Buka ','To send your token if it does not show on the web. Using Telegram? Open '),me.bot?E('a',{href:'https://t.me/'+me.bot,target:'_blank',rel:'noopener',t:'@'+me.bot}):t('bot kami','our bot'),t(' lalu tekan Start, token dikirim otomatis.',' and press Start; your token is sent automatically.')))}
 function tokenRow(){const inp=E('input',{placeholder:t('Punya token? Masukkan di sini','Have a token? Enter it here'),value:tokVal,oninput:e=>{tokVal=e.target.value}});
  return E('div',{c:'tk'},inp,E('button',{type:'button',c:'gh',t:t('Aktifkan','Activate'),onclick:async()=>{const v=inp.value.trim();if(!v)return say(t('Isi token dulu.','Enter your token first.'),1);
   try{await post('/api/pay/token',{token:v});LS.removeItem('ac_order');tokVal='';say(t('Token aktif. Silakan pakai Arkael Clipper.','Token activated.'));await reload(true)}catch(e){say(e.message,1)}}}))}
