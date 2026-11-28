@@ -48,25 +48,45 @@ const okCt=s=>/^[^\s@]{1,64}@[^\s@]{1,100}\.[^\s@]{2,}$/.test(s)||/^\+?\d[\d\s-]
 const TF=path.join(DIR,'tgusers.json');let TU={};try{TU=JSON.parse(fs.readFileSync(TF,'utf8'))}catch(e){}
 const saveTU=()=>{try{fs.mkdirSync(DIR,{recursive:true});fs.writeFileSync(TF,JSON.stringify(TU))}catch(e){}};
 const tgTo=(c,t)=>{if(E.TG_TOKEN)fetch('https://api.telegram.org/bot'+E.TG_TOKEN+'/sendMessage',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({chat_id:c,text:t})}).catch(()=>{})};
-const dm=o=>{const c=TU[String(o.ct||'').replace(/^@/,'').toLowerCase()];if(!c)return;const P=PLANS[o.plan];
+const dm=o=>{const c=o.chat||TU[String(o.ct||'').replace(/^@/,'').toLowerCase()];if(!c)return;const P=PLANS[o.plan];
  tgTo(c,'✅ Pembayaran diterima\nPaket: '+P.n+'\nToken: '+o.tok.match(/.{4}/g).join('-')+'\nMasukkan token ini di web (kolom "Punya token?") lalu tekan Aktifkan.\nAktif sampai: '+new Date(o.exp).toLocaleString('id-ID',{timeZone:'Asia/Jakarta'})+' WIB')};
 const ago=ms=>{const m=Math.round(ms/6e4);return m<60?m+' menit':(Math.round(m/6)/10)+' jam'};
 const waiting=()=>Object.values(O).filter(o=>(o.st==='pending'||o.st==='expired')&&Date.now()-o.t<DAY);
+let SITE='';const SF=path.join(DIR,'site.txt');try{SITE=fs.readFileSync(SF,'utf8').trim()}catch(e){}
+const siteUrl=()=>String(E.BASE_URL||SITE||'').replace(/\/$/,'');
+const site=q=>{try{const u=base(q);if(/localhost|127\.0\.0\.1|\[::1\]/.test(u)||u===SITE)return;SITE=u;fs.mkdirSync(DIR,{recursive:true});fs.writeFileSync(SF,u)}catch(e){}};
+const api=(m,b)=>fetch('https://api.telegram.org/bot'+E.TG_TOKEN+'/'+m,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}).then(r=>r.json()).catch(()=>({}));
+const mkOrder=(k,ct,chat)=>{const P=PLANS[k],used=new Set(live().map(o=>o.amt)),free=[];for(let n=1;n<=99;n++)if(!used.has(P.p+n))free.push(P.p+n);if(!free.length)return null;
+ const amt=free[crypto.randomInt(free.length)],id='ac'+Date.now().toString(36)+crypto.randomBytes(4).toString('hex');
+ O[id]={st:'pending',t:Date.now(),amt,plan:k,ct,chat,qr:dyn(amt)};save();return{id,amt}};
+const KB=()=>({inline_keyboard:Object.entries(PLANS).map(([k,v])=>[{text:'🛒 '+v.n+' · '+rp(v.p),callback_data:'p:'+k}])});
+const home=(c,f)=>{const un=f.username?'@'+f.username:'ID '+f.id;
+ api('sendMessage',{chat_id:c,text:'Terhubung ✅ sebagai '+un+'\nPilih paket di bawah. Setelah bayar QRIS, token dikirim otomatis ke chat ini.\nCara lain: beli lewat web, lalu isi kontak Telegram '+(f.username?un:'berupa ID angka '+f.id)+'.',reply_markup:KB()})};
+const cb=async q=>{const f=q.from,c=q.message&&q.message.chat.id,d=String(q.data||''),k=d.slice(2);api('answerCallbackQuery',{callback_query_id:q.id});
+ if(!c||!/^p:/.test(d)||!Object.hasOwn(PLANS,k))return;
+ if(!lim('tb'+f.id,5))return api('sendMessage',{chat_id:c,text:'Terlalu sering, tunggu sebentar.'});
+ TU[String(f.id)]=c;if(f.username)TU[f.username.toLowerCase()]=c;saveTU();
+ const o=mkOrder(k,f.username?'@'+f.username:String(f.id),c);if(!o)return api('sendMessage',{chat_id:c,text:'Antrean pembayaran penuh, coba lagi sebentar.'});
+ const u=siteUrl(),P=PLANS[k];
+ api('sendMessage',{chat_id:c,text:'Paket: '+P.n+'\nBayar tepat '+rp(o.amt)+' (berlaku 15 menit). Nominal harus pas sampai digit terakhir.'+(u?'':'\nBuka web kami untuk melihat QRIS.'),reply_markup:u?{inline_keyboard:[[{text:'💳 Buka QRIS & bayar',url:u+'/?o='+o.id}]]}:undefined})};
+const cmds=async()=>{await api('setMyCommands',{commands:[{command:'paket',description:'Pilih dan beli paket'},{command:'start',description:'Hubungkan akun dan lihat paket'},{command:'bantuan',description:'Bantuan pembayaran'}]});
+ if(E.TG_CHAT)await api('setMyCommands',{scope:{type:'chat',chat_id:+E.TG_CHAT},commands:[{command:'paket',description:'Pilih dan beli paket'},{command:'status',description:'Cek HP dan pesanan menunggu'},{command:'lunas',description:'Lunasi manual: /lunas NOMINAL'},{command:'token',description:'Lihat token: /token NOMINAL'},{command:'help',description:'Daftar perintah admin'}]})};
 const cmd=txt=>{const[c,a]=txt.trim().split(/\s+/);
  if(c==='/status'){const l=waiting();tg((Date.now()-LAST<18e4?'✅ HP/watcher hidup':'⚠️ HP/watcher tidak mengirim kabar')+' (kabar terakhir '+ago(Date.now()-LAST)+' lalu)\nPesanan menunggu: '+(l.length?l.map(o=>rp(o.amt)+' ('+ago(Date.now()-o.t)+' lalu, '+(o.ct||'-')+')').join(', '):'tidak ada'))}
  else if(c==='/lunas'){const v=+String(a||'').replace(/[^\d]/g,'');if(!v)return tg('Format: /lunas 2022 (nominal tepat dari pesanan)');
   const o=waiting().filter(x=>x.amt===v).sort((x,y)=>y.t-x.t)[0];if(!o)return tg('Tidak ada pesanan menunggu dengan nominal '+rp(v)+' (24 jam terakhir). Cek /status');settle(o)}
  else if(c==='/token'){const v=+String(a||'').replace(/[^\d]/g,'');const o=Object.values(O).filter(x=>x.st==='paid'&&x.amt===v).sort((x,y)=>y.t-x.t)[0];tg(o?'Token '+rp(o.amt)+': '+o.tok.match(/.{4}/g).join('-')+'\nKontak: '+(o.ct||'-'):'Tidak ada pesanan lunas dengan nominal '+rp(v))}
  else if(c==='/start'||c==='/help')tg('Perintah:\n/status - cek HP dan pesanan menunggu\n/lunas NOMINAL - lunasi manual, contoh: /lunas 2022\n/token NOMINAL - lihat token dan kontak pembeli')};
-const poll=async()=>{try{BOTU=(await(await fetch('https://api.telegram.org/bot'+E.TG_TOKEN+'/getMe')).json()).result.username||''}catch(e){}for(;;){try{const j=await(await fetch('https://api.telegram.org/bot'+E.TG_TOKEN+'/getUpdates?timeout=25&offset='+OFF)).json();if(!j.ok)throw 0;
- for(const u of j.result||[]){OFF=u.update_id+1;const m=u.message;if(m&&m.text&&String(m.chat.id)===String(E.TG_CHAT))cmd(m.text);
-  if(m&&m.text&&m.chat.type==='private'&&/^\/start/.test(m.text)){const un=(m.from.username||'').toLowerCase();if(un)TU[un]=m.chat.id;TU[String(m.from.id)]=m.chat.id;saveTU();tgTo(m.chat.id,'Halo! Kamu terdaftar. Kalau kamu beli paket di web dan mengisi kontak Telegram ini, token dikirim otomatis ke sini.'+(un?'':'\n(Akunmu tidak punya username, isi ID Telegram angka '+m.from.id+' di web.)'))}}}catch(e){await new Promise(r=>setTimeout(r,5e3))}}};
+const poll=async()=>{try{BOTU=(await(await fetch('https://api.telegram.org/bot'+E.TG_TOKEN+'/getMe')).json()).result.username||''}catch(e){}try{await cmds()}catch(e){}for(;;){try{const j=await(await fetch('https://api.telegram.org/bot'+E.TG_TOKEN+'/getUpdates?timeout=25&offset='+OFF)).json();if(!j.ok)throw 0;
+ for(const u of j.result||[]){OFF=u.update_id+1;if(u.callback_query){cb(u.callback_query);continue}const m=u.message;if(m&&m.text&&m.chat.type==='private'){if(/^\/paket\b/.test(m.text))home(m.chat.id,m.from);else if(/^\/bantuan\b/.test(m.text))api('sendMessage',{chat_id:m.chat.id,text:'Sudah bayar tapi token belum masuk? Pastikan kamu sudah menekan Start di bot ini, lalu hubungi admin @'+(E.TG_USER||'arqzey')+' dengan bukti transfer.'})}if(m&&m.text&&String(m.chat.id)===String(E.TG_CHAT))cmd(m.text);
+  if(m&&m.text&&m.chat.type==='private'&&/^\/start/.test(m.text)){const un=(m.from.username||'').toLowerCase();if(un)TU[un]=m.chat.id;TU[String(m.from.id)]=m.chat.id;saveTU();home(m.chat.id,m.from)}}}catch(e){await new Promise(r=>setTimeout(r,5e3))}}};
 
 module.exports=function(app,jobs){
- app.get('/api/me',(q,r)=>{r.setHeader('Cache-Control','no-store');const o=ON&&access(q),dv=isDev(q),id=ON&&!dv?devId(q,r):'';
+ app.get('/api/me',(q,r)=>{r.setHeader('Cache-Control','no-store');site(q);const o=ON&&access(q),dv=isDev(q),id=ON&&!dv?devId(q,r):'';
   r.json({pay:ON,dev:dv,free:!!(ON&&!dv&&!o&&freeLeft(q,id)),tg:E.TG_USER||'arqzey',access:o?{plan:PLANS[o.plan].n,exp:o.exp,left:PLANS[o.plan].clips?o.left:null}:null,
    plans:Object.entries(PLANS).map(([k,v])=>({k,n:v.n,p:v.p})),gh:!!E.GH_CLIENT_ID,tok:!!E.DEV_TOKEN,bot:BOTU})});
  if(!ON)return;
+ app.get('/api/tg/check',(q,r)=>{r.setHeader('Cache-Control','no-store');if(!lim(ipOf(q)+'k',20))return r.status(429).json({error:'Terlalu sering, tunggu sebentar.'});const u=String(q.query.u||'').replace(/^@/,'').toLowerCase().slice(0,40);r.json({ok:!!(u&&TU[u])})});
  if(E.TG_TOKEN&&E.TG_CHAT)poll();
  setInterval(()=>{const d=Date.now()-LAST;
   if(d>18e4&&!DOWN){DOWN=true;tg('⚠️ Kabar dari HP/watcher terputus '+ago(d)+'. Pembayaran QRIS tidak lunas otomatis. Nyalakan HP/Termux, atau lunasi manual: /lunas NOMINAL')}
