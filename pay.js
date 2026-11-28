@@ -52,9 +52,52 @@ const dm=o=>{const c=o.chat||TU[String(o.ct||'').replace(/^@/,'').toLowerCase()]
  tgTo(c,'✅ Pembayaran diterima\nPaket: '+P.n+'\nToken: '+o.tok.match(/.{4}/g).join('-')+'\nMasukkan token ini di web (kolom "Punya token?") lalu tekan Aktifkan.\nAktif sampai: '+new Date(o.exp).toLocaleString('id-ID',{timeZone:'Asia/Jakarta'})+' WIB')};
 const ago=ms=>{const m=Math.round(ms/6e4);return m<60?m+' menit':(Math.round(m/6)/10)+' jam'};
 const waiting=()=>Object.values(O).filter(o=>(o.st==='pending'||o.st==='expired')&&Date.now()-o.t<DAY);
+const zlib=require('zlib');
+const QR_EC=[-1,10,16,26,18,24,16,18,22,22,26,30,22,22,24,24],QR_NB=[-1,1,1,1,2,2,4,4,4,5,5,5,8,9,9,10];
+const qrMul=(x,y)=>{let z=0;for(let i=7;i>=0;i--){z=(z<<1)^((z>>>7)*0x11D);z^=((y>>>i)&1)*x}return z};
+const qrRs=(d,n)=>{const g=Array(n-1).fill(0).concat(1);let r=1;for(let i=0;i<n;i++){for(let j=0;j<g.length;j++){g[j]=qrMul(g[j],r);if(j+1<g.length)g[j]^=g[j+1]}r=qrMul(r,2)}
+ const o=Array(n).fill(0);for(const b of d){const f=b^o.shift();o.push(0);for(let i=0;i<n;i++)o[i]^=qrMul(g[i],f)}return o};
+const qrRaw=v=>{let r=(16*v+128)*v+64;if(v>=2){const a=Math.floor(v/7)+2;r-=(25*a-10)*a-55;if(v>=7)r-=36}return r};
+function qrMatrix(text){const bytes=[...Buffer.from(text,'utf8')];let v=1;
+ for(;;v++){if(v>15)throw new Error('QR terlalu panjang');const cap=Math.floor(qrRaw(v)/8)-QR_EC[v]*QR_NB[v];if(4+(v<10?8:16)+8*bytes.length<=8*cap)break}
+ const cap=Math.floor(qrRaw(v)/8)-QR_EC[v]*QR_NB[v],bits=[];const put=(x,n)=>{for(let i=n-1;i>=0;i--)bits.push((x>>>i)&1)};
+ put(4,4);put(bytes.length,v<10?8:16);bytes.forEach(b=>put(b,8));put(0,Math.min(4,cap*8-bits.length));while(bits.length%8)bits.push(0);
+ const data=[];for(let i=0;i<bits.length;i+=8)data.push(parseInt(bits.slice(i,i+8).join(''),2));for(let p=0xEC;data.length<cap;p^=0xEC^0x11)data.push(p);
+ const nb=QR_NB[v],el=QR_EC[v],rawCw=Math.floor(qrRaw(v)/8),ns=nb-rawCw%nb,sl=Math.floor(rawCw/nb),blocks=[];
+ for(let i=0,k=0;i<nb;i++){const dat=data.slice(k,k+sl-el+(i<ns?0:1));k+=dat.length;const ecc=qrRs(dat,el);if(i<ns)dat.push(0);blocks.push(dat.concat(ecc))}
+ const all=[];for(let i=0;i<blocks[0].length;i++)blocks.forEach((b,j)=>{if(i!==sl-el||j>=ns)all.push(b[i])});
+ const N=v*4+17,M=Array.from({length:N},()=>Array(N).fill(false)),F=Array.from({length:N},()=>Array(N).fill(false));
+ const set=(x,y,d)=>{M[y][x]=d;F[y][x]=true};
+ for(let i=0;i<N;i++){set(6,i,i%2===0);set(i,6,i%2===0)}
+ for(const[cx,cy]of[[3,3],[N-4,3],[3,N-4]])for(let dy=-4;dy<=4;dy++)for(let dx=-4;dx<=4;dx++){const d=Math.max(Math.abs(dx),Math.abs(dy)),x=cx+dx,y=cy+dy;if(x>=0&&x<N&&y>=0&&y<N)set(x,y,d!==2&&d!==4)}
+ if(v>1){const na=Math.floor(v/7)+2,st=v===32?26:Math.ceil((v*4+4)/(na*2-2))*2,pos=[6];for(let p=N-7;pos.length<na;p-=st)pos.splice(1,0,p);
+  pos.forEach((cx,i)=>pos.forEach((cy,j)=>{if((i===0&&j===0)||(i===0&&j===na-1)||(i===na-1&&j===0))return;for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++)set(cx+dx,cy+dy,Math.max(Math.abs(dx),Math.abs(dy))!==1)}))}
+ const fmt=m=>{const d=m;let r=d;for(let i=0;i<10;i++)r=(r<<1)^((r>>>9)*0x537);const b=((d<<10)|r)^0x5412,g=i=>((b>>>i)&1)!==0;
+  for(let i=0;i<=5;i++)set(8,i,g(i));set(8,7,g(6));set(8,8,g(7));set(7,8,g(8));for(let i=9;i<15;i++)set(14-i,8,g(i));
+  for(let i=0;i<8;i++)set(N-1-i,8,g(i));for(let i=8;i<15;i++)set(8,N-15+i,g(i));set(8,N-8,true)};
+ fmt(0);
+ if(v>=7){let r=v;for(let i=0;i<12;i++)r=(r<<1)^((r>>>11)*0x1F25);const b=(v<<12)|r;for(let i=0;i<18;i++){const c=((b>>>i)&1)!==0,a=N-11+i%3,q=Math.floor(i/3);set(a,q,c);set(q,a,c)}}
+ let i=0;for(let right=N-1;right>=1;right-=2){if(right===6)right=5;for(let vert=0;vert<N;vert++)for(let j=0;j<2;j++){const x=right-j,y=((right+1)&2)===0?N-1-vert:vert;if(!F[y][x]&&i<all.length*8){M[y][x]=((all[i>>>3]>>>(7-(i&7)))&1)!==0;i++}}}
+ const mk=[(x,y)=>(x+y)%2===0,(x,y)=>y%2===0,(x,y)=>x%3===0,(x,y)=>(x+y)%3===0,(x,y)=>(Math.floor(x/3)+Math.floor(y/2))%2===0,(x,y)=>x*y%2+x*y%3===0,(x,y)=>(x*y%2+x*y%3)%2===0,(x,y)=>((x+y)%2+x*y%3)%2===0];
+ const apply=m=>{for(let y=0;y<N;y++)for(let x=0;x<N;x++)if(!F[y][x]&&mk[m](x,y))M[y][x]=!M[y][x]};
+ const pen=()=>{let p=0;const run=(get)=>{for(let a=0;a<N;a++){let c=get(a,0),n=1;for(let b=1;b<N;b++){const t=get(a,b);if(t===c)n++;else{if(n>=5)p+=n-2;c=t;n=1}}if(n>=5)p+=n-2}};
+  run((a,b)=>M[a][b]);run((a,b)=>M[b][a]);for(let y=0;y<N-1;y++)for(let x=0;x<N-1;x++){const c=M[y][x];if(c===M[y][x+1]&&c===M[y+1][x]&&c===M[y+1][x+1])p+=3}
+  let d=0;for(const r of M)for(const c of r)if(c)d++;p+=Math.floor(Math.abs(d*20-N*N*10)/(N*N))*10;return p};
+ let best=0,bp=1e9;for(let m=0;m<8;m++){apply(m);fmt(m);const s=pen();if(s<bp){bp=s;best=m}apply(m)}
+ apply(best);fmt(best);return M}
+const crcT=(()=>{const t=[];for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
+const crc32=b=>{let c=0xFFFFFFFF;for(const x of b)c=crcT[(c^x)&255]^(c>>>8);return(c^0xFFFFFFFF)>>>0};
+function qrPng(text,sc=8,bd=4){const M=qrMatrix(text),n=M.length,W=(n+bd*2)*sc,rows=[];
+ for(let y=0;y<W;y++){const row=Buffer.alloc(W+1,255);row[0]=0;const my=Math.floor(y/sc)-bd;if(my>=0&&my<n)for(let x=0;x<W;x++){const mx=Math.floor(x/sc)-bd;if(mx>=0&&mx<n&&M[my][mx])row[x+1]=0}rows.push(row)}
+ const ch=(t,d)=>{const b=Buffer.alloc(12+d.length);b.writeUInt32BE(d.length,0);b.write(t,4,'latin1');d.copy(b,8);b.writeUInt32BE(crc32(b.subarray(4,8+d.length)),8+d.length);return b};
+ const ih=Buffer.alloc(13);ih.writeUInt32BE(W,0);ih.writeUInt32BE(W,4);ih[8]=8;ih[9]=0;
+ return Buffer.concat([Buffer.from([137,80,78,71,13,10,26,10]),ch('IHDR',ih),ch('IDAT',zlib.deflateSync(Buffer.concat(rows))),ch('IEND',Buffer.alloc(0))])}
+const goodUrl=u=>/^https?:\/\/[^\s]+$/.test(String(u||''))&&!/domainkamu|example\.(com|org|net)|localhost|127\.0\.0\.1|\[::1\]/.test(String(u));
+const photo=(c,buf,cap,rm)=>{try{const fd=new FormData();fd.append('chat_id',String(c));fd.append('caption',cap);if(rm)fd.append('reply_markup',JSON.stringify(rm));fd.append('photo',new Blob([buf],{type:'image/png'}),'qris.png');
+ return fetch('https://api.telegram.org/bot'+E.TG_TOKEN+'/sendPhoto',{method:'POST',body:fd}).then(r=>r.json()).catch(()=>({}))}catch(e){return Promise.resolve({})}};
 let SITE='';const SF=path.join(DIR,'site.txt');try{SITE=fs.readFileSync(SF,'utf8').trim()}catch(e){}
-const siteUrl=()=>String(E.BASE_URL||SITE||'').replace(/\/$/,'');
-const site=q=>{try{const u=base(q);if(/localhost|127\.0\.0\.1|\[::1\]/.test(u)||u===SITE)return;SITE=u;fs.mkdirSync(DIR,{recursive:true});fs.writeFileSync(SF,u)}catch(e){}};
+const siteUrl=()=>String([E.BASE_URL,SITE].find(goodUrl)||'').replace(/\/$/,'');
+const site=q=>{try{const h=q.headers['x-forwarded-host']||q.headers.host,u=(https(q)?'https':'http')+'://'+h;if(!goodUrl(u)||u===SITE)return;SITE=u;fs.mkdirSync(DIR,{recursive:true});fs.writeFileSync(SF,u)}catch(e){}};
 const api=(m,b)=>fetch('https://api.telegram.org/bot'+E.TG_TOKEN+'/'+m,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}).then(r=>r.json()).catch(()=>({}));
 const mkOrder=(k,ct,chat)=>{const P=PLANS[k],used=new Set(live().map(o=>o.amt)),free=[];for(let n=1;n<=99;n++)if(!used.has(P.p+n))free.push(P.p+n);if(!free.length)return null;
  const amt=free[crypto.randomInt(free.length)],id='ac'+Date.now().toString(36)+crypto.randomBytes(4).toString('hex');
@@ -67,8 +110,10 @@ const cb=async q=>{const f=q.from,c=q.message&&q.message.chat.id,d=String(q.data
  if(!lim('tb'+f.id,5))return api('sendMessage',{chat_id:c,text:'Terlalu sering, tunggu sebentar.'});
  TU[String(f.id)]=c;if(f.username)TU[f.username.toLowerCase()]=c;saveTU();
  const o=mkOrder(k,f.username?'@'+f.username:String(f.id),c);if(!o)return api('sendMessage',{chat_id:c,text:'Antrean pembayaran penuh, coba lagi sebentar.'});
- const u=siteUrl(),P=PLANS[k];
- api('sendMessage',{chat_id:c,text:'Paket: '+P.n+'\nBayar tepat '+rp(o.amt)+' (berlaku 15 menit). Nominal harus pas sampai digit terakhir.'+(u?'':'\nBuka web kami untuk melihat QRIS.'),reply_markup:u?{inline_keyboard:[[{text:'💳 Buka QRIS & bayar',url:u+'/?o='+o.id}]]}:undefined})};
+ const u=siteUrl(),P=PLANS[k],cap='Paket: '+P.n+'\nBayar tepat '+rp(o.amt)+' (berlaku 15 menit).\nScan QRIS ini dengan GoPay, DANA, OVO, atau m-banking. Nominal harus pas sampai digit terakhir. Token dikirim otomatis ke chat ini setelah bayar.',
+  rm=u?{inline_keyboard:[[{text:'🌐 Buka di web',url:u+'/?o='+o.id}]]}:undefined;
+ let ok={};try{ok=await photo(c,qrPng(O[o.id].qr),cap,rm)}catch(e){}
+ if(!ok.ok)api('sendMessage',{chat_id:c,text:cap+'\n(Gambar QR gagal dikirim, buka web untuk melihat QRIS.)',reply_markup:rm})};
 const cmds=async()=>{await api('setMyCommands',{commands:[{command:'paket',description:'Pilih dan beli paket'},{command:'start',description:'Hubungkan akun dan lihat paket'},{command:'bantuan',description:'Bantuan pembayaran'}]});
  if(E.TG_CHAT)await api('setMyCommands',{scope:{type:'chat',chat_id:+E.TG_CHAT},commands:[{command:'paket',description:'Pilih dan beli paket'},{command:'status',description:'Cek HP dan pesanan menunggu'},{command:'lunas',description:'Lunasi manual: /lunas NOMINAL'},{command:'token',description:'Lihat token: /token NOMINAL'},{command:'help',description:'Daftar perintah admin'}]})};
 const cmd=txt=>{const[c,a]=txt.trim().split(/\s+/);
