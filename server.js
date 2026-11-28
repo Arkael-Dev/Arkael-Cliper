@@ -91,21 +91,31 @@ function vttWords(txt){const cues=[],out=[];let timed=false;
   seg.forEach((g,k)=>{const end=k+1<seg.length?seg[k+1].t:c.b,ws=g.x.replace(/<[^>]+>/g,'').trim().split(/\s+/).filter(Boolean);ws.forEach((w,q)=>{const d=(end-g.t)/ws.length;out.push({t0:g.t+q*d,t1:g.t+(q+1)*d,w})})})}
  if(!timed){let last='';for(const c of cues){const tx=c.L.join(' ').replace(/<[^>]+>/g,'').replace(/\s+/g,' ').trim();if(!tx||tx===last)continue;last=tx;const ws=tx.split(' '),d=(c.b-c.a)/ws.length;ws.forEach((w,q)=>out.push({t0:c.a+q*d,t1:c.a+(q+1)*d,w}))}}
  out.sort((a,b)=>a.t0-b.t0);const r=[];for(const w of out){const p=r[r.length-1];if(p&&p.w===w.w&&Math.abs(p.t0-w.t0)<.06)continue;if(p&&p.t1>w.t0)p.t1=Math.max(p.t0+.05,w.t0);r.push({...w})}return r}
-async function podWords(j,url,s,e){const f='w_'+id();
- try{await sh('yt-dlp',['--skip-download','--write-auto-subs','--write-subs','--sub-langs','id-orig,id,en-orig,en','--sub-format','vtt','--no-playlist','-o',path.join(OUT,f),'--',url])}catch(x){jlog(j,'Caption tidak bisa diambil: '+String(x.message).slice(0,120))}
- const fl=fs.readdirSync(OUT).filter(x=>x.startsWith(f)&&x.endsWith('.vtt')),rank=x=>(x.includes('-orig')?0:10)+(/\.id[.-]/.test(x)?0:5),pick=fl.sort((a,b)=>rank(a)-rank(b))[0];
- let w=[];if(pick)w=vttWords(fs.readFileSync(path.join(OUT,pick),'utf8'));fs.readdirSync(OUT).filter(x=>x.startsWith(f)).forEach(x=>{try{fs.unlinkSync(path.join(OUT,x))}catch(y){}});
- return w.filter(x=>x.t1>s&&x.t0<e).map(x=>({t0:Math.max(0,x.t0-s),t1:x.t1-s,w:x.w}))}
+async function podWords(j,url,s,e){const f='w_'+id(),clean=()=>{try{fs.readdirSync(OUT).filter(x=>x.startsWith(f)).forEach(x=>{try{fs.unlinkSync(path.join(OUT,x))}catch(y){}})}catch(y){}};
+ const rank=x=>(x.includes('-orig')?0:10)+(/\.id[.-]/.test(x)?0:5);
+ try{for(const L of ['id-orig,id,en-orig,en','id.*,en.*','all,-live_chat']){
+  try{await sh('yt-dlp',['--skip-download','--write-auto-subs','--write-subs','--sub-langs',L,'--sub-format','vtt','--no-playlist','-o',path.join(OUT,f),'--',url])}catch(x){jlog(j,'Caption ('+L+'): '+String(x.message).slice(0,110))}
+  const fl=fs.readdirSync(OUT).filter(x=>x.startsWith(f)&&x.endsWith('.vtt')).sort((a,b)=>rank(a)-rank(b));
+  if(!fl.length){jlog(j,'Caption ('+L+') belum ada, coba cara lain ...');continue}
+  const all=vttWords(fs.readFileSync(path.join(OUT,fl[0]),'utf8')),ok=all.filter(x=>x.t1>s&&x.t0<e);
+  if(ok.length){jlog(j,'Caption dipakai: '+fl[0].replace(f,'')+' ('+ok.length+' kata)');return ok.map(x=>({t0:Math.max(0,x.t0-s),t1:x.t1-s,w:x.w}))}
+  jlog(j,'Caption ada ('+all.length+' kata) tapi tidak ada di rentang klip');
+  fl.forEach(x=>{try{fs.unlinkSync(path.join(OUT,x))}catch(y){}})}}
+ finally{clean()}
+ return []}
 const aT=x=>{x=Math.max(0,x);const h=Math.floor(x/3600),m=Math.floor(x%3600/60),s=x%60;return h+':'+String(m).padStart(2,'0')+':'+s.toFixed(2).padStart(5,'0')};
 const aX=t=>String(t).replace(/[{}\\]/g,'').toUpperCase();
 function hookLines(t){const o=[];let l='';for(const w of aX(t).trim().split(/\s+/).filter(Boolean)){if(l&&(l+' '+w).length>17){o.push(l);l=w}else l=l?l+' '+w:w}if(l)o.push(l);return o.join('\\N')}
+function subTxt(c,i){const ws=c.map(x=>aX(x.w)),hi=k=>k===i?`{\\c${PCOL.replace('&H00','&H')}&}${ws[k]}{\\c&HFFFFFF&}`:ws[k];
+ const len=ws.join(' ').length;if(ws.length<2||len<=12)return ws.map((_,k)=>hi(k)).join(' ');
+ let b=1,bd=1e9;for(let k=1;k<ws.length;k++){const d=Math.abs(ws.slice(0,k).join(' ').length-ws.slice(k).join(' ').length);if(d<bd){bd=d;b=k}}
+ return ws.map((_,k)=>hi(k)).slice(0,b).join(' ')+'\\N'+ws.map((_,k)=>hi(k)).slice(b).join(' ')}
 function makeAss(words,hook,T,off){const ev=[];
  if(hook){ev.push(`Dialogue: 1,${aT(off)},${aT(off+Math.min(4,T))},Hook,,0,0,0,,{\\fad(250,350)}${hookLines(hook)}`)}
- const ch=[];let cur=[];for(const w of words){const p=cur[cur.length-1];if(cur.length&&(cur.length>=3||cur.map(x=>x.w).join(' ').length+w.w.length>20||w.t0-p.t1>.7)){ch.push(cur);cur=[]}cur.push(w)}if(cur.length)ch.push(cur);
+ const ch=[];let cur=[];for(const w of words){const p=cur[cur.length-1];if(cur.length&&(cur.length>=3||cur.map(x=>x.w).join(' ').length+w.w.length>22||w.t0-p.t1>.7)){ch.push(cur);cur=[]}cur.push(w)}if(cur.length)ch.push(cur);
  ch.forEach((c,ci)=>{const nx=ch[ci+1];c.forEach((w,i)=>{const a=w.t0,b=i+1<c.length?c[i+1].t0:Math.min(w.t1+.3,nx?nx[0].t0:1e9);if(b<=a)return;
-  const tx=c.map((x,k)=>k===i?`{\\c${PCOL.replace('&H00','&H')}&}${aX(x.w)}{\\c&HFFFFFF&}`:aX(x.w)).join(' ');
-  ev.push(`Dialogue: 0,${aT(a+off)},${aT(b+off)},Sub,,0,0,0,,{\\an5\\pos(540,1190)}${tx}`)})});
- return `[Script Info]\nScriptType: v4.00+\nPlayResX: 1080\nPlayResY: 1920\nWrapStyle: 0\nScaledBorderAndShadow: yes\n\n[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\nStyle: Sub,Poppins,88,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,-1,0,0,0,100,100,0,0,1,8,2,5,70,70,0,1\nStyle: Hook,Poppins,66,&H00000000,&H00000000,${PCOL},&H00000000,-1,0,0,0,100,100,0,0,3,16,0,8,80,80,250,1\n\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n${ev.join('\n')}\n`}
+  ev.push(`Dialogue: 0,${aT(a+off)},${aT(b+off)},Sub,,0,0,0,,{\\an5\\pos(540,1340)}${subTxt(c,i)}`)})});
+ return `[Script Info]\nScriptType: v4.00+\nPlayResX: 1080\nPlayResY: 1920\nWrapStyle: 2\nScaledBorderAndShadow: yes\n\n[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\nStyle: Sub,Poppins,96,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,-1,0,0,0,100,100,0,0,1,9,2,5,70,70,0,1\nStyle: Hook,Poppins,66,&H00000000,&H00000000,${PCOL},&H00000000,-1,0,0,0,100,100,0,0,3,16,0,8,80,80,250,1\n\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n${ev.join('\n')}\n`}
 const probe=async v=>{const o=JSON.parse(await sh('ffprobe',['-v','error','-select_streams','v:0','-show_entries','stream=width,height,start_time','-of','json',v])).streams[0]||{};return{w:+o.width||0,h:+o.height||0,st:+o.start_time||0}};
 function motion(j,J,v,T){return new Promise((ok,no)=>{const W=96,H=54,FS=W*H,FPS=4,fr=[];let buf=Buffer.alloc(0),prev=null;
  const p=spawn('ffmpeg',['-v','error','-i',v,'-an','-vf',`fps=${FPS},scale=${W}:${H},format=gray`,'-f','rawvideo','-']);let err='';
@@ -124,10 +134,10 @@ function camPath(m,ww0){const{fr,W,FPS}=m,ww=Math.max(2,Math.round(ww0*W)),lo=ww
  return pts}
 function camExpr(pts,st){if(!pts.length)return null;let e=pts[0].x.toFixed(4);for(let i=1;i<pts.length;i++){const d=pts[i].x-pts[i-1].x;if(Math.abs(d)<.004)continue;const dur=pts[i].jump?.05:pts[i].t-pts[i-1].t,a=pts[i].jump?pts[i].t-.05:pts[i-1].t;e+=`+(${d.toFixed(4)})*clip((t-${(a+st).toFixed(2)})/${dur.toFixed(2)},0,1)`}return e}
 async function assOk(){const f=path.join(OUT,'t_'+id()+'.ass');fs.writeFileSync(f,makeAss([{t0:0,t1:1,w:'TES'}],'',1,0));
- try{const o=await new Promise((ok,no)=>{const p=spawn('ffmpeg',['-v','error','-f','lavfi','-i','color=c=black:s=540x960:d=1:r=5','-vf',`ass=filename=${f}:fontsdir=${PFONT}`,'-frames:v','1','-f','rawvideo','-pix_fmt','gray','-']);const b=[];p.stdout.on('data',d=>b.push(d));p.on('error',no);p.on('close',()=>ok(Buffer.concat(b)))});return o.some(x=>x>120)}catch(e){return false}finally{try{fs.unlinkSync(f)}catch(e){}}}
+ try{return await new Promise(ok=>{const p=spawn('ffmpeg',['-v','error','-f','lavfi','-i','color=c=black:s=540x960:d=1:r=5','-vf',`ass=filename=${f}:fontsdir=${PFONT}`,'-frames:v','1','-f','null','-']);p.on('error',()=>ok(false));p.on('close',c=>ok(c===0))})}catch(e){return false}finally{try{fs.unlinkSync(f)}catch(e){}}}
 async function podPrep(j,J,url,s,T,v,cfg){J.stage='prep';J.pct=Math.max(J.pct,45);const P=cfg._pod={},sub=!!cfg.sub,hook=String(cfg.hook||'').slice(0,120).trim(),fol=!!cfg.follow;
  const pr=await probe(v).catch(()=>({w:0,h:0,st:0}));let words=[];
- if(sub){jlog(j,'Mengambil subtitle per kata ...');words=await podWords(j,url,s,s+T);if(!words.length)jlog(j,'Subtitle tidak ditemukan di video ini (hanya YouTube yang punya caption), subtitle dilewati')}
+ if(sub){jlog(j,'Mengambil subtitle per kata ...');words=await podWords(j,url,s,s+T);if(!words.length)jlog(j,'Subtitle tidak ditemukan di video ini (hanya YouTube yang punya caption), subtitle dilewati');else jlog(j,'Subtitle siap: '+words.length+' kata')}
  if(fol){if(pr.w/pr.h<1.2)jlog(j,'Video bukan lebar (16:9), kamera ikut dilewati');else{jlog(j,'Menganalisis gerakan pembicara untuk kamera ikut ...');
   try{const m=await motion(j,J,v,T),pts=camPath(m,(9/16)/(pr.w/pr.h));P.expr=camExpr(pts,pr.st);jlog(j,'Kamera ikut siap ('+pts.length+' titik)')}catch(x){jlog(j,'Kamera ikut gagal, pakai tengah: '+String(x.message).slice(0,100))}}}
  if(words.length||hook){if(await assOk()){const f=path.join(OUT,'a_'+j+'.ass');fs.writeFileSync(f,makeAss(words,hook,T,pr.st));P.ass=f}else jlog(j,'Font/libass tidak berfungsi di server, subtitle dan hook dilewati')}}
