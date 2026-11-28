@@ -3,3 +3,5 @@ vps.json
 server.log
 *.bak*
 out/
+.env
+data/

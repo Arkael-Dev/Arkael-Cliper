@@ -2,6 +2,7 @@ const express=require('express'),{execFile}=require('child_process'),fs=require(
 const app=express(),OUT=path.join(__dirname,'out'),jobs={};
 fs.mkdirSync(OUT,{recursive:true});
 app.use(express.json({limit:'1mb'}));/*jobify*/const _post=app.post.bind(app);app.post=(p,h)=>{if(p!=='/api/analyze'&&p!=='/api/frame')return _post(p,h);return _post(p,(q,r)=>{const j=id();jobs[j]={status:'run'};r.json({id:j});const f={c:200,status(c){this.c=c;return this},json(o){jobs[j]=this.c>=400?{status:'error',error:o.error}:{status:'done',result:o}}};h(q,f)})};app.use(express.static('public'));app.use('/out',express.static(OUT));
+require('./pay')(app,jobs);
 const RC=(()=>{try{return require('child_process').execFileSync('yt-dlp',['--help'],{encoding:'utf8',maxBuffer:1<<26}).includes('--remote-components')}catch(e){return false}})();
 const ytJs=a=>process.env.YTDLP_JS?['--js-runtimes','node',...(RC?['--remote-components','ejs:github']:[]),...a]:a;
 const sh=(c,a)=>new Promise((ok,no)=>execFile(c,c==='yt-dlp'?ytJs(a):a,{maxBuffer:1<<28,timeout:600000},(e,o,s)=>e?no(new Error((s||e.message).slice(-400))):ok(o)));
@@ -186,7 +187,7 @@ async function whisperWords(j,J,v,T){const w=path.join(OUT,'a_'+id()+'.wav'),t0=
  finally{clearInterval(hb);J.line='';try{fs.unlinkSync(w)}catch(e){}}}
 async function podPrep(j,J,url,s,T,v,cfg){J.stage='prep';J.pct=Math.max(J.pct,45);const P=cfg._pod={},sub=!!cfg.sub,hook=String(cfg.hook||'').slice(0,120).trim(),fol=!!cfg.follow;
  const pr=await probe(v).catch(()=>({w:0,h:0,st:0}));let words=[];
- if(sub){jlog(j,'Mengambil subtitle per kata ...');words=await podWords(j,url,s,s+T);if(!words.length){jlog(j,'Caption YouTube tidak ada');words=await whisperWords(j,J,v,T)}if(!words.length)jlog(j,'Subtitle tidak tersedia, dilewati');else jlog(j,'Subtitle siap: '+words.length+' kata')}
+ if(sub){jlog(j,'Mengambil subtitle per kata ...');words=await podWords(j,url,s,s+T);if(!words.length){jlog(j,'Caption YouTube tidak ada');words=await whisperWords(j,J,v,T)}if(!words.length){J.warn='Subtitle per kata TIDAK dibuat: caption YouTube tidak ada dan Whisper belum terpasang/gagal. Jalankan: bash install-whisper.sh';jlog(j,'PERINGATAN: '+J.warn)}else jlog(j,'Subtitle siap: '+words.length+' kata')}
  if(fol){if(pr.w/pr.h<1.2)jlog(j,'Video bukan lebar (16:9), kamera ikut dilewati');else{jlog(j,'Menganalisis gerakan pembicara untuk kamera ikut ...');
   try{const m=await motion(j,J,v,T),pts=camPath(m,(9/16)/(pr.w/pr.h));P.expr=camFit(pts,pr.st);jlog(j,'Kamera ikut siap ('+pts.length+' titik)')}catch(x){jlog(j,'Kamera ikut gagal, pakai tengah: '+String(x.message).slice(0,100))}}}
  if(words.length||hook){if(await assOk()){const f=path.join(OUT,'a_'+j+'.ass');fs.writeFileSync(f,makeAss(words,hook,T,pr.st));P.ass=f}else jlog(j,'Font/libass tidak berfungsi di server, subtitle dan hook dilewati')}}
@@ -206,7 +207,7 @@ app.post('/api/render',(q,r)=>{const{url,start,end,cfg}=q.body;if(!okUrl(url))re
    if(m=l.match(/^out_time_(?:us|ms)=(\d+)/)){const sec=+m[1]/1e6;J.pct=Math.max(J.pct,Math.min(99,Math.round(45+55*Math.min(1,sec/T))));J.line='Render '+sec.toFixed(1)+'s / '+T+'s'+(J.speed?' - kecepatan '+J.speed:'');J.last=Date.now()}
    else if(m=l.match(/^speed=\s*(\S+)/)){J.speed=m[1];J.last=Date.now()}});
   try{fs.unlinkSync(v)}catch(x){}
-  J.status='done';J.pct=100;J.line='';J.file='/out/clip_'+j+'.mp4';jlog(j,'Selesai. File siap diunduh.')
+  J.status='done';J.pct=100;J.line='';J.file='/out/clip_'+j+'.mp4';jlog(j,J.warn?'Selesai, tapi TANPA subtitle (lihat peringatan).':'Selesai. File siap diunduh.')
  }catch(x){try{fs.unlinkSync(v)}catch(y){}J.status='error';J.error=x.message;jlog(j,'GAGAL: '+x.message)}})()});
 app.post('/api/preview',(q,r)=>{const{url,start,end}=q.body;if(!okUrl(url))return r.status(400).json({error:'URL tidak valid'});
  const j=id();jobs[j]=mkjob();r.json({id:j});
@@ -217,5 +218,5 @@ app.post('/api/preview',(q,r)=>{const{url,start,end}=q.body;if(!okUrl(url))retur
   J.status='done';J.pct=100;J.file='/out/p_'+j+'.mp4';jlog(j,'Pratinjau siap.')
  }catch(x){J.status='error';J.error=x.message;jlog(j,'GAGAL: '+x.message)}})()});
 app.get('/api/jobx/:id',(q,r)=>{const J=jobs[q.params.id];if(!J)return r.json({status:'error',error:'job tidak ada'});
- r.json({status:J.status,stage:J.stage,pct:J.pct,line:J.line,log:(J.log||[]).slice(-14),idle:Math.round((Date.now()-J.last)/1000),el:Math.round((Date.now()-J.t0)/1000),file:J.file,error:J.error,ps:J.ps})});
+ r.json({status:J.status,stage:J.stage,pct:J.pct,line:J.line,log:(J.log||[]).slice(-14),idle:Math.round((Date.now()-J.last)/1000),el:Math.round((Date.now()-J.t0)/1000),file:J.file,error:J.error,ps:J.ps,warn:J.warn})});
 app.listen(3000,'127.0.0.1',()=>console.log('Web jalan di port 3000'));

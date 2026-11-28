@@ -222,7 +222,7 @@ $("#go").onclick=async()=>{if(!cur)return;const t=T[c.lang],go=$("#go");$("#vid"
  try{const j=await post("/api/render",{url:url0,start:cur.start,end:cur.end,cfg:{out:st.out,layout:st.layout,size:st.size,top:st.top,wc:st.wc,fit:st.fit,crop:+st.crop,cam:st.cam,game:st.game,...(window.podcfg?podcfg():{})}});
   const d=await track(j.id,e=>go.after(e));
   const vid=$("#vid"),a=$("#dl2");vid.src=d.file;vid.hidden=false;a.href=d.file;a.setAttribute("download",d.file.split("/").pop());a.textContent="⬇ "+t.done;a.hidden=false;
-  msg(c.lang==="en"?"Done. Download starts automatically.":"Selesai. Unduhan otomatis dimulai.");
+  msg((c.lang==="en"?"Done. Download starts automatically.":"Selesai. Unduhan otomatis dimulai.")+(d.warn?" ⚠ "+d.warn:""),!!d.warn);
   setTimeout(()=>a.click(),400)}
  catch(e){msg(e.message,1)}
  go.disabled=false};
@@ -540,4 +540,4 @@ ui();
 #th .thumb canvas{width:100%;height:auto;aspect-ratio:9/16;border-radius:8px}
 #th .thumb span{margin:0;font-size:12px;line-height:1.2;text-align:center}
 </style>
-</body></html>
+<script src="bayar.js"></script></body></html>

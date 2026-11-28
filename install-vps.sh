@@ -10,7 +10,7 @@ export DEBIAN_FRONTEND=noninteractive
 
 echo "==> Memasang paket"
 apt-get update
-apt-get install -y git ffmpeg python3-pip curl caddy
+apt-get install -y git ffmpeg python3-pip curl caddy cmake build-essential
 if ! command -v node >/dev/null || [ "$(node -p 'process.versions.node.split(".")[0]')" -lt 20 ]; then
   curl -fsSL https://deb.nodesource.com/setup_22.x | bash -
   apt-get install -y nodejs
@@ -24,6 +24,8 @@ fi
 echo "==> Memasang aplikasi"
 id clip >/dev/null 2>&1 || useradd -m clip
 su - clip -c "rm -rf clipweb && git clone https://github.com/Arkael-Dev/Arkael-Cliper.git clipweb && cd clipweb && npm ci"
+echo "==> Memasang whisper.cpp (subtitle per kata)"
+su - clip -c "bash clipweb/install-whisper.sh" || echo "Whisper gagal dipasang, jalankan manual: su - clip -c 'bash clipweb/install-whisper.sh'"
 
 echo "==> Membuat layanan"
 cat >/etc/systemd/system/clipweb.service <<'EOF'
