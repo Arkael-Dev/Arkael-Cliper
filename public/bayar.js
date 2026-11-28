@@ -54,6 +54,7 @@ function plansView(){
 async function start(k){say(t('Membuat QRIS…','Creating QRIS…'));try{const j=await post('/api/pay/create',{plan:k});LS.setItem('ac_order',JSON.stringify({id:j.order}));cur={order:j.order,qr:j.qr,price:j.price};view='pay';say('');render();poll(j.order)}catch(e){say(e.message,1)}}
 async function poll(order){const my=++pid;while(my===pid){await sleep(3000);if(my!==pid)return;const s=await status(order);if(my!==pid)return;
  if(s.st==='paid')return paid(s.tok);
+ if(s.st==='expired'&&s.late){if(!cur.late){cur.late=true;render()}continue}
  if(s.st==='expired'||s.st==='none'){LS.removeItem('ac_order');view='plans';cur=null;say(t('QRIS kedaluwarsa. Pilih paket lagi.','QRIS expired. Pick a plan again.'),1);render();return}}}
 async function paid(tok){pid++;LS.removeItem('ac_order');cur={tok};tokVal=fmt(tok);view='done';
  try{await post('/api/pay/token',{token:tok});say(t('Token aktif otomatis. Silakan pakai Arkael Clipper.','Token activated automatically. Enjoy Arkael Clipper.'))}catch(e){say(t('Pembayaran diterima. Tekan Aktifkan di bawah.','Payment received. Press Activate below.'))}
@@ -61,6 +62,9 @@ async function paid(tok){pid++;LS.removeItem('ac_order');cur={tok};tokVal=fmt(to
 
 const lib=()=>window.QRCode?Promise.resolve():new Promise(ok=>{const s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js';s.onload=s.onerror=ok;document.head.append(s)});
 function payView(){
+ if(cur.late)return E('div',{c:'pay'},E('div',{s:'font-size:15px;margin:6px 0;color:#ffe08a',t:'⏳ '+t('Waktu QRIS sudah habis.','The QRIS has expired.')}),
+  E('div',{s:'font-size:13px;color:#a6abd6;margin:8px 0 12px',t:t('Kalau kamu SUDAH membayar, tunggu sebentar: token muncul otomatis begitu pembayaran terdeteksi (maks 3 jam). Bisa juga hubungi admin Telegram dengan bukti transfer. Jangan bayar ulang QR ini.','If you ALREADY paid, wait a moment: your token appears automatically once the payment is detected (up to 3 hours). You can also message the admin on Telegram with your receipt. Do not pay this QR again.')}),
+  E('button',{type:'button',c:'gh',t:t('← Pilih paket lain','← Pick another plan'),onclick:()=>{pid++;LS.removeItem('ac_order');view='plans';cur=null;say('');render()}}));
  const q=E('div',{c:'qr'});
  lib().then(()=>{try{new QRCode(q,{text:cur.qr,width:230,height:230,correctLevel:QRCode.CorrectLevel.M})}catch(e){q.textContent=t('QR gagal dimuat','QR failed to load')}});
  return E('div',{c:'pay'},E('div',{s:'font-size:15px'},t('Bayar tepat ','Pay exactly ')),E('div',{s:'font-size:26px;font-weight:800;color:#9ad0ff',t:rp(cur.price)}),q,
@@ -82,7 +86,7 @@ render();
 
 // lanjutkan pesanan QRIS yang belum selesai
 try{const o=JSON.parse(LS.getItem('ac_order')||'null');if(o){const s=await status(o.id);
- if(s.st==='paid')await paid(s.tok);else if(s.st==='pending'){cur={order:o.id,qr:s.qr,price:s.price};view='pay';render();poll(o.id)}else LS.removeItem('ac_order')}}catch(e){}
+ if(s.st==='paid')await paid(s.tok);else if(s.st==='pending'){cur={order:o.id,qr:s.qr,price:s.price};view='pay';render();poll(o.id)}else if(s.st==='expired'&&s.late){cur={order:o.id,late:true};view='pay';render();poll(o.id)}else LS.removeItem('ac_order')}}catch(e){}
 
 // gerbang di sisi peramban: dev, paket aktif, atau jatah gratis boleh render
 const F=window.fetch.bind(window);

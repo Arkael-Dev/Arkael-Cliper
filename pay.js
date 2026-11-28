@@ -2,7 +2,7 @@
 // Tanpa PAY_HOOK_KEY di .env, fitur bayar mati dan web tetap gratis.
 const crypto=require('crypto'),fs=require('fs'),path=require('path');
 try{for(const l of fs.readFileSync(path.join(__dirname,'.env'),'utf8').split('\n')){const m=l.match(/^\s*([A-Z_0-9]+)\s*=\s*(.*?)\s*$/);if(m&&!(m[1] in process.env))process.env[m[1]]=m[2].replace(/^['"]|['"]$/g,'')}}catch(e){}
-const E=process.env,HOOK=E.PAY_HOOK_KEY||'',ON=!!HOOK,DEV=(E.DEV_GITHUB||'Arkael-Dev').toLowerCase(),TTL=15*60e3,DAY=864e5;
+const E=process.env,HOOK=E.PAY_HOOK_KEY||'',ON=!!HOOK,DEV=(E.DEV_GITHUB||'Arkael-Dev').toLowerCase(),TTL=15*60e3,GRACE=3*3600e3,DAY=864e5;
 const PLANS={klip:{n:'1 klip',p:2000,ms:7*DAY,clips:1},hari:{n:'24 jam',p:10000,ms:DAY},minggu:{n:'7 hari',p:25000,ms:7*DAY},dua:{n:'14 hari',p:35000,ms:14*DAY},bulan:{n:'1 bulan (full akses)',p:50000,ms:30*DAY}};
 const STATIC=E.QRIS_STATIC||'00020101021126610014COM.GO-JEK.WWW01189360091433045737640210G3045737640303UKE51440014ID.CO.QRIS.WWW0215ID10243403831720303UKE5204762953033605802ID5918Wangsa Net, KRTNGR6011PURBALINGGA61055335462070703A016304B8C1';
 const SECRET=E.SESSION_SECRET||crypto.createHash('sha256').update('ac|'+HOOK+'|'+(E.GH_CLIENT_SECRET||'')+'|'+(E.DEV_TOKEN||'')).digest('hex');
@@ -74,13 +74,17 @@ module.exports=function(app,jobs){
   O[id]={st:'pending',t:Date.now(),amt,plan:k,qr:dyn(amt)};save();r.json({order:id,qr:O[id].qr,price:amt})});
  app.get('/api/pay/status/:id',(q,r)=>{const o=O[q.params.id];if(!o)return r.status(404).json({st:'none'});
   if(o.st==='pending'&&Date.now()-o.t>=TTL){o.st='expired';save()}
-  r.json({st:o.st,qr:o.qr,price:o.amt,tok:o.st==='paid'?o.tok:undefined})});
+  r.json({st:o.st,qr:o.qr,price:o.amt,late:o.st==='expired'&&Date.now()-o.t<GRACE,tok:o.st==='paid'?o.tok:undefined})});
  // dipanggil notif_watcher.py di HP penerima notifikasi uang masuk (header x-pay-key wajib)
  app.post('/api/pay/hook',(q,r)=>{if(!same(q.headers['x-pay-key']||'',HOOK))return r.status(403).end();
-  const txt=String((q.body&&q.body.text)||'').slice(0,500);let n=0;
-  for(const m of txt.matchAll(/Rp\.?\s?([\d.,]+)/g)){const v=+m[1].replace(/,\d{1,2}$/,'').replace(/[.,]/g,'');
-   const o=live().find(x=>x.amt===v);if(o){settle(o);n++}}
-  r.json({ok:n})});
+  const txt=String((q.body&&q.body.text)||'').slice(0,500);let n=0;const seen=[];
+  for(const m of txt.matchAll(/Rp\.?\s?([\d.,]+)/g)){const v=+m[1].replace(/,\d{1,2}$/,'').replace(/[.,]/g,'');if(!v)continue;seen.push(v);
+   // pesanan masih berlaku diutamakan; yang baru kedaluwarsa (maks 3 jam) tetap dilunasi agar uang tidak hangus
+   const o=Object.values(O).filter(x=>(x.st==='pending'||x.st==='expired')&&x.amt===v&&Date.now()-x.t<GRACE)
+    .sort((a,b)=>((Date.now()-a.t<TTL&&a.st==='pending')?0:1)-((Date.now()-b.t<TTL&&b.st==='pending')?0:1)||b.t-a.t)[0];
+   if(o){settle(o);n++}}
+  if(txt)console.log('[pay-hook]',JSON.stringify(txt.slice(0,80)),'nominal:',seen.join(',')||'-','lunas:',n);
+  r.json({ok:n,seen})});
  // masukkan token -> akses aktif di peramban ini (maks 2 perangkat per token)
  app.post('/api/pay/token',(q,r)=>{
   if(!lim(ipOf(q)+'t',10))return r.status(429).json({error:'Terlalu sering, tunggu sebentar.'});
