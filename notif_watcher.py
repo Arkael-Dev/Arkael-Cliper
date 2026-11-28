@@ -34,7 +34,12 @@ first=notifs()
 if not first:print('PERINGATAN: daftar notifikasi kosong. Pastikan aplikasi Termux:API terpasang dan izin "Akses notifikasi" untuk Termux:API aktif.')
 seen={(n.get('key'),n.get('when')) for n in first}
 print('Memantau notifikasi ... (Ctrl+C untuk berhenti)')
+ping=time.time()
 while True:
+    if time.time()-ping>60:
+        ping=time.time()
+        try:kirim('')
+        except Exception:pass
     for n in notifs():
         k=(n.get('key'),n.get('when'))
         if k in seen:continue

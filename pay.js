@@ -43,11 +43,26 @@ const access=q=>{const[t,sid]=unsign(ck(q).ac_tk).split(':'),o=t&&byTok(t);
 const settle=o=>{const P=PLANS[o.plan];o.st='paid';o.tok=newTok();o.exp=Date.now()+P.ms;o.left=P.clips||0;o.sids=[];save();
  tg('💰 Pembayaran QRIS masuk\nPaket: '+P.n+'\nNominal: '+rp(o.amt)+'\nToken: '+o.tok.match(/.{4}/g).join('-')+'\nAktif sampai: '+new Date(o.exp).toLocaleString('id-ID',{timeZone:'Asia/Jakarta'})+' WIB')};
 
+let LAST=Date.now(),DOWN=false,OFF=0;
+const ago=ms=>{const m=Math.round(ms/6e4);return m<60?m+' menit':(Math.round(m/6)/10)+' jam'};
+const waiting=()=>Object.values(O).filter(o=>(o.st==='pending'||o.st==='expired')&&Date.now()-o.t<DAY);
+const cmd=txt=>{const[c,a]=txt.trim().split(/\s+/);
+ if(c==='/status'){const l=waiting();tg((Date.now()-LAST<18e4?'✅ HP/watcher hidup':'⚠️ HP/watcher tidak mengirim kabar')+' (kabar terakhir '+ago(Date.now()-LAST)+' lalu)\nPesanan menunggu: '+(l.length?l.map(o=>rp(o.amt)+' ('+ago(Date.now()-o.t)+' lalu)').join(', '):'tidak ada'))}
+ else if(c==='/lunas'){const v=+String(a||'').replace(/[^\d]/g,'');if(!v)return tg('Format: /lunas 2022 (nominal tepat dari pesanan)');
+  const o=waiting().filter(x=>x.amt===v).sort((x,y)=>y.t-x.t)[0];if(!o)return tg('Tidak ada pesanan menunggu dengan nominal '+rp(v)+' (24 jam terakhir). Cek /status');settle(o)}
+ else if(c==='/start'||c==='/help')tg('Perintah:\n/status - cek HP dan pesanan menunggu\n/lunas NOMINAL - lunasi manual, contoh: /lunas 2022')};
+const poll=async()=>{for(;;){try{const j=await(await fetch('https://api.telegram.org/bot'+E.TG_TOKEN+'/getUpdates?timeout=25&offset='+OFF)).json();if(!j.ok)throw 0;
+ for(const u of j.result||[]){OFF=u.update_id+1;const m=u.message;if(m&&m.text&&String(m.chat.id)===String(E.TG_CHAT))cmd(m.text)}}catch(e){await new Promise(r=>setTimeout(r,5e3))}}};
+
 module.exports=function(app,jobs){
  app.get('/api/me',(q,r)=>{r.setHeader('Cache-Control','no-store');const o=ON&&access(q),dv=isDev(q),id=ON&&!dv?devId(q,r):'';
   r.json({pay:ON,dev:dv,free:!!(ON&&!dv&&!o&&freeLeft(q,id)),tg:E.TG_USER||'arqzey',access:o?{plan:PLANS[o.plan].n,exp:o.exp,left:PLANS[o.plan].clips?o.left:null}:null,
    plans:Object.entries(PLANS).map(([k,v])=>({k,n:v.n,p:v.p})),gh:!!E.GH_CLIENT_ID,tok:!!E.DEV_TOKEN})});
  if(!ON)return;
+ if(E.TG_TOKEN&&E.TG_CHAT)poll();
+ setInterval(()=>{const d=Date.now()-LAST;
+  if(d>18e4&&!DOWN){DOWN=true;tg('⚠️ Kabar dari HP/watcher terputus '+ago(d)+'. Pembayaran QRIS tidak lunas otomatis. Nyalakan HP/Termux, atau lunasi manual: /lunas NOMINAL')}
+  else if(d<=18e4&&DOWN){DOWN=false;tg('✅ HP/watcher hidup lagi. Cek /status kalau ada pesanan yang menunggu.')}},3e4);
 
  // ---- login developer ----
  app.get('/auth/github',(q,r)=>{if(!E.GH_CLIENT_ID)return r.status(404).send('GitHub login belum diatur');
@@ -80,6 +95,7 @@ module.exports=function(app,jobs){
   // kunci boleh lewat header x-pay-key, ?k= di alamat, atau field "key" di isi JSON (supaya mudah di aplikasi forwarder)
   const bd=q.body&&typeof q.body==='object'?q.body:{},key=String(q.headers['x-pay-key']||(q.query&&q.query.k)||bd.key||'');
   if(!same(key,HOOK)){if(!lim(ipOf(q)+'hk',10))return r.status(429).end();return r.status(403).end()}
+  LAST=Date.now();
   const txt=String(bd.text||[bd.title,bd.content,bd.body,bd.message].filter(Boolean).join(' ')).slice(0,500);let n=0;const seen=[];
   for(const m of txt.matchAll(/Rp\.?\s?([\d.,]+)/g)){const v=+m[1].replace(/,\d{1,2}$/,'').replace(/[.,]/g,'');if(!v)continue;seen.push(v);
    // pesanan masih berlaku diutamakan; yang baru kedaluwarsa (maks 3 jam) tetap dilunasi agar uang tidak hangus
