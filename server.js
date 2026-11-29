@@ -144,7 +144,7 @@ async function podWords(j,url,s,e){const f='w_'+id(),clean=()=>{try{fs.readdirSy
  return []}
 const aT=x=>{x=Math.max(0,x);const h=Math.floor(x/3600),m=Math.floor(x%3600/60),s=x%60;return h+':'+String(m).padStart(2,'0')+':'+s.toFixed(2).padStart(5,'0')};
 const aX=t=>String(t).replace(/[{}\\]/g,'').toUpperCase();
-const PLAT={tiktok:{hi:'FFC21A',capY:1180,cap:96,hookY:260,hook:68,crf:23,ab:'128k'},reels:{hi:'FF4DA6',capY:1230,cap:92,hookY:310,hook:66,crf:21,mr:9,ab:'160k'},shorts:{hi:'3DDC84',capY:1320,cap:100,hookY:230,hook:70,crf:22,mr:10,ab:'192k'},long:{hi:'FFC21A',capY:930,cap:62,hookY:130,hook:54,crf:21,mr:14,ab:'192k'}};
+const PLAT={tiktok:{hi:'FFC21A',capY:1180,cap:96,hookY:260,hook:68,crf:23,ab:'128k'},reels:{hi:'FF4DA6',capY:1230,cap:92,hookY:310,hook:66,crf:21,mr:9,ab:'160k'},shorts:{hi:'FFC21A',capY:1320,cap:100,hookY:230,hook:70,crf:22,mr:10,ab:'192k'},long:{hi:'FFC21A',capY:930,cap:62,hookY:130,hook:54,crf:21,mr:14,ab:'192k'}};
 const plOf=c=>PLAT[c&&c.out==='wide'?'long':(c&&c.plat)]||PLAT.tiktok;
 const encOpt=c=>{const p=plOf(c);return['-crf',String(p.crf),...(p.mr?['-maxrate',p.mr+'M','-bufsize',p.mr*2+'M']:[]),'-b:a',p.ab]};
 /*cf*/const FONTS={poppins:{n:'Poppins',b:-1,k:1},anton:{n:'Anton',b:0,k:1.15},bebas:{n:'Bebas Neue',b:0,k:1.2},bangers:{n:'Bangers',b:0,k:1.15},archivo:{n:'Archivo Black',b:0,k:.72},lilita:{n:'Lilita One',b:0,k:.82}};
@@ -232,7 +232,7 @@ async function whisperWords0(j,J,v,T){const w=path.join(OUT,'a_'+id()+'.wav'),t0
  finally{clearInterval(hb);J.line='';try{fs.unlinkSync(w)}catch(e){}}}
 /*tr*/
 const trOne=async t=>{const r=await fetch('https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=id&dt=t&q='+encodeURIComponent(t),{signal:AbortSignal.timeout(15000)});if(!r.ok)throw new Error('HTTP '+r.status);const d=await r.json();return{text:(d[0]||[]).map(x=>x&&x[0]||'').join('').trim(),src:String(d[2]||'')}};
-function trSplit(words){const ch=[];let c=[];for(const w of words){const p=c[c.length-1];if(c.length&&(c.length>=14||w.t0-p.t1>.8||/[.!?]$/.test(p.w))){ch.push(c);c=[]}c.push(w)}if(c.length)ch.push(c);return ch}
+function trSplit(words){const ch=[];let c=[];for(const w of words){const p=c[c.length-1];if(c.length&&(c.length>=28||w.t0-p.t1>.8||/[.!?]$/.test(p.w))){ch.push(c);c=[]}c.push(w)}if(c.length)ch.push(c);return ch}
 function trSpread(c,txt){const tk=txt.split(/\s+/).filter(Boolean);if(!tk.length)return c;const a=c[0].t0,b=Math.max(c[c.length-1].t1,a+.3),wt=tk.map(x=>x.length+2),sum=wt.reduce((x,y)=>x+y,0);let t=a;return tk.map((w,i)=>{const d=(b-a)*wt[i]/sum,o={t0:t,t1:t+d,w};t+=d;return o})}
 async function trWords(j,J,words,cfg){const ch=trSplit(words);let out=[],bad=0,first=true;
  try{jlog(j,'Menerjemahkan caption ke Bahasa Indonesia ('+ch.length+' kalimat) ...');
@@ -267,7 +267,7 @@ function podGraph(c){const P=c._pod;let g;
  return g+';'+(P.ass?`[b]ass=filename=${P.ass}:fontsdir=${PFONT}[v]`:'[b]null[v]')}
 /*wm*/const WMF=path.join(__dirname,'public','watermark.png');
 const wmOn=c=>!!c&&c.wm!==false&&fs.existsSync(WMF);
-function wmGraph(c,g){const wide=c&&c.out==='wide',w=wide?300:480,p=wide?'W-w-30:H-h-30':'(W-w)/2:H-h-H*0.1';
+function wmGraph(c,g){const wide=c&&c.out==='wide',w=wide?240:320,p=wide?'W-w-24:H-h-24':'W-w-20:H-h-20';
  return g.replace(/\[v\]$/,'[v0]')+`;[1:v]scale=${w}:-1,format=rgba[wm];[v0][wm]overlay=${p}:format=auto[v]`}
 app.post('/api/render',(q,r)=>{const{url,start,end,cfg}=q.body;if(!okUrl(url))return r.status(400).json({error:'URL tidak valid'});
  const j=id();jobs[j]=mkjob();r.json({id:j});
