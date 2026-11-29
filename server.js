@@ -118,7 +118,7 @@ function vttWords(txt){const cues=[],out=[];let timed=false;
   const p=l.split(/<(\d+:\d+:\d+\.\d+)>/),seg=[{t:c.a,x:p[0]}];for(let k=1;k<p.length;k+=2)seg.push({t:tsec(p[k]),x:p[k+1]||''});
   seg.forEach((g,k)=>{const end=k+1<seg.length?seg[k+1].t:c.b,ws=g.x.replace(/<[^>]+>/g,'').trim().split(/\s+/).filter(Boolean);ws.forEach((w,q)=>{const d=(end-g.t)/ws.length;out.push({t0:g.t+q*d,t1:g.t+(q+1)*d,w})})})}
  if(!timed){let last='';for(const c of cues){const tx=c.L.join(' ').replace(/<[^>]+>/g,'').replace(/\s+/g,' ').trim();if(!tx||tx===last)continue;last=tx;const ws=tx.split(' '),d=(c.b-c.a)/ws.length;ws.forEach((w,q)=>out.push({t0:c.a+q*d,t1:c.a+(q+1)*d,w}))}}
- out.sort((a,b)=>a.t0-b.t0);const r=[];for(const w of out){const p=r[r.length-1];if(p&&p.w===w.w&&Math.abs(p.t0-w.t0)<.06)continue;if(p&&p.t1>w.t0)p.t1=Math.max(p.t0+.05,w.t0);r.push({...w})}return r}
+ out.sort((a,b)=>a.t0-b.t0);const r=[];for(let w of out){const p=r[r.length-1];/*pn*/{const m=p&&String(w.w).match(/^([?!.,;:…]+)(.*)$/);if(m){p.w+=m[1];p.t1=Math.max(p.t1,w.t0);if(!m[2])continue;w={...w,w:m[2]}}}if(p&&p.w===w.w&&Math.abs(p.t0-w.t0)<.06)continue;if(p&&p.t1>w.t0)p.t1=Math.max(p.t0+.05,w.t0);r.push({...w})}return r}
 async function podWords(j,url,s,e){const f='w_'+id(),clean=()=>{try{fs.readdirSync(OUT).filter(x=>x.startsWith(f)).forEach(x=>{try{fs.unlinkSync(path.join(OUT,x))}catch(y){}})}catch(y){}};
  const rank=x=>(x.includes('-orig')?0:10)+(/\.id[.-]/.test(x)?0:5);
  try{for(const L of ['id-orig,id,en-orig,en','id.*,en.*','all,-live_chat']){
