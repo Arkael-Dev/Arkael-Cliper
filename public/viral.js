@@ -27,7 +27,7 @@ var fmt=function(n){return n>=1e9?(n/1e9).toFixed(1)+"B":n>=1e6?(n/1e6).toFixed(
 var age=function(h,ap){var t=tx();return (ap?"~":"")+(h<48?h+t.lalu:Math.round(h/24)+t.hari)};
 var show=function(d){var t=tx();out.textContent="";
  if(d.error){var e=document.createElement("div");e.className="vs";e.textContent=t[d.error]||t.fail;out.append(e);return}
- if(!d.list.length){var n=document.createElement("div");n.className="vs";n.textContent=t.none;out.append(n);return}
+ if(!d.list.length){var n=document.createElement("div");n.className="vs";n.textContent=t.none+(d.dbg?" ("+d.dbg.raw+" mentah, "+d.dbg.nov+" tanpa views, "+d.dbg.short+" terlalu pendek)":"");out.append(n);return}
  d.list.forEach(function(x){var c=document.createElement("div");c.className="vi";
   var im=document.createElement("img");im.loading="lazy";im.alt="";im.src=x.v.th;
   var m=document.createElement("div");m.className="vm";

@@ -27,22 +27,37 @@ const dlp=async(q,d)=>{
   const o=await new Promise((ok,no)=>execFile('yt-dlp',['--flat-playlist','-J','--playlist-end','30','--no-warnings','--extractor-args','youtube:lang=id','--',url],{maxBuffer:1<<26,timeout:60000},(e,so,se)=>e?no(new Error(String(se||e.message).slice(-300))):ok(so)));
   return (JSON.parse(o).entries||[]).filter(Boolean)
  }finally{rel()}};
+const det=async id=>{
+ const rel=await slot();
+ try{
+  const o=await new Promise((ok,no)=>execFile('yt-dlp',['-J','--no-playlist','--skip-download','--no-warnings',...(process.env.YTDLP_JS?['--js-runtimes','node']:[]),'--','https://www.youtube.com/watch?v='+id],{maxBuffer:1<<26,timeout:60000},(e,so,se)=>e?no(new Error(String(se||e.message).slice(-300))):ok(so)));
+  return JSON.parse(o)
+ }finally{rel()}};
 const FB={2:12,3:84,4:360};
 const dlpList=async(kw,days)=>{
  const d=DC[days]||3,qs=kw?[kw]:SEED,now=Date.now();
  const rs=await Promise.all(qs.map(q=>dlp(q,d).catch(e=>{console.log('[trend-ytdlp]',q,String(e.message).slice(0,200));return null})));
  if(rs.every(x=>x===null)){const e=new Error('fail');e.code='fail';throw e}
- const by={},seen=new Set();
- rs.forEach(arr=>(arr||[]).forEach(v=>{
-  const id=v.id;if(!id||seen.has(id))return;seen.add(id);
-  const views=+v.view_count||0,du=+v.duration||0;if(!views||du<480||v.live_status==='is_live')return;
+ const dbg={raw:0,nov:0,short:0,det:0};
+ let all=[];const seen=new Set();
+ rs.forEach(arr=>(arr||[]).forEach(v=>{if(!v||!v.id||seen.has(v.id))return;seen.add(v.id);all.push(v)}));
+ dbg.raw=all.length;
+ const miss=all.filter(v=>!(+v.view_count)).slice(0,8);
+ if(miss.length&&miss.length>=all.length/2){
+  const full=await Promise.all(miss.map(v=>det(v.id).catch(e=>{console.log('[trend-det]',v.id,String(e.message).slice(0,160));return null})));
+  full.forEach((f,i)=>{if(f&&f.view_count){Object.assign(miss[i],{view_count:f.view_count,duration:f.duration||miss[i].duration,timestamp:f.timestamp||f.release_timestamp,upload_date:f.upload_date,channel:f.channel||miss[i].channel,channel_id:f.channel_id||miss[i].channel_id,channel_url:f.channel_url||miss[i].channel_url,title:f.title||miss[i].title,live_status:f.live_status,subs:f.channel_follower_count||0});dbg.det++}})}
+ const by={};
+ all.forEach(v=>{
+  const views=+v.view_count||0;if(!views){dbg.nov++;return}
+  const du=+v.duration||1200;if(du<480||v.live_status==='is_live'){dbg.short++;return}
   let ts=+v.timestamp||+v.release_timestamp||0;if(!ts&&v.upload_date&&/^\d{8}$/.test(v.upload_date))ts=Date.parse(v.upload_date.replace(/(\d{4})(\d{2})(\d{2})/,'$1-$2-$3'))/1e3;
-  const ap=ts?0:1,ageH=Math.max(2,ts?(now-ts*1e3)/36e5:FB[d]),vph=Math.round(views/ageH);
+  const ap=ts?0:1,ageH=Math.max(2,ts?(now-ts*1e3)/36e5:FB[d]),vph=Math.round(views/ageH),sb=+v.subs||0;
   const ck=v.channel_id||v.channel||v.uploader||'?',nm=v.channel||v.uploader||'?';
-  const o={id,t:v.title||'',views,vph,ageH:Math.round(ageH),ap,d:du,th:'https://i.ytimg.com/vi/'+id+'/mqdefault.jpg',ratio:0};
-  const e=by[ck]||(by[ck]={ch:{id:v.channel_id||'',t:nm,subs:0,url:v.channel_url||''},v:o,n:0});
-  e.n++;if(vph>e.v.vph)e.v=o}));
- return Object.values(by).sort((a,b)=>b.v.vph-a.v.vph).slice(0,20)};
+  const o={id:v.id,t:v.title||'',views,vph,ageH:Math.round(ageH),ap,d:du,th:'https://i.ytimg.com/vi/'+v.id+'/mqdefault.jpg',ratio:sb?+(views/sb).toFixed(1):0};
+  const e=by[ck]||(by[ck]={ch:{id:v.channel_id||'',t:nm,subs:sb,url:v.channel_url||''},v:o,n:0});
+  e.n++;if(vph>e.v.vph)e.v=o});
+ console.log('[trend]',kw||'(trending)','d='+d,JSON.stringify(dbg));
+ return {list:Object.values(by).sort((a,b)=>b.v.vph-a.v.vph).slice(0,20),dbg}};
 const rate=ip=>{const n=Date.now(),a=(hits.get(ip)||[]).filter(t=>n-t<6e4);a.push(n);hits.set(ip,a);return a.length<=12};
 module.exports=app=>{
  app.get('/api/trend',async(q,r)=>{
@@ -55,7 +70,7 @@ module.exports=app=>{
   const ck=[KEY()?'a':'d',region,kw.toLowerCase(),days].join('|'),c=cache.get(ck);
   if(c&&Date.now()-c.t<(kw||!KEY()?18e5:6e5))return r.json(c.d);
   try{
-   if(!KEY()){const list=await dlpList(kw,days);const d={ok:1,region,q:kw,days,list};cache.set(ck,{t:Date.now(),d});if(cache.size>200)cache.delete(cache.keys().next().value);return r.json(d)}
+   if(!KEY()){const x=await dlpList(kw,days);const d={ok:1,region,q:kw,days,list:x.list,dbg:x.dbg};if(x.list.length)cache.set(ck,{t:Date.now(),d});if(cache.size>200)cache.delete(cache.keys().next().value);return r.json(d)}
    let items;
    if(kw){
     const s=await gj('search',{part:'id',type:'video',order:'viewCount',maxResults:50,regionCode:region,relevanceLanguage:region==='ID'?'id':'',publishedAfter:new Date(Date.now()-days*864e5).toISOString(),q:kw},100);
