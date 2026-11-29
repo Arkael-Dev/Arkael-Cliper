@@ -280,10 +280,10 @@ app.post('/api/render',(q,r)=>{const{url,start,end,cfg}=q.body;if(!okUrl(url))re
     await runp(j,'yt-dlp',['--no-playlist','--newline','--download-sections',`*${s}-${e}`,'-f','bv*+ba/b','-S','res:1080','--merge-output-format','mp4','--force-keyframes-at-cuts','-o',v,'--',url],dlh(j,0,45,T));
     if(!await hasV())throw new Error('Video yang terunduh tidak punya gambar (hanya audio). Update yt-dlp di server: sudo pip install -U yt-dlp --break-system-packages, lalu coba lagi atau pakai video lain.')}}
   if(cfg){delete cfg._pod;if(cfg.sub||cfg.hook||cfg.cover||(cfg.pod&&cfg.follow&&cfg.out!=='wide'))await podPrep(j,J,url,s,T,v,cfg)}J.stage='render';J.pct=Math.max(J.pct,45);J.line='';jlog(j,'Unduh selesai. Merender ke 9:16 (layout: '+((cfg||{}).layout||'-')+') ...');
-  let fc=wmOn(cfg)?wmGraph(cfg,graph(cfg||{})):graph(cfg||{});if(cfg&&cfg.flip)fc=fc.replace(/\[v\]$/,'[vf]')+';[vf]hflip[v]';
-  const mute=!!(cfg&&cfg.mute),eo=encOpt(cfg||{});if(mute){const bi=eo.indexOf('-b:a');if(bi>=0)eo.splice(bi,2)}
-  if(mute||(cfg&&cfg.flip))jlog(j,'Mode aman hak cipta: '+[mute?'audio dibisukan':null,cfg&&cfg.flip?'video dicerminkan':null].filter(Boolean).join(' + '));
-  await runp(j,'ffmpeg',['-y','-nostats','-progress','pipe:1','-i',v,...(wmOn(cfg)?['-i',WMF]:[]),'-filter_complex',fc,'-map','[v]',...(!mute?['-map','0:a?']:[]),'-c:v','libx264','-preset','veryfast',...eo,'-pix_fmt','yuv420p',...(mute?['-an']:['-c:a','aac']),'-movflags','+faststart',o],(l,isErr)=>{
+  let fc=wmOn(cfg)?wmGraph(cfg,graph(cfg||{})):graph(cfg||{});const vf=[];if(cfg&&cfg.flip)vf.push('hflip');if(cfg&&cfg.aud==='cepat')vf.push('setpts=PTS/1.05');if(vf.length)fc=fc.replace(/\[v\]$/,'[vf]')+';[vf]'+vf.join(',')+'[v]';
+  const mute=!!(cfg&&(cfg.mute||cfg.aud==='bisu')),cepat=!!(cfg&&cfg.aud==='cepat'&&!mute),eo=encOpt(cfg||{});if(mute){const bi=eo.indexOf('-b:a');if(bi>=0)eo.splice(bi,2)}
+  if(mute||cepat||(cfg&&cfg.flip))jlog(j,'Mode aman hak cipta: '+[cepat?'audio cepat 1.05x':null,mute?'audio dibisukan':null,cfg&&cfg.flip?'video dicerminkan':null].filter(Boolean).join(' + '));
+  await runp(j,'ffmpeg',['-y','-nostats','-progress','pipe:1','-i',v,...(wmOn(cfg)?['-i',WMF]:[]),'-filter_complex',fc,'-map','[v]',...(!mute?['-map','0:a?']:[]),'-c:v','libx264','-preset','veryfast',...eo,'-pix_fmt','yuv420p',...(mute?['-an']:['-c:a','aac',...(cepat?['-af','atempo=1.05']:[])]),'-movflags','+faststart',o],(l,isErr)=>{
    if(isErr)return;let m;
    if(m=l.match(/^out_time_(?:us|ms)=(\d+)/)){const sec=+m[1]/1e6;J.pct=Math.max(J.pct,Math.min(99,Math.round(45+55*Math.min(1,sec/T))));J.line='Render '+sec.toFixed(1)+'s / '+T+'s'+(J.speed?' - kecepatan '+J.speed:'');J.last=Date.now()}
    else if(m=l.match(/^speed=\s*(\S+)/)){J.speed=m[1];J.last=Date.now()}});
