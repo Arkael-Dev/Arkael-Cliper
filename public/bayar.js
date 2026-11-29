@@ -45,7 +45,7 @@ const box=E('section',{id:'qris-box'}),msgEl=E('div',{c:'qm'});
 const cols=document.querySelector('.cols');
 if(cols&&cols.parentNode)cols.parentNode.insertBefore(box,cols);else(oldPar||document.querySelector('.w')||document.body).append(box);
 
-let view='plans',cur=null,showPlans=false,tokVal='',pid=0;
+let view='plans',cur=null,showPlans=false,tokVal='',shownTok='',pid=0;
 const say=(x,bad)=>{msgEl.textContent=x||'';msgEl.style.color=bad?'#ff8a8a':'#7dffb0'};
 const sig=m=>JSON.stringify([m.dev,m.free,m.access&&[m.access.plan,m.access.left,m.access.exp]]);
 async function reload(force){try{const n=await J('/api/me',NS),ch=sig(n)!==sig(me);me=n;if(ch||force)render()}catch(e){}}
@@ -67,7 +67,7 @@ async function poll(order){const my=++pid;while(my===pid){await sleep(3000);if(m
  if(s.st==='paid')return paid(s.tok);
  if(s.st==='expired'){if(!cur.late){cur.late=true;render()}continue}
  if(s.st==='none'){LS.removeItem('ac_order');view='plans';cur=null;say(t('QRIS kedaluwarsa. Pilih paket lagi.','QRIS expired. Pick a plan again.'),1);render();return}}}
-async function paid(tok){pid++;LS.removeItem('ac_order');cur={tok};tokVal=fmt(tok);view='done';
+async function paid(tok){pid++;LS.removeItem('ac_order');cur={tok};tokVal=shownTok=fmt(tok);view='done';
  try{await post('/api/pay/token',{token:tok});say(t('Token aktif otomatis. Silakan pakai Arkael Clipper.','Token activated automatically. Enjoy Arkael Clipper.'))}catch(e){say(t('Pembayaran diterima. Tekan Aktifkan di bawah.','Payment received. Press Activate below.'))}
  showPlans=false;await reload(true)}
 
@@ -81,10 +81,11 @@ function payView(){
  return E('div',{c:'pay'},E('div',{s:'font-size:15px'},t('Bayar tepat ','Pay exactly ')),E('div',{s:'font-size:26px;font-weight:800;color:#9ad0ff',t:rp(cur.price)}),q,
   E('div',{s:'font-size:13px;color:#a6abd6;margin-bottom:10px',t:t('Scan dengan aplikasi QRIS apa saja (GoPay, DANA, OVO, m-banking). Nominal harus pas sampai digit terakhir. Berlaku 15 menit. Token otomatis muncul setelah bayar.','Scan with any QRIS app. The amount must match exactly. Valid for 15 minutes. Your token appears automatically once paid.')}),
   E('button',{type:'button',c:'gh',t:t('← Pilih paket lain','← Pick another plan'),onclick:()=>{pid++;LS.removeItem('ac_order');view='plans';cur=null;say('');render()}}))}
+const cpTok=async b=>{const x=shownTok;let ok=false;try{await navigator.clipboard.writeText(x);ok=true}catch(e){}if(!ok)try{const a=document.createElement('textarea');a.value=x;a.style.cssText='position:fixed;opacity:0';document.body.appendChild(a);a.select();ok=document.execCommand('copy');a.remove()}catch(e){}if(!ok)return prompt('Copy:',x);const o=b.textContent;b.textContent=t('Tersalin ✅','Copied ✅');setTimeout(()=>b.textContent=o,1800)};
 function doneView(){return E('div',{c:'pay'},E('b',{t:t('Pembayaran diterima ✅','Payment received ✅')}),
  E('div',{s:'font-size:13px;margin:8px 0;color:#a6abd6',t:t('Simpan token ini (cadangan jika ganti perangkat).','Save this token (backup if you switch devices).')}),
- E('div',{s:'font-size:21px;font-weight:800;letter-spacing:1px;margin:10px 0;word-break:break-all',t:tokVal}),
- E('button',{type:'button',c:'gh',t:t('Salin token','Copy token'),onclick:()=>{try{navigator.clipboard.writeText(tokVal)}catch(e){}}}),' ',
+ E('div',{s:'font-size:21px;font-weight:800;letter-spacing:1px;margin:10px 0;word-break:break-all',t:shownTok}),
+ E('button',{type:'button',c:'gh',t:t('Salin token','Copy token'),onclick:e=>cpTok(e.currentTarget)}),' ',
  E('button',{type:'button',c:'gh',t:t('Tutup','Close'),onclick:()=>{view='plans';cur=null;render()}}))}
 
 let ctVal='';try{ctVal=LS.getItem('ac_ct')||''}catch(e){}
