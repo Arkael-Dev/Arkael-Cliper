@@ -243,6 +243,10 @@ app.post('/api/render',(q,r)=>{const{url,start,end,cfg}=q.body;if(!okUrl(url))re
   const s=Math.floor(+start),e=Math.max(s+2,Math.ceil(+end)),T=e-s;
   J.stage='download';jlog(j,'Mengunduh bagian video '+mm(s)+' - '+mm(e)+' ...');
   await runp(j,'yt-dlp',['--no-playlist','--newline','--download-sections',`*${s}-${e}`,'-f','bv*[height<=1080]+ba/b','--merge-output-format','mp4','--force-keyframes-at-cuts','-o',v,'--',url],dlh(j,0,45,T));
+  /*vchk*/{const hasV=async()=>((await probe(v).catch(()=>({w:0}))).w>0);
+   if(!await hasV()){jlog(j,'Hasil unduhan tidak punya gambar (hanya audio), mencoba format lain ...');try{fs.unlinkSync(v)}catch(x){}
+    await runp(j,'yt-dlp',['--no-playlist','--newline','--download-sections',`*${s}-${e}`,'-f','bv*+ba/b','-S','res:1080','--merge-output-format','mp4','--force-keyframes-at-cuts','-o',v,'--',url],dlh(j,0,45,T));
+    if(!await hasV())throw new Error('Video yang terunduh tidak punya gambar (hanya audio). Update yt-dlp di server: sudo pip install -U yt-dlp --break-system-packages, lalu coba lagi atau pakai video lain.')}}
   if(cfg){delete cfg._pod;if(cfg.sub||cfg.hook||cfg.cover||(cfg.pod&&cfg.follow&&cfg.out!=='wide'))await podPrep(j,J,url,s,T,v,cfg)}J.stage='render';J.pct=Math.max(J.pct,45);J.line='';jlog(j,'Unduh selesai. Merender ke 9:16 (layout: '+((cfg||{}).layout||'-')+') ...');
   await runp(j,'ffmpeg',['-y','-nostats','-progress','pipe:1','-i',v,'-filter_complex',graph(cfg||{}),'-map','[v]','-map','0:a?','-c:v','libx264','-preset','veryfast',...encOpt(cfg||{}),'-pix_fmt','yuv420p','-c:a','aac','-movflags','+faststart',o],(l,isErr)=>{
    if(isErr)return;let m;
