@@ -10,7 +10,7 @@ const NS={cache:'no-store'};let me;try{me=await J('/api/me',NS)}catch(e){return}
 if(!me.pay)return;
 const old=document.getElementById('donasi-box'),oldPar=old&&old.parentNode;if(old)old.remove();
 
-const DESC={klip:['1x render · berlaku 7 hari','1 render · valid 7 days'],hari:['Render bebas · 24 jam','Unlimited renders · 24 h'],minggu:['Render bebas · 7 hari','Unlimited renders · 7 days'],dua:['Render bebas · 14 hari','Unlimited renders · 14 days'],bulan:['Full akses · 30 hari','Full access · 30 days']};
+const DESC={klip:['1x render · berlaku 7 hari','1 render · valid 7 days'],hari:['Render bebas · 24 jam','Unlimited renders · 24 h'],tiga:['Render bebas · 3 hari','Unlimited renders · 3 days'],minggu:['Render bebas · 7 hari','Unlimited renders · 7 days'],dua:['Render bebas · 14 hari','Unlimited renders · 14 days'],duapuluh:['Render bebas · 20 hari','Unlimited renders · 20 days'],bulan:['Full akses · 30 hari','Full access · 30 days']};
 document.head.append(E('style',{t:`
 #qris-box{margin:0 0 12px;padding:16px;border:1px solid #ffffff22;border-radius:18px;background:#12132a;color:#e6eefb}
 #qris-box .qh{margin:0 0 6px;font-size:18px;font-weight:800}
@@ -65,7 +65,7 @@ function statusView(){
 
 function plansView(){
  if(me.access&&!showPlans)return E('div',{s:'text-align:center'},E('button',{type:'button',c:'gh',t:t('➕ Perpanjang / beli paket lagi','➕ Renew / buy another plan'),onclick:()=>{showPlans=true;render()}}));
- return E('div',{},ctRow(),methodRow(),E('div',{c:'pk'},me.plans.map(p=>E('button',{type:'button',c:'pc'+(p.k==='bulan'?' best':''),onclick:()=>start(p.k)},
+ return E('div',{},ctRow(),methodRow(),E('div',{c:'pk'},me.plans.map(p=>E('button',{type:'button',c:'pc'+(p.k==='minggu'?' best':''),onclick:()=>start(p.k)},
   E('b',{t:p.n}),E('span',{c:'pr',t:rp(p.p)}),E('small',{t:(DESC[p.k]||['',''])[en()?1:0]}),E('span',{c:'by',t:t('Beli sekarang','Buy now')})))))}
 
 function methodRow(){if(MS.length<2)return null;

@@ -139,7 +139,7 @@ header{flex-wrap:wrap!important;gap:8px 10px!important}
 #tokstat{order:4;margin-left:auto;display:inline-flex;align-items:center;gap:6px;padding:7px 12px;border:1px solid var(--ng-ln);border-radius:99px;font-size:12px;font-weight:600;color:var(--ng-ink);white-space:nowrap}
 #tokstat.ok{color:#34e89e;border-color:rgba(52,232,158,.4)}
 #tokstat.free{color:#fbbf24;border-color:rgba(251,191,36,.4)}
-/* highlight paket 7 hari (Rp25.000) di #qris-box */
+/* highlight paket 7 hari (Rp10.000) di #qris-box */
 #qris-box .pc.best{border-color:var(--ng-ac)!important;box-shadow:0 0 0 1px var(--ng-ac) inset,0 8px 22px rgba(139,92,246,.35)!important}
 #qris-box .pc.rec{position:relative}
 #qris-box .pc.rec::before{content:"\2605  REKOMENDASI";position:absolute;top:-10px;left:50%;transform:translateX(-50%);padding:3px 10px;border-radius:99px;background:linear-gradient(90deg,var(--ng-ac),var(--ng-cy));color:#fff;font-size:10px;font-weight:800;letter-spacing:.4px;white-space:nowrap}
@@ -739,7 +739,7 @@ fetch("/api/me",{cache:"no-store"}).then(r=>r.json()).then(m=>{if(!m.pay)return;
 const old=ui;ui=function(){old();if(br)br.title=en()?"Tap to refresh":"Ketuk untuk muat ulang";paintCov();if(!sec.hidden)draw();$$("#clips .cpost em").forEach(e=>{if(e.textContent===L.id.cp||e.textContent===L.en.cp)e.textContent=tx().cp});};
 addPost();paintCov();
 })();</script>
-<link rel="stylesheet" href="tata.css?v=4"><script src="bayar.js?v=13"></script><script src="contoh.js?v=6"></script><script src="viral.js?v=4"></script><script id="freeai">(async()=>{try{const j=await fetch('/api/free-ai').then(r=>r.json());if(!j.on)return;const k=document.querySelector('#key');if(!k)return;const en=/^en/.test(document.documentElement.lang||navigator.language),FREE='ARKAEL-GRATIS',row=k.closest('.row')||k.parentNode,b=document.createElement('button');b.type='button';b.id='freeai';b.style.cssText='display:block;width:100%;margin:10px 0 0;padding:12px 14px;border-radius:12px;border:1px solid #a855f7;background:linear-gradient(90deg,#a855f733,#4f8cff33);color:inherit;font:inherit;font-weight:700;cursor:pointer';const on=()=>k.value.trim().toUpperCase()===FREE,sync=()=>{b.textContent=on()?(en?'Using our free key (tap to use your own)':'Memakai kunci gratis kami (ketuk untuk pakai kunci sendiri)'):(en?'No API key? Use our free key':'Belum punya API key? Pakai kunci gratis dari kami');if(on())k.type='text'};b.onclick=()=>{if(on()){k.value=''}else{const g=document.querySelector('[data-v=gemini]');if(g)g.click();k.value=FREE;k.type='text'}k.dispatchEvent(new Event('input',{bubbles:true}));sync()};row.after(b);k.addEventListener('input',sync);sync();const n=document.createElement('div');n.style.cssText='font-size:12px;opacity:.7;margin:6px 0 0';n.textContent=en?'Free key: Gemini only, '+j.per+' uses per day per device.':'Kunci gratis: khusus Gemini, '+j.per+'x per hari per perangkat.';b.after(n)}catch(e){}})();</script>
+<link rel="stylesheet" href="tata.css?v=4"><script src="bayar.js?v=14"></script><script src="contoh.js?v=6"></script><script src="viral.js?v=4"></script><script id="freeai">(async()=>{try{const j=await fetch('/api/free-ai').then(r=>r.json());if(!j.on)return;const k=document.querySelector('#key');if(!k)return;const en=/^en/.test(document.documentElement.lang||navigator.language),FREE='ARKAEL-GRATIS',row=k.closest('.row')||k.parentNode,b=document.createElement('button');b.type='button';b.id='freeai';b.style.cssText='display:block;width:100%;margin:10px 0 0;padding:12px 14px;border-radius:12px;border:1px solid #a855f7;background:linear-gradient(90deg,#a855f733,#4f8cff33);color:inherit;font:inherit;font-weight:700;cursor:pointer';const on=()=>k.value.trim().toUpperCase()===FREE,sync=()=>{b.textContent=on()?(en?'Using our free key (tap to use your own)':'Memakai kunci gratis kami (ketuk untuk pakai kunci sendiri)'):(en?'No API key? Use our free key':'Tidak punya api key? Pakai kunci api gratis kami');if(on())k.type='text'};b.onclick=()=>{if(on()){k.value=''}else{const g=document.querySelector('[data-v=gemini]');if(g)g.click();k.value=FREE;k.type='text'}k.dispatchEvent(new Event('input',{bubbles:true}));sync()};row.after(b);k.addEventListener('input',sync);sync();const n=document.createElement('div');n.style.cssText='font-size:12px;opacity:.7;margin:6px 0 0';n.textContent=en?'Free key: Gemini only, '+j.per+' uses per day per device.':'Kunci gratis: khusus Gemini, '+j.per+'x per hari per perangkat.';b.after(n)}catch(e){}})();</script>
 <script id="ngjs">
 (()=>{ /* Neon Glass: nav, status token, highlight paket 7 hari */
 const $=s=>document.querySelector(s);
@@ -760,7 +760,7 @@ async function tok(){const b=$('#tokstat');if(!b)return;
  catch(e){b.textContent='Token: cek di Beli Paket'}}
 function markBest(){const box=$('#qris-box');if(!box)return;
  const btns=[...box.querySelectorAll('.pc')];if(!btns.length)return;
- const rec=btns.find(x=>/7 hari/.test(x.textContent)&&/25\.000/.test(x.textContent));
+ const rec=btns.find(x=>/7 hari/.test(x.textContent)&&/10\.000/.test(x.textContent));
  if(!rec)return;btns.forEach(x=>x.classList.remove('best','rec'));rec.classList.add('best','rec')}
 tok();markBest();
 new MutationObserver(()=>{markBest()}).observe(document.body,{childList:true,subtree:true});

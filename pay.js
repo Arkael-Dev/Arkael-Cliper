@@ -3,7 +3,7 @@
 const crypto=require('crypto'),fs=require('fs'),path=require('path');
 try{for(const l of fs.readFileSync(path.join(__dirname,'.env'),'utf8').split('\n')){const m=l.match(/^\s*([A-Z_0-9]+)\s*=\s*(.*?)\s*$/);if(m&&!(m[1] in process.env))process.env[m[1]]=m[2].replace(/^['"]|['"]$/g,'')}}catch(e){}
 const E=process.env,HOOK=E.PAY_HOOK_KEY||'',ON=!!HOOK,DEV=(E.DEV_GITHUB||'Arkael-Dev').toLowerCase(),TTL=15*60e3,GRACE=3*3600e3,DAY=864e5;
-const PLANS={klip:{n:'1 klip',p:2000,ms:7*DAY,clips:1},hari:{n:'24 jam',p:10000,ms:DAY},minggu:{n:'7 hari',p:25000,ms:7*DAY},dua:{n:'14 hari',p:35000,ms:14*DAY},bulan:{n:'1 bulan (full akses)',p:50000,ms:30*DAY}};
+const PLANS={klip:{n:'1 klip',p:2000,ms:7*DAY,clips:1},hari:{n:'24 jam',p:5000,ms:DAY},tiga:{n:'3 hari',p:7500,ms:3*DAY},minggu:{n:'7 hari',p:10000,ms:7*DAY},dua:{n:'14 hari',p:15000,ms:14*DAY},duapuluh:{n:'20 hari',p:25000,ms:20*DAY},bulan:{n:'30 hari',p:49500,ms:30*DAY}};
 const norm=s=>String(s||'').toLowerCase().replace(/[^a-z0-9]/g,'');
 const tlv=s=>{const a=[];let i=0;while(i+4<=s.length){const l=+s.slice(i+2,i+4);if(!(l>=0))break;a.push([s.slice(i,i+2),s.slice(i+4,i+4+l)]);i+=4+l}return a};
 const prov=s=>{const g=String((tlv(s).find(x=>x[0]==='26')||['',''])[1]).toUpperCase();return g.includes('SHOPEE')?'shopee':g.includes('GO-JEK')?'gopay':''};

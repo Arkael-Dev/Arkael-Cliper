@@ -6,7 +6,7 @@
 const fs=require('fs'),path=require('path');
 try{for(const l of fs.readFileSync(path.join(__dirname,'.env'),'utf8').split('\n')){const m=l.match(/^\s*([A-Z_0-9]+)\s*=\s*(.*?)\s*$/);if(m&&!(m[1] in process.env))process.env[m[1]]=m[2].replace(/^['"]|['"]$/g,'')}}catch(e){}
 const E=process.env;
-const PLANS={klip:{n:'1 klip',p:2000,ms:7*864e5,clips:1},hari:{n:'24 jam',p:10000,ms:864e5},minggu:{n:'7 hari',p:25000,ms:7*864e5},dua:{n:'14 hari',p:35000,ms:14*864e5},bulan:{n:'1 bulan (full akses)',p:50000,ms:30*864e5}};
+const PLANS={klip:{n:'1 klip',p:2000,ms:7*864e5,clips:1},hari:{n:'24 jam',p:5000,ms:864e5},tiga:{n:'3 hari',p:7500,ms:3*864e5},minggu:{n:'7 hari',p:10000,ms:7*864e5},dua:{n:'14 hari',p:15000,ms:14*864e5},duapuluh:{n:'20 hari',p:25000,ms:20*864e5},bulan:{n:'30 hari',p:49500,ms:30*864e5}};
 const MN=m=>m==='shopee'?'ShopeePay':'GoPay';
 const rp=n=>'Rp'+Number(n||0).toLocaleString('id-ID');
 const DIR=path.join(__dirname,'data'),F=path.join(DIR,'orders.json'),SF=path.join(DIR,'monitor_state.json');
