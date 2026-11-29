@@ -239,6 +239,10 @@ function podGraph(c){const P=c._pod;let g;
  if(P.expr)g=`[0:v]scale=-2:1920,crop=1080:1920:'clip(iw*(${P.expr})-540,0,iw-1080)':0,setsar=1[b]`;
  else g=graph({...c,_pod:null}).replace(/\[v\]$/,'[b]');
  return g+';'+(P.ass?`[b]ass=filename=${P.ass}:fontsdir=${PFONT}[v]`:'[b]null[v]')}
+/*wm*/const WMF=path.join(__dirname,'public','watermark.png');
+const wmOn=c=>!!c&&c.wm!==false&&fs.existsSync(WMF);
+function wmGraph(c,g){const wide=c&&c.out==='wide',w=wide?300:480,p=wide?'W-w-30:H-h-30':'(W-w)/2:H-h-H*0.1';
+ return g.replace(/\[v\]$/,'[v0]')+`;[1:v]scale=${w}:-1,format=rgba[wm];[v0][wm]overlay=${p}:format=auto[v]`}
 app.post('/api/render',(q,r)=>{const{url,start,end,cfg}=q.body;if(!okUrl(url))return r.status(400).json({error:'URL tidak valid'});
  const j=id();jobs[j]=mkjob();r.json({id:j});
  (async()=>{const J=jobs[j],v=path.join(OUT,'v_'+j+'.mp4'),o=path.join(OUT,'clip_'+j+'.mp4');try{
@@ -250,7 +254,7 @@ app.post('/api/render',(q,r)=>{const{url,start,end,cfg}=q.body;if(!okUrl(url))re
     await runp(j,'yt-dlp',['--no-playlist','--newline','--download-sections',`*${s}-${e}`,'-f','bv*+ba/b','-S','res:1080','--merge-output-format','mp4','--force-keyframes-at-cuts','-o',v,'--',url],dlh(j,0,45,T));
     if(!await hasV())throw new Error('Video yang terunduh tidak punya gambar (hanya audio). Update yt-dlp di server: sudo pip install -U yt-dlp --break-system-packages, lalu coba lagi atau pakai video lain.')}}
   if(cfg){delete cfg._pod;if(cfg.sub||cfg.hook||cfg.cover||(cfg.pod&&cfg.follow&&cfg.out!=='wide'))await podPrep(j,J,url,s,T,v,cfg)}J.stage='render';J.pct=Math.max(J.pct,45);J.line='';jlog(j,'Unduh selesai. Merender ke 9:16 (layout: '+((cfg||{}).layout||'-')+') ...');
-  await runp(j,'ffmpeg',['-y','-nostats','-progress','pipe:1','-i',v,'-filter_complex',graph(cfg||{}),'-map','[v]','-map','0:a?','-c:v','libx264','-preset','veryfast',...encOpt(cfg||{}),'-pix_fmt','yuv420p','-c:a','aac','-movflags','+faststart',o],(l,isErr)=>{
+  await runp(j,'ffmpeg',['-y','-nostats','-progress','pipe:1','-i',v,...(wmOn(cfg)?['-i',WMF]:[]),'-filter_complex',wmOn(cfg)?wmGraph(cfg,graph(cfg||{})):graph(cfg||{}),'-map','[v]','-map','0:a?','-c:v','libx264','-preset','veryfast',...encOpt(cfg||{}),'-pix_fmt','yuv420p','-c:a','aac','-movflags','+faststart',o],(l,isErr)=>{
    if(isErr)return;let m;
    if(m=l.match(/^out_time_(?:us|ms)=(\d+)/)){const sec=+m[1]/1e6;J.pct=Math.max(J.pct,Math.min(99,Math.round(45+55*Math.min(1,sec/T))));J.line='Render '+sec.toFixed(1)+'s / '+T+'s'+(J.speed?' - kecepatan '+J.speed:'');J.last=Date.now()}
    else if(m=l.match(/^speed=\s*(\S+)/)){J.speed=m[1];J.last=Date.now()}});
