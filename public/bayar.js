@@ -38,6 +38,8 @@ document.head.append(E('style',{t:`
 #qris-box .cin.bad{border-color:#ff8a8a}
 #qris-box .crow{display:flex;gap:8px;margin-top:10px}
 #qris-box .crow .gh{flex:1;text-align:center;font-weight:700;font-size:14px}
+#qris-box .mtabs{display:grid;grid-template-columns:repeat(2,1fr);gap:6px;margin:0 0 8px}
+#qris-box .pnote{margin:8px 0 0;font-size:13px;font-weight:600;min-height:16px}
 #qris-box .cbot{display:block;margin-top:10px;padding:10px;border-radius:12px;text-align:center;font-weight:700;font-size:14px;text-decoration:none;color:#fff;background:linear-gradient(90deg,#229ed9,#4f8cff)}
 `}));
 
@@ -45,7 +47,9 @@ const box=E('section',{id:'qris-box'}),msgEl=E('div',{c:'qm'});
 const cols=document.querySelector('.cols');
 if(cols&&cols.parentNode)cols.parentNode.insertBefore(box,cols);else(oldPar||document.querySelector('.w')||document.body).append(box);
 
-let view='plans',cur=null,showPlans=false,tokVal='',shownTok='',pid=0;
+let view='plans',cur=null,showPlans=false,tokVal='',shownTok='',pid=0,busy=false;
+const MS=(me.methods&&me.methods.length?me.methods:[{k:'gopay',n:'GoPay'}]);let method=MS[0].k;try{const z=LS.getItem('ac_m');if(z&&MS.some(x=>x.k===z))method=z}catch(e){}
+const mName=k=>(MS.find(x=>x.k===k)||MS[0]).n;
 const say=(x,bad)=>{msgEl.textContent=x||'';msgEl.style.color=bad?'#ff8a8a':'#7dffb0'};
 const sig=m=>JSON.stringify([m.dev,m.free,m.access&&[m.access.plan,m.access.left,m.access.exp]]);
 async function reload(force){try{const n=await J('/api/me',NS),ch=sig(n)!==sig(me);me=n;if(ch||force)render()}catch(e){}}
@@ -59,10 +63,29 @@ function statusView(){
 
 function plansView(){
  if(me.access&&!showPlans)return E('div',{s:'text-align:center'},E('button',{type:'button',c:'gh',t:t('➕ Perpanjang / beli paket lagi','➕ Renew / buy another plan'),onclick:()=>{showPlans=true;render()}}));
- return E('div',{},ctRow(),E('div',{c:'pk'},me.plans.map(p=>E('button',{type:'button',c:'pc'+(p.k==='bulan'?' best':''),onclick:()=>start(p.k)},
+ return E('div',{},ctRow(),methodRow(),E('div',{c:'pk'},me.plans.map(p=>E('button',{type:'button',c:'pc'+(p.k==='bulan'?' best':''),onclick:()=>start(p.k)},
   E('b',{t:p.n}),E('span',{c:'pr',t:rp(p.p)}),E('small',{t:(DESC[p.k]||['',''])[en()?1:0]}),E('span',{c:'by',t:t('Beli sekarang','Buy now')})))))}
 
-async function start(k){const c=getCt();if(!c){const q=box.querySelector('.cin');if(q){q.classList.add('bad');q.focus()}return say(t('Isi kontak '+CT[ctType].n+' yang benar dulu.','Enter a valid '+CT[ctType].n+' contact first.'),1)}try{LS.setItem('ac_ct2',JSON.stringify({type:ctType,val:ctVal.trim()}))}catch(e){}say(t('Membuat QRIS…','Creating QRIS…'));try{const j=await post('/api/pay/create',{plan:k,contact:c});LS.setItem('ac_order',JSON.stringify({id:j.order}));cur={order:j.order,qr:j.qr,price:j.price};view='pay';say('');render();poll(j.order)}catch(e){say(e.message,1)}}
+function methodRow(){if(MS.length<2)return null;
+ const hint=method==='shopee'?t('Konfirmasi ShopeePay kadang lebih lambat. Setelah bayar, kirim screenshot bukti di bawah QR supaya token langsung aktif.','ShopeePay confirmation can be slower. After paying, upload your payment screenshot under the QR so your token activates right away.'):t('Biasanya terkonfirmasi otomatis dalam hitungan detik.','Usually confirmed automatically within seconds.');
+ return E('div',{c:'cb'},E('div',{c:'cl',t:t('Pilih QRIS pembayaran','Choose a QRIS to pay with')}),
+  E('div',{c:'cd',t:t('Dua QRIS tersedia. Keduanya bisa discan dari aplikasi apa saja (GoPay, ShopeePay, DANA, OVO, m-banking).','Two QRIS are available. Either can be scanned from any app (GoPay, ShopeePay, DANA, OVO, mobile banking).')}),
+  E('div',{c:'mtabs'},MS.map(x=>E('button',{type:'button',c:'ctab'+(x.k===method?' on':''),t:(x.k==='shopee'?'🧡 ':'💚 ')+x.n,onclick:()=>{method=x.k;try{LS.setItem('ac_m',x.k)}catch(e){}render()}}))),
+  E('div',{c:'cd',s:'margin:8px 0 0',t:hint}))}
+const shrink=f=>new Promise((ok,no)=>{const u=URL.createObjectURL(f),i=new Image();i.onload=()=>{let w=i.width,h=i.height;const s=Math.min(1,1400/Math.max(w,h));w=Math.max(1,Math.round(w*s));h=Math.max(1,Math.round(h*s));const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,w,h);x.drawImage(i,0,0,w,h);URL.revokeObjectURL(u);
+  let q=.8,d=c.toDataURL('image/jpeg',q);while(d.length>900000&&q>.3){q-=.1;d=c.toDataURL('image/jpeg',q)}d.length>950000?no(new Error(t('Gambar terlalu besar.','Image too large.'))):ok(d)};i.onerror=()=>{URL.revokeObjectURL(u);no(new Error(t('Gambar tidak bisa dibaca. Pakai JPG atau PNG.','Cannot read this image. Use JPG or PNG.')))};i.src=u});
+function proofRow(){if(!me.proof||!cur||!cur.order)return null;
+ const note=E('div',{c:'pnote'}),setN=(x,ok)=>{note.textContent=x||'';note.style.color=ok?'#7dffb0':'#ff8a8a'};
+ const inp=E('input',{type:'file',accept:'image/*',s:'display:none',onchange:async e=>{const f=e.target.files&&e.target.files[0];e.target.value='';if(!f||busy)return;
+  busy=true;setN(t('Membaca bukti bayar…','Reading your receipt…'),1);
+  try{const d=await shrink(f),j=await post('/api/pay/proof',{order:cur.order,image:d});
+   if(j.ok&&j.tok){busy=false;return paid(j.tok)}
+   setN(j.msg||t('Bukti belum bisa diverifikasi.','Could not verify the receipt.'),j.review?1:0)}
+  catch(x){setN(x.message,0)}busy=false}});
+ return E('div',{c:'cb'},E('div',{c:'cl',t:t('Sudah bayar? Kirim screenshot bukti','Already paid? Upload your receipt')}),
+  E('div',{c:'cd',t:t('Sistem membaca nominal, status, dan penerima secara otomatis. Kalau cocok, token langsung muncul di sini dan dikirim ke bot Telegram kamu.','We read the amount, status, and recipient automatically. If it matches, your token appears here and is sent to your Telegram bot.')}),
+  E('button',{type:'button',c:'gh',t:'🧾 '+t('Pilih screenshot','Choose screenshot'),onclick:()=>inp.click()}),inp,note)}
+async function start(k){const c=getCt();if(!c){const q=box.querySelector('.cin');if(q){q.classList.add('bad');q.focus()}return say(t('Isi kontak '+CT[ctType].n+' yang benar dulu.','Enter a valid '+CT[ctType].n+' contact first.'),1)}try{LS.setItem('ac_ct2',JSON.stringify({type:ctType,val:ctVal.trim()}))}catch(e){}say(t('Membuat QRIS…','Creating QRIS…'));try{const j=await post('/api/pay/create',{plan:k,contact:c,method});LS.setItem('ac_order',JSON.stringify({id:j.order}));cur={order:j.order,qr:j.qr,price:j.price,method:j.method||method};view='pay';say('');render();poll(j.order)}catch(e){say(e.message,1)}}
 async function poll(order){const my=++pid;while(my===pid){await sleep(3000);if(my!==pid)return;const s=await status(order);if(my!==pid)return;
  if(s.st==='paid')return paid(s.tok);
  if(s.st==='expired'){if(!cur.late){cur.late=true;render()}continue}
@@ -75,12 +98,12 @@ const lib=()=>window.QRCode?Promise.resolve():new Promise(ok=>{const s=document.
 function payView(){
  if(cur.late)return E('div',{c:'pay'},E('div',{s:'font-size:15px;margin:6px 0;color:#ffe08a',t:'⏳ '+t('Waktu QRIS sudah habis.','The QRIS has expired.')}),
   E('div',{s:'font-size:13px;color:#a6abd6;margin:8px 0 12px',t:t('Kalau kamu SUDAH membayar tapi token belum muncul di web, hubungi bot Telegram atau admin kami dengan bukti transfer (lihat di bawah). Jangan bayar ulang QR ini.','If you ALREADY paid but no token shows on the web, contact our Telegram bot or the admin with your receipt (see below). Do not pay this QR again.')}),
-  E('button',{type:'button',c:'gh',t:t('← Pilih paket lain','← Pick another plan'),onclick:()=>{pid++;LS.removeItem('ac_order');view='plans';cur=null;say('');render()}}));
+  proofRow(),E('button',{type:'button',c:'gh',t:t('← Pilih paket lain','← Pick another plan'),onclick:()=>{pid++;LS.removeItem('ac_order');view='plans';cur=null;say('');render()}}));
  const q=E('div',{c:'qr'});
  lib().then(()=>{try{new QRCode(q,{text:cur.qr,width:230,height:230,correctLevel:QRCode.CorrectLevel.M})}catch(e){q.textContent=t('QR gagal dimuat','QR failed to load')}});
- return E('div',{c:'pay'},E('div',{s:'font-size:15px'},t('Bayar tepat ','Pay exactly ')),E('div',{s:'font-size:26px;font-weight:800;color:#9ad0ff',t:rp(cur.price)}),q,
+ return E('div',{c:'pay'},E('div',{s:'font-size:15px'},t('Bayar tepat ','Pay exactly ')),E('div',{s:'font-size:26px;font-weight:800;color:#9ad0ff',t:rp(cur.price)}),E('div',{s:'font-size:13px;color:#a6abd6',t:'💳 QRIS '+mName(cur.method)}),q,
   E('div',{s:'font-size:13px;color:#a6abd6;margin-bottom:10px',t:t('Scan dengan aplikasi QRIS apa saja (GoPay, DANA, OVO, m-banking). Nominal harus pas sampai digit terakhir. Berlaku 15 menit. Token otomatis muncul setelah bayar.','Scan with any QRIS app. The amount must match exactly. Valid for 15 minutes. Your token appears automatically once paid.')}),
-  E('button',{type:'button',c:'gh',t:t('← Pilih paket lain','← Pick another plan'),onclick:()=>{pid++;LS.removeItem('ac_order');view='plans';cur=null;say('');render()}}))}
+  proofRow(),E('button',{type:'button',c:'gh',t:t('← Pilih paket lain','← Pick another plan'),onclick:()=>{pid++;LS.removeItem('ac_order');view='plans';cur=null;say('');render()}}))}
 const cpTok=async b=>{const x=shownTok;let ok=false;try{await navigator.clipboard.writeText(x);ok=true}catch(e){}if(!ok)try{const a=document.createElement('textarea');a.value=x;a.style.cssText='position:fixed;opacity:0';document.body.appendChild(a);a.select();ok=document.execCommand('copy');a.remove()}catch(e){}if(!ok)return prompt('Copy:',x);const o=b.textContent;b.textContent=t('Tersalin ✅','Copied ✅');setTimeout(()=>b.textContent=o,1800)};
 function doneView(){return E('div',{c:'pay'},E('b',{t:t('Pembayaran diterima ✅','Payment received ✅')}),
  E('div',{s:'font-size:13px;margin:8px 0;color:#a6abd6',t:t('Simpan token ini (cadangan jika ganti perangkat).','Save this token (backup if you switch devices).')}),
@@ -137,7 +160,7 @@ render();
 try{const qo=new URLSearchParams(location.search).get('o');if(qo&&/^ac[a-z0-9]{6,40}$/.test(qo)){LS.setItem('ac_order',JSON.stringify({id:qo}));history.replaceState(null,'',location.pathname+location.hash);setTimeout(()=>box.scrollIntoView({behavior:'smooth',block:'start'}),500)}}catch(e){}
 // lanjutkan pesanan QRIS yang belum selesai
 try{const o=JSON.parse(LS.getItem('ac_order')||'null');if(o){const s=await status(o.id);
- if(s.st==='paid')await paid(s.tok);else if(s.st==='pending'){cur={order:o.id,qr:s.qr,price:s.price};view='pay';render();poll(o.id)}else if(s.st==='expired'){cur={order:o.id,late:true};view='pay';render();poll(o.id)}else LS.removeItem('ac_order')}}catch(e){}
+ if(s.st==='paid')await paid(s.tok);else if(s.st==='pending'){cur={order:o.id,qr:s.qr,price:s.price,method:s.method};view='pay';render();poll(o.id)}else if(s.st==='expired'){cur={order:o.id,late:true,method:s.method};view='pay';render();poll(o.id)}else LS.removeItem('ac_order')}}catch(e){}
 
 // gerbang di sisi peramban: dev, paket aktif, atau jatah gratis boleh render
 const F=window.fetch.bind(window);
