@@ -111,10 +111,27 @@ const mkOrder=(k,ct,chat)=>{const P=PLANS[k],used=new Set(live().map(o=>o.amt)),
  const amt=free[crypto.randomInt(free.length)],id='ac'+Date.now().toString(36)+crypto.randomBytes(4).toString('hex');
  O[id]={st:'pending',t:Date.now(),amt,plan:k,ct,chat,qr:dyn(amt)};save();ingatkan(id);return{id,amt}};
 const KB=()=>({inline_keyboard:Object.entries(PLANS).map(([k,v])=>[{text:'🛒 '+v.n+' · '+rp(v.p),callback_data:'p:'+k}])});
+/*grup*/const PF=path.join(DIR,'promo.json');let PM={chats:{}};try{PM=JSON.parse(fs.readFileSync(PF,'utf8'));PM.chats=PM.chats||{}}catch(e){}
+const savePM=()=>{try{fs.mkdirSync(DIR,{recursive:true});fs.writeFileSync(PF,JSON.stringify(PM))}catch(e){}};
+const botU=()=>BOTU||E.TG_BOT||'arkaelcliper_bot',PJ=()=>Math.max(1,+E.PROMO_JAM||12)*36e5;
+const promoText=()=>'🎬 Arkael Clipper\nPotong video panjang jadi klip TikTok, Reels, dan Shorts otomatis (caption, hook, AI Reframe).\n\n🛒 Paket:\n'+Object.values(PLANS).map(v=>'• '+v.n+' · '+rp(v.p)).join('\n')+'\n\n💳 Bayar QRIS lewat bot di chat pribadi, token dikirim otomatis ke sana. Jangan bagikan token di grup.';
+const promoKb=()=>{const u=siteUrl(),r=[[{text:'🛒 Beli lewat bot',url:'https://t.me/'+botU()+'?start=grup'}]];if(u)r.push([{text:'🌐 Buka web',url:u}]);return{inline_keyboard:r}};
+const promoSend=async c=>{const j=await api('sendMessage',{chat_id:c,text:promoText(),reply_markup:promoKb(),disable_web_page_preview:true});
+ if(j&&j.ok){PM.chats[c]=Object.assign({},PM.chats[c],{last:Date.now()});savePM();return true}
+ if(j&&(j.error_code===403||/chat not found|kicked|not a member/i.test(j.description||''))){delete PM.chats[c];savePM()}return false};
+const grup=m=>{const c=m.chat.id,f=m.from||{},x=String(m.text||'').trim().match(/^\/([a-z_]+)(?:@(\w+))?(?:\s|$)/i);if(!x)return;
+ const k=x[1].toLowerCase(),s=(x[2]||'').toLowerCase();if(s&&s!==botU().toLowerCase())return;
+ const adm=String(f.id)===String(E.TG_CHAT);
+ if(adm&&k==='promo_on'){PM.chats[c]={last:Date.now(),title:m.chat.title||''};savePM();api('sendMessage',{chat_id:c,text:'✅ Promo otomatis aktif di grup ini, tiap '+(PJ()/36e5)+' jam. Matikan: /promo_off'});return promoSend(c)}
+ if(adm&&k==='promo_off'){delete PM.chats[c];savePM();return api('sendMessage',{chat_id:c,text:'🛑 Promo otomatis dimatikan di grup ini.'})}
+ if(adm&&k==='promo_now')return promoSend(c);
+ if(k==='paket'||k==='beli'||((k==='start'||k==='bantuan')&&s)){if(!lim('gr'+c,2))return;
+  return api('sendMessage',{chat_id:c,text:promoText(),reply_markup:promoKb(),reply_to_message_id:m.message_id,allow_sending_without_reply:true,disable_web_page_preview:true})}};
 const home=(c,f)=>{const un=f.username?'@'+f.username:'ID '+f.id;
  api('sendMessage',{chat_id:c,text:'✅ Terhubung sebagai '+un+'\n\n🛒 Pilih paket di bawah.\n💳 Bayar lewat QRIS, token dikirim otomatis ke chat ini.\n\n🌐 Cara lain: beli lewat web, lalu isi kontak Telegram '+(f.username?un:'berupa ID angka '+f.id)+'.',reply_markup:KB()})};
 const cb=async q=>{const f=q.from,c=q.message&&q.message.chat.id,d=String(q.data||''),k=d.slice(2);api('answerCallbackQuery',{callback_query_id:q.id});
  if(!c||!/^p:/.test(d)||!Object.hasOwn(PLANS,k))return;
+ if(q.message.chat.type!=='private')return;
  if(!lim('tb'+f.id,5))return api('sendMessage',{chat_id:c,text:'Terlalu sering, tunggu sebentar.'});
  TU[String(f.id)]=c;if(f.username)TU[f.username.toLowerCase()]=c;saveTU();
  const o=mkOrder(k,f.username?'@'+f.username:String(f.id),c);if(!o)return api('sendMessage',{chat_id:c,text:'Antrean pembayaran penuh, coba lagi sebentar.'});
@@ -123,6 +140,7 @@ const cb=async q=>{const f=q.from,c=q.message&&q.message.chat.id,d=String(q.data
  let ok={};try{ok=await photo(c,qrPng(O[o.id].qr),cap,rm)}catch(e){}
  if(!ok.ok)api('sendMessage',{chat_id:c,text:cap+'\n(Gambar QR gagal dikirim, buka web untuk melihat QRIS.)',reply_markup:rm})};
 const cmds=async()=>{await api('setMyCommands',{commands:[{command:'paket',description:'🛒 Pilih dan beli paket'},{command:'start',description:'🔗 Hubungkan akun dan lihat paket'},{command:'bantuan',description:'💬 Bantuan pembayaran'}]});
+ await api('setMyCommands',{scope:{type:'all_group_chats'},commands:[{command:'paket',description:'🛒 Lihat paket dan cara beli'},{command:'bantuan',description:'💬 Bantuan pembayaran'}]});
  if(E.TG_CHAT)await api('setMyCommands',{scope:{type:'chat',chat_id:+E.TG_CHAT},commands:[{command:'paket',description:'🛒 Pilih dan beli paket'},{command:'status',description:'📊 Cek HP dan pesanan menunggu'},{command:'belum',description:'🧾 Semua pesanan belum diberi token'},{command:'sudah',description:'✅ Pesanan yang sudah lunas'},{command:'lunas',description:'💳 Lunasi manual: /lunas NOMINAL'},{command:'token',description:'🔑 Lihat token: /token NOMINAL'},{command:'dev',description:'🛠 Token developer (akses penuh)'},{command:'devoff',description:'🧹 Cabut semua token developer'},{command:'help',description:'📋 Daftar perintah admin'}]})};
 const cmd=txt=>{const[c0,a]=txt.trim().split(/\s+/),c=String(c0||'').toLowerCase().replace(/@\w+$/,'');
  if(c==='/status'){const l=waiting().sort((x,y)=>y.t-x.t),ok=Date.now()-LAST<18e4,sh=l.slice(0,10);
@@ -142,7 +160,7 @@ const cmd=txt=>{const[c0,a]=txt.trim().split(/\s+/),c=String(c0||'').toLowerCase
  else if(c==='/devoff'){let n=0;for(const k in O)if(O[k].dev){delete O[k];n++}save();tg('🧹 Token developer dicabut: '+n)}
  else if(c==='/start'||c==='/help')tg('🛠 MENU ADMIN\n\n📊 /status\nCek HP/watcher dan pesanan menunggu\n\n💳 /lunas NOMINAL\nLunasi manual, contoh: /lunas 2022\n\n🔑 /token NOMINAL\nLihat token dan kontak pembeli\n\n🛠 /dev\nBuat token developer (akses penuh, tanpa bayar)\n\n🧹 /devoff\nCabut semua token developer\n\n🛒 /paket\nLihat dan beli paket')};
 const poll=async()=>{try{BOTU=(await(await tf('https://api.telegram.org/bot'+E.TG_TOKEN+'/getMe')).json()).result.username||''}catch(e){}try{await cmds()}catch(e){}for(;;){try{const j=await(await fetch('https://api.telegram.org/bot'+E.TG_TOKEN+'/getUpdates?timeout=20&offset='+OFF,{signal:AbortSignal.timeout(30000)})).json();if(!j.ok){console.log('[tg-poll]',JSON.stringify(j).slice(0,200));throw 0}
- for(const u of j.result||[]){OFF=u.update_id+1;if(u.callback_query){cb(u.callback_query);continue}const m=u.message;if(m&&m.text&&m.chat.type==='private'){if(/^\/paket\b/.test(m.text))home(m.chat.id,m.from);else if(/^\/bantuan\b/.test(m.text))api('sendMessage',{chat_id:m.chat.id,text:'💬 Sudah bayar tapi token belum masuk?\n\n1️⃣ Pastikan kamu sudah menekan Start di bot ini.\n2️⃣ Kalau masih belum masuk, hubungi admin @'+(E.TG_USER||'arqzey')+' dengan bukti transfer.'})}if(m&&m.text&&String(m.chat.id)===String(E.TG_CHAT))cmd(m.text);
+ for(const u of j.result||[]){OFF=u.update_id+1;if(u.callback_query){cb(u.callback_query);continue}const m=u.message;if(m&&m.text&&/^(group|supergroup)$/.test(m.chat.type)&&String(m.chat.id)!==String(E.TG_CHAT)){try{grup(m)}catch(e){}continue}if(m&&m.text&&m.chat.type==='private'){if(/^\/paket\b/.test(m.text))home(m.chat.id,m.from);else if(/^\/bantuan\b/.test(m.text))api('sendMessage',{chat_id:m.chat.id,text:'💬 Sudah bayar tapi token belum masuk?\n\n1️⃣ Pastikan kamu sudah menekan Start di bot ini.\n2️⃣ Kalau masih belum masuk, hubungi admin @'+(E.TG_USER||'arqzey')+' dengan bukti transfer.'})}if(m&&m.text&&String(m.chat.id)===String(E.TG_CHAT))cmd(m.text);
   if(m&&m.text&&m.chat.type==='private'&&/^\/start/.test(m.text)){const un=(m.from.username||'').toLowerCase();if(un)TU[un]=m.chat.id;TU[String(m.from.id)]=m.chat.id;saveTU();home(m.chat.id,m.from)}}}catch(e){if(e)console.log('[tg-poll]',String(e&&e.message||e).slice(0,120),e&&e.cause?'| sebab: '+String(e.cause.code||'')+' '+String(e.cause.message||'').slice(0,120):'');await new Promise(r=>setTimeout(r,e&&e.name==='TimeoutError'?300:2e3))}}};
 
 module.exports=function(app,jobs){
@@ -163,6 +181,7 @@ module.exports=function(app,jobs){
   if(baru)tg('📇 Kontak disimpan di web\n\n📱 Jenis: '+ty+'\n👤 Kontak: '+ct+info);
   r.json({ok:1,tgStart:ty==='Telegram'?!!TU[ct.replace(/^@/,'').toLowerCase()]:undefined})});
  if(E.TG_TOKEN&&E.TG_CHAT)poll();
+ if(E.TG_TOKEN)setInterval(()=>{for(const c in PM.chats)if(Date.now()-(PM.chats[c].last||0)>=PJ())promoSend(c)},6e5).unref();
  setInterval(()=>{const d=Date.now()-LAST;
   if(d>18e4&&!DOWN){DOWN=true;tg('⚠️ Kabar dari HP/watcher terputus '+ago(d)+'. Pembayaran QRIS tidak lunas otomatis. Nyalakan HP/Termux, atau lunasi manual: /lunas NOMINAL')}
   else if(d<=18e4&&DOWN){DOWN=false;tg('✅ HP/watcher hidup lagi. Cek /status kalau ada pesanan yang menunggu.')}},3e4);
