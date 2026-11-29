@@ -4,7 +4,7 @@ process.on('uncaughtException',e=>console.log('[uncaught]',String(e&&e.stack||e)
 const app=express(),OUT=path.join(__dirname,'out'),jobs={};
 fs.mkdirSync(OUT,{recursive:true});
 app.use(express.json({limit:'1mb'}));/*jobify*/const _post=app.post.bind(app);app.post=(p,h)=>{if(p!=='/api/analyze'&&p!=='/api/frame')return _post(p,h);return _post(p,(q,r)=>{const j=id();jobs[j]={status:'run'};r.json({id:j});const f={c:200,status(c){this.c=c;return this},json(o){jobs[j]=this.c>=400?{status:'error',error:o.error}:{status:'done',result:o}}};h(q,f)})};app.use(express.static('public'));app.use('/out',express.static(OUT));
-require('./pay')(app,jobs);require('./trend')(app);
+require('./pay')(app,jobs);require('./trend')(app);const errlog=require('./errlog')(jobs);
 const RC=(()=>{try{return require('child_process').execFileSync('yt-dlp',['--help'],{encoding:'utf8',maxBuffer:1<<26}).includes('--remote-components')}catch(e){return false}})();
 const ytJs=a=>process.env.YTDLP_JS?['--js-runtimes','node',...(RC?['--remote-components','ejs:github']:[]),...a]:a;
 const NICE=(()=>{try{require('child_process').execFileSync('nice',['-n','0','true']);return true}catch(e){return false}})();const nz=(c,a)=>NICE?['nice',['-n','15',c,...a]]:[c,a];
@@ -87,15 +87,17 @@ app.post('/api/render_old',(q,r)=>{const{url,start,end,cfg}=q.body;if(!okUrl(url
   fs.unlinkSync(v);jobs[j]={status:'done',file:'/out/clip_'+j+'.mp4'}}catch(x){jobs[j]={status:'error',error:x.message}}})()});
 app.get('/api/job/:id',(q,r)=>r.json(jobs[q.params.id]||{status:'error',error:'job tidak ada'}));
 /*prog*/const{spawn}=require('child_process');
-const mkjob=()=>({status:'run',stage:'',pct:0,log:[],line:'',last:Date.now(),t0:Date.now()});
-function jlog(j,t){const J=jobs[j];if(!J)return;t=String(t).replace(/\s+/g,' ').trim().slice(0,150);if(!t)return;J.log.push(t);if(J.log.length>60)J.log.shift();J.last=Date.now()}
+const s0=x=>Math.floor(+x)||0;
+const mkjob=()=>({status:'run',stage:'',pct:0,log:[],full:[],line:'',last:Date.now(),t0:Date.now()});
+function jlog(j,t){const J=jobs[j];if(!J)return;const t0=String(t);t=String(t).replace(/\s+/g,' ').trim().slice(0,150);if(!t)return;J.log.push(t);if(J.log.length>60)J.log.shift();J.last=Date.now();fl(J,t0.replace(/\s+/g,' ').trim().slice(0,600))}
+function fl(J,t){if(!J||!J.full||!t)return;J.full.push(new Date().toISOString().slice(11,19)+'  '+t);if(J.full.length>600)J.full.splice(1,100)}
 const splitL=cb=>{let b='';return d=>{b+=d;const a=b.split(/[\r\n]+/);b=a.pop();a.forEach(cb)}};
 function runp0(j,cmd,args,onLine){return new Promise((ok,no)=>{
  const A=cmd==='yt-dlp'?ytJs(args):args;
  let err='',p;try{p=spawn(...nz(cmd,A))}catch(x){return no(x)}
  const kill=setTimeout(()=>{jlog(j,'Batas waktu 60 menit, proses dihentikan');p.kill('SIGKILL')},3600000);
  p.stdout.on('data',splitL(l=>onLine(l,0)));
- p.stderr.on('data',splitL(l=>{if(!/^\s*(frame|size)=|\d+(\.\d+)?%/.test(l))err=(err+'\n'+l).slice(-500);onLine(l,1)}));
+ p.stderr.on('data',splitL(l=>{if(!/^\s*(frame|size)=|\d+(\.\d+)?%/.test(l)){err=(err+'\n'+l).slice(-500);fl(jobs[j],'['+cmd+'] '+String(l).replace(/\s+/g,' ').trim().slice(0,600))}onLine(l,1)}));
  p.on('error',x=>{clearTimeout(kill);no(x)});
  p.on('close',c=>{clearTimeout(kill);c===0?ok():no(new Error((err||('exit '+c)).trim().slice(-300)))})})}
 async function runp(j,cmd,args,onLine){try{return await runp0(j,cmd,args,onLine)}catch(x){
@@ -254,8 +256,8 @@ app.post('/api/render',(q,r)=>{const{url,start,end,cfg}=q.body;if(!okUrl(url))re
    else if(m=l.match(/^speed=\s*(\S+)/)){J.speed=m[1];J.last=Date.now()}});
   if(cfg&&cfg.cover)await mkCover(j,J,v,cfg,T);
   try{fs.unlinkSync(v)}catch(x){}
-  J.status='done';J.pct=100;J.line='';J.file='/out/clip_'+j+'.mp4';jlog(j,J.warn?'Selesai, tapi TANPA subtitle (lihat peringatan).':'Selesai. File siap diunduh.')
- }catch(x){try{fs.unlinkSync(v)}catch(y){}J.status='error';J.error=x.message;jlog(j,'GAGAL: '+x.message)}})()});
+  J.status='done';J.pct=100;J.line='';J.file='/out/clip_'+j+'.mp4';jlog(j,J.warn?'Selesai, tapi TANPA subtitle (lihat peringatan).':'Selesai. File siap diunduh.');if(J.warn)errlog.job(j,'render-warn',{url,start:s0(start),end:s0(end),cfg})
+ }catch(x){try{fs.unlinkSync(v)}catch(y){}J.status='error';J.error=x.message;jlog(j,'GAGAL: '+x.message);errlog.job(j,'render',{url,start:s0(start),end:s0(end),cfg})}})()});
 app.post('/api/preview',(q,r)=>{const{url,start,end}=q.body;if(!okUrl(url))return r.status(400).json({error:'URL tidak valid'});
  const j=id();jobs[j]=mkjob();r.json({id:j});
  (async()=>{const J=jobs[j],v=path.join(OUT,'p_'+j+'.mp4');try{
@@ -263,7 +265,7 @@ app.post('/api/preview',(q,r)=>{const{url,start,end}=q.body;if(!okUrl(url))retur
   J.stage='preview';jlog(j,'Mengambil pratinjau '+mm(s)+' - '+mm(e)+' (kualitas rendah) ...');
   await runp(j,'yt-dlp',['--no-playlist','--newline','--download-sections',`*${s}-${e}`,'-f','b[height<=480]/bv*[height<=480]+ba/b','--merge-output-format','mp4','--force-keyframes-at-cuts','-o',v,'--',url],dlh(j,0,99,T));
   J.status='done';J.pct=100;J.file='/out/p_'+j+'.mp4';jlog(j,'Pratinjau siap.')
- }catch(x){J.status='error';J.error=x.message;jlog(j,'GAGAL: '+x.message)}})()});
+ }catch(x){J.status='error';J.error=x.message;jlog(j,'GAGAL: '+x.message);errlog.job(j,'preview',{url,start:s0(start),end:s0(end)})}})()});
 app.get('/api/jobx/:id',(q,r)=>{const J=jobs[q.params.id];if(!J)return r.json({status:'error',error:'job tidak ada'});
  r.json({status:J.status,stage:J.stage,pct:J.pct,line:J.line,log:(J.log||[]).slice(-14),idle:Math.round((Date.now()-J.last)/1000),el:Math.round((Date.now()-J.t0)/1000),file:J.file,error:J.error,ps:J.ps,warn:J.warn,cover:J.cover})});
 app.listen(3000,'127.0.0.1',()=>console.log('Web jalan di port 3000'));
