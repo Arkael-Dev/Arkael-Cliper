@@ -27,3 +27,12 @@
 #qris-box .cb{max-width:720px;margin-left:auto!important;margin-right:auto!important}
 #qris-box .tk{justify-content:center}
 }
+
+/*desk2*/
+@media(min-width:900px){
+/* Panel hasil di kanan ikut menempel saat kolom kiri di-scroll, jadi tidak ada ruang kosong besar */
+.cols>div:nth-child(2){position:sticky;top:16px;align-self:start;max-height:calc(100vh - 32px);overflow-y:auto;scrollbar-width:thin}
+/* Kotak Beli Paket selebar kolom utama, isinya dirapikan di tengah */
+#qris-box{max-width:none!important}
+#qris-box>*{max-width:820px;margin-left:auto!important;margin-right:auto!important}
+}
