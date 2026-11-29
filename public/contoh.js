@@ -1,5 +1,5 @@
 (function(){
-var V=[{v:"contoh.mp4",p:"contoh.jpg"},{v:"contoh2.mp4",p:"contoh2.jpg"}];
+var V=[{v:"contoh.mp4",p:"contoh.jpg"},{v:"contoh2.mp4",p:"contoh2.jpg"},{v:"contoh3.mp4",p:"contoh3.jpg"}];
 var T={id:{b:"Review",p:"Hasil klip 9:16 dengan caption sorot kata, kotak judul, dan watermark otomatis. Geser untuk melihat contoh lain."},
 en:{b:"Review",p:"9:16 clip results with word-highlight captions, title box and watermark, made automatically. Swipe for more."}};
 var lang=function(){var h=document.documentElement.lang;if(h==="en"||h==="id")return h;try{return (JSON.parse(localStorage.getItem("cc")||"{}").lang)||(navigator.language.indexOf("en")==0?"en":"id")}catch(e){return "id"}};
