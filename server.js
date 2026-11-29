@@ -267,7 +267,7 @@ function podGraph(c){const P=c._pod;let g;
  return g+';'+(P.ass?`[b]ass=filename=${P.ass}:fontsdir=${PFONT}[v]`:'[b]null[v]')}
 /*wm*/const WMF=path.join(__dirname,'public','watermark.png');
 const wmOn=c=>!!c&&c.wm!==false&&fs.existsSync(WMF);
-function wmGraph(c,g){const wide=c&&c.out==='wide',w=wide?300:400,p=wide?'W-w-24:H-h-24':'W-w-20:H-h-20';
+function wmGraph(c,g){const wide=c&&c.out==='wide',w=wide?300:400,mx=c&&isFinite(+c.wmx)?Math.max(0,Math.min(1,+c.wmx)):1,my=c&&isFinite(+c.wmy)?Math.max(0,Math.min(1,+c.wmy)):.99,p=`(W-w)*${mx}:(H-h)*${my}`;
  return g.replace(/\[v\]$/,'[v0]')+`;[1:v]scale=${w}:-1,format=rgba[wm];[v0][wm]overlay=${p}:format=auto[v]`}
 app.post('/api/render',(q,r)=>{const{url,start,end,cfg}=q.body;if(!okUrl(url))return r.status(400).json({error:'URL tidak valid'});
  const j=id();jobs[j]=mkjob();r.json({id:j});
