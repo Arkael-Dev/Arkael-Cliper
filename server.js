@@ -266,6 +266,6 @@ app.post('/api/preview',(q,r)=>{const{url,start,end}=q.body;if(!okUrl(url))retur
   await runp(j,'yt-dlp',['--no-playlist','--newline','--download-sections',`*${s}-${e}`,'-f','b[height<=480]/bv*[height<=480]+ba/b','--merge-output-format','mp4','--force-keyframes-at-cuts','-o',v,'--',url],dlh(j,0,99,T));
   J.status='done';J.pct=100;J.file='/out/p_'+j+'.mp4';jlog(j,'Pratinjau siap.')
  }catch(x){J.status='error';J.error=x.message;jlog(j,'GAGAL: '+x.message);errlog.job(j,'preview',{url,start:s0(start),end:s0(end)})}})()});
-app.get('/api/jobx/:id',(q,r)=>{const J=jobs[q.params.id];if(!J)return r.json({status:'error',error:'job tidak ada'});
+app.get('/api/jobx/:id',(q,r)=>{const J=jobs[q.params.id];if(!J)return r.json({status:'error',error:'Server baru restart (update), proses terputus. Tekan Render klip lagi. / Server just restarted, press Render again.',pct:0,idle:0,el:0,log:[]});
  r.json({status:J.status,stage:J.stage,pct:J.pct,line:J.line,log:(J.log||[]).slice(-14),idle:Math.round((Date.now()-J.last)/1000),el:Math.round((Date.now()-J.t0)/1000),file:J.file,error:J.error,ps:J.ps,warn:J.warn,cover:J.cover})});
 app.listen(3000,'127.0.0.1',()=>console.log('Web jalan di port 3000'));
