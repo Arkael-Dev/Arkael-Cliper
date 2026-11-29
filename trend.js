@@ -17,14 +17,15 @@ const gj=async(ep,p,cost)=>{
 
 const DC={1:2,3:3,7:3,30:4};
 const SEED=['podcast indonesia','motivasi','bisnis','komedi'];
-const spb=d=>Buffer.from([8,3,0x12,6,8,d,0x10,1,0x18,2]).toString('base64');
+/*ww*/const spb=(d,v)=>Buffer.from([...(v?[8,3]:[]),0x12,6,8,d,0x10,1,0x18,2]).toString('base64');
+const SEEDW=['podcast','motivation','business','comedy'];
 let act=0;const wq=[];
 const slot=()=>new Promise(ok=>{const go=()=>{act++;ok(()=>{act--;wq.length&&wq.shift()()})};act<2?go():wq.push(go)});
-const dlp=async(q,d)=>{
+const dlp=async(q,d,v,rg)=>{
  const rel=await slot();
  try{
-  const url='https://www.youtube.com/results?'+new URLSearchParams({search_query:q,sp:spb(d)});
-  const o=await new Promise((ok,no)=>execFile('yt-dlp',['--flat-playlist','-J','--playlist-end','30','--no-warnings','--extractor-args','youtube:lang=id','--',url],{maxBuffer:1<<26,timeout:60000},(e,so,se)=>e?no(new Error(String(se||e.message).slice(-300))):ok(so)));
+  const url='https://www.youtube.com/results?'+new URLSearchParams({search_query:q,sp:spb(d,v),...(rg&&rg!=='WW'?{hl:rg==='ID'?'id':'en',gl:rg}:{})});
+  const o=await new Promise((ok,no)=>execFile('yt-dlp',['--flat-playlist','-J','--playlist-end','30','--no-warnings','--extractor-args','youtube:lang='+(rg==='ID'?'id':'en'),...(rg&&rg!=='WW'?['--geo-bypass-country',rg]:[]),'--',url],{maxBuffer:1<<26,timeout:60000},(e,so,se)=>e?no(new Error(String(se||e.message).slice(-300))):ok(so)));
   return (JSON.parse(o).entries||[]).filter(Boolean)
  }finally{rel()}};
 const det=async id=>{
@@ -33,15 +34,24 @@ const det=async id=>{
   const o=await new Promise((ok,no)=>execFile('yt-dlp',['-J','--no-playlist','--skip-download','--no-warnings',...(process.env.YTDLP_JS?['--js-runtimes','node']:[]),'--','https://www.youtube.com/watch?v='+id],{maxBuffer:1<<26,timeout:60000},(e,so,se)=>e?no(new Error(String(se||e.message).slice(-300))):ok(so)));
   return JSON.parse(o)
  }finally{rel()}};
+/*rel*/const STOP=new Set(['terbaru','video','full','live','yang','dan','di','ke','dari','the','and','of','new','update','2024','2025','2026','dengan','untuk','episode','part']);
+const IDW=new Set(['yang','dan','di','ke','ini','itu','aku','kamu','gue','lo','dengan','untuk','bisa','apa','kenapa','cara','sama','tidak','nggak','gak','ada','jadi','dari','kita','mereka','banget','lagi','udah','sudah','akan','harus','orang','hari','bikin','bareng','kapan','siapa','gimana','sampai','saja','aja','lebih','kalau','karena','tapi','atau','indonesia','jangan','pernah','punya','buat','podcast','motivasi','bisnis','komedi']);
+const toks=x=>[...new Set(String(x||'').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').split(' ').filter(w=>w.length>=3&&!STOP.has(w)))];
+const nonLatin=x=>/[\u0400-\u04FF\u0590-\u06FF\u0900-\u0DFF\u0E00-\u0E7F\u1000-\u109F\u3040-\u30FF\u4E00-\u9FFF\uAC00-\uD7AF]/.test(x);
+const relOK=(v,kw,rg)=>{const ti=String(v.title||''),tx=(ti+' '+(v.channel||v.uploader||'')).toLowerCase();
+ if(rg==='ID'&&nonLatin(ti))return false;
+ if(kw){const q=toks(kw);if(q.length){const m=q.filter(w=>tx.includes(w)).length,need=q.length<=2?q.length:Math.ceil(q.length*.6);if(m<need)return false}}
+ else if(rg==='ID'){if(!toks(ti).some(w=>IDW.has(w)))return false}
+ return true};
 const FB={2:12,3:84,4:360};
-const dlpList=async(kw,days)=>{
- const d=DC[days]||3,qs=kw?[kw]:SEED,now=Date.now();
- const rs=await Promise.all(qs.map(q=>dlp(q,d).catch(e=>{console.log('[trend-ytdlp]',q,String(e.message).slice(0,200));return null})));
+const dlpList=async(kw,days,rg)=>{
+ const d=DC[days]||3,qs=kw?[kw]:(rg==='ID'?SEED:SEEDW),now=Date.now();
+ const rs=await Promise.all(qs.map(q=>dlp(q,d,!kw,rg).catch(e=>{console.log('[trend-ytdlp]',q,String(e.message).slice(0,200));return null})));
  if(rs.every(x=>x===null)){const e=new Error('fail');e.code='fail';throw e}
  const dbg={raw:0,nov:0,short:0,det:0};
  let all=[];const seen=new Set();
  rs.forEach(arr=>(arr||[]).forEach(v=>{if(!v||!v.id||seen.has(v.id))return;seen.add(v.id);all.push(v)}));
- dbg.raw=all.length;
+ dbg.raw=all.length;if(kw||rg==='ID'){const f=all.filter(v=>relOK(v,kw,rg));if(kw||f.length>=3)all=f}
  const miss=all.filter(v=>!(+v.view_count)).slice(0,8);
  if(miss.length&&miss.length>=all.length/2){
   const full=await Promise.all(miss.map(v=>det(v.id).catch(e=>{console.log('[trend-det]',v.id,String(e.message).slice(0,160));return null})));
@@ -70,14 +80,14 @@ module.exports=app=>{
   const ck=[KEY()?'a':'d',region,kw.toLowerCase(),days].join('|'),c=cache.get(ck);
   if(c&&Date.now()-c.t<(kw||!KEY()?18e5:6e5))return r.json(c.d);
   try{
-   if(!KEY()){const x=await dlpList(kw,days);const d={ok:1,region,q:kw,days,list:x.list,dbg:x.dbg};if(x.list.length)cache.set(ck,{t:Date.now(),d});if(cache.size>200)cache.delete(cache.keys().next().value);return r.json(d)}
+   if(!KEY()){const x=await dlpList(kw,days,region);const d={ok:1,region,q:kw,days,list:x.list,dbg:x.dbg};if(x.list.length)cache.set(ck,{t:Date.now(),d});if(cache.size>200)cache.delete(cache.keys().next().value);return r.json(d)}
    let items;
    if(kw){
-    const s=await gj('search',{part:'id',type:'video',order:'viewCount',maxResults:50,regionCode:region,relevanceLanguage:region==='ID'?'id':'',publishedAfter:new Date(Date.now()-days*864e5).toISOString(),q:kw},100);
+    const s=await gj('search',{part:'id',type:'video',order:'relevance',maxResults:50,regionCode:region==='WW'?'':region,relevanceLanguage:region==='ID'?'id':'',publishedAfter:new Date(Date.now()-days*864e5).toISOString(),q:kw},100);
     const ids=(s.items||[]).map(i=>i.id&&i.id.videoId).filter(Boolean);
     items=ids.length?(await gj('videos',{part:'snippet,contentDetails,statistics',id:ids.join(','),maxResults:50},1)).items||[]:[];
    }else{
-    items=(await gj('videos',{part:'snippet,contentDetails,statistics',chart:'mostPopular',regionCode:region,maxResults:50},1)).items||[];
+    items=(await gj('videos',{part:'snippet,contentDetails,statistics',chart:'mostPopular',regionCode:region==='WW'?'US':region,maxResults:50},1)).items||[];
    }
    const now=Date.now();
    const vids=items.filter(v=>v.snippet&&v.contentDetails&&v.statistics&&v.statistics.viewCount&&v.snippet.liveBroadcastContent==='none'&&dur(v.contentDetails.duration)>=480);
