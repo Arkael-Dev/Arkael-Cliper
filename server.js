@@ -120,10 +120,10 @@ function vttWords(txt){const cues=[],out=[];let timed=false;
  if(!timed){let last='';for(const c of cues){const tx=c.L.join(' ').replace(/<[^>]+>/g,'').replace(/\s+/g,' ').trim();if(!tx||tx===last)continue;last=tx;const ws=tx.split(' '),d=(c.b-c.a)/ws.length;ws.forEach((w,q)=>out.push({t0:c.a+q*d,t1:c.a+(q+1)*d,w}))}}
  out.sort((a,b)=>a.t0-b.t0);const r=[];for(let w of out){const p=r[r.length-1];/*pn*/{const m=p&&String(w.w).match(/^([?!.,;:…]+)(.*)$/);if(m){p.w+=m[1];p.t1=Math.max(p.t1,w.t0);if(!m[2])continue;w={...w,w:m[2]}}}if(p&&p.w===w.w&&Math.abs(p.t0-w.t0)<.06)continue;if(p&&p.t1>w.t0)p.t1=Math.max(p.t0+.05,w.t0);r.push({...w})}return r}
 async function podWords(j,url,s,e){const f='w_'+id(),clean=()=>{try{fs.readdirSync(OUT).filter(x=>x.startsWith(f)).forEach(x=>{try{fs.unlinkSync(path.join(OUT,x))}catch(y){}})}catch(y){}};
- const rank=x=>(x.includes('-orig')?0:10)+(/\.id[.-]/.test(x)?0:5);
+ const rank=x=>/\.id-orig\./.test(x)?0:/\.id\./.test(x)?1:/\.en-orig\./.test(x)?2:/\.en\./.test(x)?3:9;
  try{for(const L of ['id-orig,id,en-orig,en','id.*,en.*','all,-live_chat']){
   try{await sh('yt-dlp',['--skip-download','--write-auto-subs','--write-subs','--sub-langs',L,'--sub-format','vtt','--no-playlist','-o',path.join(OUT,f),'--',url])}catch(x){jlog(j,'Caption ('+L+'): '+String(x.message).slice(0,110))}
-  const fl=fs.readdirSync(OUT).filter(x=>x.startsWith(f)&&x.endsWith('.vtt')).sort((a,b)=>rank(a)-rank(b));
+  const fl=fs.readdirSync(OUT).filter(x=>x.startsWith(f)&&x.endsWith('.vtt')&&rank(x)<9).sort((a,b)=>rank(a)-rank(b));
   if(!fl.length){jlog(j,'Caption ('+L+') belum ada, coba cara lain ...');continue}
   const all=vttWords(fs.readFileSync(path.join(OUT,fl[0]),'utf8')),ok=all.filter(x=>x.t1>s&&x.t0<e);
   if(ok.length){jlog(j,'Caption dipakai: '+fl[0].replace(f,'')+' ('+ok.length+' kata)');return ok.map(x=>({t0:Math.max(0,x.t0-s),t1:x.t1-s,w:x.w}))}
@@ -219,10 +219,25 @@ async function whisperWords0(j,J,v,T){const w=path.join(OUT,'a_'+id()+'.wav'),t0
   jlog(j,'Whisper selesai: '+r.length+' kata dalam '+Math.round((Date.now()-t0)/1000)+' dtk');return r}
  catch(x){jlog(j,'Whisper gagal: '+String(x.message).slice(-110));return[]}
  finally{clearInterval(hb);J.line='';try{fs.unlinkSync(w)}catch(e){}}}
+/*tr*/
+const trOne=async t=>{const r=await fetch('https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=id&dt=t&q='+encodeURIComponent(t),{signal:AbortSignal.timeout(15000)});if(!r.ok)throw new Error('HTTP '+r.status);const d=await r.json();return{text:(d[0]||[]).map(x=>x&&x[0]||'').join('').trim(),src:String(d[2]||'')}};
+function trSplit(words){const ch=[];let c=[];for(const w of words){const p=c[c.length-1];if(c.length&&(c.length>=14||w.t0-p.t1>.8||/[.!?]$/.test(p.w))){ch.push(c);c=[]}c.push(w)}if(c.length)ch.push(c);return ch}
+function trSpread(c,txt){const tk=txt.split(/\s+/).filter(Boolean);if(!tk.length)return c;const a=c[0].t0,b=Math.max(c[c.length-1].t1,a+.3),wt=tk.map(x=>x.length+2),sum=wt.reduce((x,y)=>x+y,0);let t=a;return tk.map((w,i)=>{const d=(b-a)*wt[i]/sum,o={t0:t,t1:t+d,w};t+=d;return o})}
+async function trWords(j,J,words,cfg){const ch=trSplit(words);let out=[],bad=0,first=true;
+ try{jlog(j,'Menerjemahkan caption ke Bahasa Indonesia ('+ch.length+' kalimat) ...');
+  for(let i=0;i<ch.length;i+=4){const part=ch.slice(i,i+4),res=await Promise.all(part.map(c=>trOne(c.map(x=>x.w).join(' ')).catch(e=>{bad++;return null})));
+   for(let k=0;k<part.length;k++){const r=res[k];
+    if(first&&r){first=false;if(r.src==='id'){jlog(j,'Caption sudah Bahasa Indonesia, tidak diterjemahkan');return words}}
+    out.push(...(r&&r.text&&r.src!=='id'?trSpread(part[k],r.text):part[k]))}
+   J.last=Date.now()}
+  if(bad===ch.length){jlog(j,'Terjemahan gagal (server tidak bisa menghubungi Google Translate), pakai caption asli');return words}
+  jlog(j,'Terjemahan selesai'+(bad?' ('+bad+' kalimat tetap bahasa asli)':''));return out}
+ catch(x){jlog(j,'Terjemahan gagal: '+String(x.message).slice(0,100)+', pakai caption asli');return words}}
 async function podPrep(j,J,url,s,T,v,cfg){J.stage='prep';J.pct=Math.max(J.pct,45);const P=cfg._pod={},sub=!!cfg.sub,hook=String(cfg.hook||'').slice(0,120).trim(),fol=!!(cfg.pod&&cfg.follow&&cfg.out!=='wide');
  const pr=await probe(v).catch(()=>({w:0,h:0,st:0}));let words=[];
  if(sub||fol){jlog(j,'Mengambil caption per kata ...');words=await podWords(j,url,s,s+T);
   if(!words.length&&sub){jlog(j,'Caption YouTube tidak ada');words=await whisperWords(j,J,v,T)}
+  if(sub&&words.length&&cfg.tr!==false)words=await trWords(j,J,words,cfg);
   if(sub&&!words.length){J.warn='Auto caption TIDAK dibuat: caption YouTube tidak ada dan Whisper belum terpasang/gagal. Jalankan: bash install-whisper.sh';jlog(j,'PERINGATAN: '+J.warn)}else if(words.length)jlog(j,'Caption siap: '+words.length+' kata')}
  if(fol){if(pr.w/pr.h<1.2)jlog(j,'Video bukan lebar (16:9), kamera ikut dilewati');else{jlog(j,'Menganalisis pembicara untuk AI Reframe ...');
   try{const m=await motion(j,J,v,T),pts=camPath(m,(9/16)/(pr.w/pr.h),words);P.expr=camFit(pts,pr.st);jlog(j,'AI Reframe siap ('+pts.length+' titik)')}catch(x){jlog(j,'AI Reframe gagal, pakai tengah: '+String(x.message).slice(0,100))}}}
