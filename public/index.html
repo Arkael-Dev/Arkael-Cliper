@@ -89,9 +89,67 @@ input:focus{outline:0;border-color:var(--ac2);box-shadow:0 0 0 3px #22d3ee33}
 #pvl{margin:8px 0;color:var(--ac2,#22d3ee);font-weight:700}
 #po{flex:none}
 </style>
+<style id="neonglass">
+/* Style 1 - Neon Glass (versi rapi dari style sekarang). Satu lapisan override;
+   blok style lama TIDAK dihapus, hanya disatukan/diredam di sini. */
+:root{--ng-bg:#0B0B14;--ng-ac:#8B5CF6;--ng-cy:#22D3EE;--ng-ink:#F4F2FF;--ng-mu:rgba(244,242,255,.62);--ng-ln:rgba(139,92,246,.30)}
+html{scroll-behavior:smooth}
+body{background:radial-gradient(70% 40% at 80% 0,rgba(139,92,246,.16),transparent 70%),radial-gradient(60% 40% at 0 60%,rgba(34,211,238,.10),transparent 70%),var(--ng-bg)!important;color:var(--ng-ink)}
+body::before,body::after{animation:none!important;opacity:.14}
+.logo,.logo span,h1,.big{animation:none!important}
+h1{background:linear-gradient(90deg,#fff,var(--ng-cy));-webkit-background-clip:text;background-clip:text}
+section,.empty,.clip{background:rgba(255,255,255,.045)!important;border:1px solid var(--ng-ln)!important;border-radius:18px!important;box-shadow:0 10px 30px rgba(0,0,0,.35)!important}
+button{border-radius:12px}
+button.on{background:linear-gradient(135deg,var(--ng-ac),#6366F1)!important;border-color:transparent!important;color:#fff}
+#find,#go,.big{background:linear-gradient(90deg,var(--ng-ac),var(--ng-cy))!important;animation:none!important}
+input,select,#msel{border-color:var(--ng-ln)!important}
+input:focus,select:focus{border-color:var(--ng-cy)!important;box-shadow:0 0 0 3px rgba(34,211,238,.22)!important}
+/* nav sticky */
+#ngnav{position:sticky;top:0;z-index:30;display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:8px 2px;margin:0 0 12px;background:rgba(11,11,20,.88);backdrop-filter:blur(10px);border-radius:14px}
+#ngnav::-webkit-scrollbar{display:none}
+#ngnav a{flex:none;padding:9px 13px;border-radius:99px;border:1px solid var(--ng-ln);color:var(--ng-ink);text-decoration:none;font-size:13px;font-weight:600;white-space:nowrap}
+#ngnav a.cta{background:linear-gradient(90deg,var(--ng-ac),var(--ng-cy));border-color:transparent;color:#fff}
+#ngnav a:hover{border-color:var(--ng-cy)}
+/* logo Arkael Clipper - pakai logo.jpg asli, bukan emoji.
+   Logo lama hanya muncul lewat JS (.logo dibuat dashjs) dengan
+   mix-blend-mode:lighten + mask radial, jadi gampang hilang /
+   samar di latar gelap. Paksa tampil sebagai gambar utuh. */
+.brand .logo{background:url(logo.jpg) center/contain no-repeat!important;mix-blend-mode:normal!important;-webkit-mask-image:none!important;mask-image:none!important;border-radius:16px!important;width:64px!important;height:52px!important;flex:none!important;box-shadow:none!important;transform:none!important}
+.brand .logo span{display:none!important}
+/* header rapi: desktop logo kiri, status kanan; HP logo+judul satu baris,
+   status & bahasa turun ke baris berikut, tidak menumpuk */
+header{flex-wrap:wrap!important;gap:8px 10px!important}
+.brand{gap:10px!important;min-width:0}
+@media(max-width:640px){
+  .brand .logo{width:52px!important;height:44px!important}
+  h1{font-size:22px!important}
+  #tokstat{order:5;flex:1 1 100%;justify-content:center}
+  #online{order:4}
+  #ngnav{top:0;margin:0 -2px 12px;padding:8px 2px}
+  section,.empty,.clip{padding:16px!important}
+  #qris-box .pk{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+}
+@media(min-width:880px){
+  .w{max-width:1240px}
+  #qris-box{max-width:860px!important;margin-left:auto!important;margin-right:auto!important}
+  #qris-box .pk{grid-template-columns:repeat(5,minmax(0,1fr))!important}
+  #ngnav{justify-content:center}
+}
+/* status token di header */
+#tokstat{order:4;margin-left:auto;display:inline-flex;align-items:center;gap:6px;padding:7px 12px;border:1px solid var(--ng-ln);border-radius:99px;font-size:12px;font-weight:600;color:var(--ng-ink);white-space:nowrap}
+#tokstat.ok{color:#34e89e;border-color:rgba(52,232,158,.4)}
+#tokstat.free{color:#fbbf24;border-color:rgba(251,191,36,.4)}
+/* highlight paket 7 hari (Rp25.000) di #qris-box */
+#qris-box .pc.best{border-color:var(--ng-ac)!important;box-shadow:0 0 0 1px var(--ng-ac) inset,0 8px 22px rgba(139,92,246,.35)!important}
+#qris-box .pc.rec{position:relative}
+#qris-box .pc.rec::before{content:"\2605  REKOMENDASI";position:absolute;top:-10px;left:50%;transform:translateX(-50%);padding:3px 10px;border-radius:99px;background:linear-gradient(90deg,var(--ng-ac),var(--ng-cy));color:#fff;font-size:10px;font-weight:800;letter-spacing:.4px;white-space:nowrap}
+#qris-box .pk{padding-top:10px}
+@media(max-width:480px){#tokstat{font-size:11px;padding:6px 10px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
 </head><body><div class="w">
-<header><h1>Arkael Clipper</h1><div class="chips" data-k="lang" style="margin:0"><button data-v="id">ID</button><button data-v="en">EN</button></div></header>
-<section><h2 data-t="src"></h2><div class="chips" data-k="tab"><button data-v="yt">YouTube</button><button data-v="tw">Twitch</button><button data-v="gd">Google Drive</button></div>
+<header><h1>Arkael Clipper</h1><div class="chips" data-k="lang" style="margin:0"><button data-v="id">ID</button><button data-v="en">EN</button></div><span id="tokstat">Memuat status token&hellip;</span></header><nav id="ngnav" aria-label="Menu utama"><a href="#buat" data-tg="buat">Buat Klip</a><a href="#qris-box" data-tg="harga">Harga</a><a href="#contoh-box" data-tg="contoh">Contoh</a><a href="#viral-box" data-tg="viral">Viral</a><a href="#faq-box" data-tg="faq">FAQ</a><a href="#qris-box" data-tg="beli" class="cta">Beli Paket</a></nav>
+<section id="buat"><h2 data-t="src"></h2><div class="chips" data-k="tab"><button data-v="yt">YouTube</button><button data-v="tw">Twitch</button><button data-v="gd">Google Drive</button></div>
 <div class="row"><input id="url" placeholder="https://"></div><div class="row" style="margin-top:8px"><input id="mt" type="number" min="0" placeholder="Detik / sec (mis. 120)"><button id="lo">Layout ▸</button></div></section>
 <section><h2 data-t="jenis"></h2><div class="chips" data-k="mode"><button data-v="gaming" data-t="mg"></button><button data-v="nocam" data-t="mn"></button><button data-v="podcast" data-t="mp"></button></div><h2 data-t="platf"></h2><div class="chips" data-k="plat"><button data-v="tiktok">TikTok</button><button data-v="reels">Instagram Reels</button><button data-v="shorts">YouTube Shorts</button><button data-v="long" data-t="plong"></button></div></section>
 <section><h2 data-t="ai"></h2><div class="chips" data-k="provider"><button data-v="gemini">Gemini</button><button data-v="openai">ChatGPT</button><button data-v="anthropic">Claude</button><button data-v="openrouter">OpenRouter</button><button data-v="deepseek">DeepSeek</button><button data-v="custom">Custom AI</button></div>
@@ -682,4 +740,30 @@ const old=ui;ui=function(){old();if(br)br.title=en()?"Tap to refresh":"Ketuk unt
 addPost();paintCov();
 })();</script>
 <link rel="stylesheet" href="tata.css?v=4"><script src="bayar.js?v=13"></script><script src="contoh.js?v=6"></script><script src="viral.js?v=4"></script><script id="freeai">(async()=>{try{const j=await fetch('/api/free-ai').then(r=>r.json());if(!j.on)return;const k=document.querySelector('#key');if(!k)return;const en=/^en/.test(document.documentElement.lang||navigator.language),FREE='ARKAEL-GRATIS',row=k.closest('.row')||k.parentNode,b=document.createElement('button');b.type='button';b.id='freeai';b.style.cssText='display:block;width:100%;margin:10px 0 0;padding:12px 14px;border-radius:12px;border:1px solid #a855f7;background:linear-gradient(90deg,#a855f733,#4f8cff33);color:inherit;font:inherit;font-weight:700;cursor:pointer';const on=()=>k.value.trim().toUpperCase()===FREE,sync=()=>{b.textContent=on()?(en?'Using our free key (tap to use your own)':'Memakai kunci gratis kami (ketuk untuk pakai kunci sendiri)'):(en?'No API key? Use our free key':'Belum punya API key? Pakai kunci gratis dari kami');if(on())k.type='text'};b.onclick=()=>{if(on()){k.value=''}else{const g=document.querySelector('[data-v=gemini]');if(g)g.click();k.value=FREE;k.type='text'}k.dispatchEvent(new Event('input',{bubbles:true}));sync()};row.after(b);k.addEventListener('input',sync);sync();const n=document.createElement('div');n.style.cssText='font-size:12px;opacity:.7;margin:6px 0 0';n.textContent=en?'Free key: Gemini only, '+j.per+' uses per day per device.':'Kunci gratis: khusus Gemini, '+j.per+'x per hari per perangkat.';b.after(n)}catch(e){}})();</script>
+<script id="ngjs">
+(()=>{ /* Neon Glass: nav, status token, highlight paket 7 hari */
+const $=s=>document.querySelector(s);
+const go=id=>{let el=null;
+ if(id==='buat'){const u=$('#url');el=u?u.closest('section'):null}
+ else el=document.getElementById(id);
+ if(el){el.scrollIntoView({behavior:'smooth',block:'start'});return true}return false};
+document.addEventListener('click',e=>{const a=e.target.closest('#ngnav a[data-tg]');if(!a)return;e.preventDefault();
+ const map={harga:'qris-box',beli:'qris-box'},id=map[a.dataset.tg]||a.dataset.tg;
+ if(go(id))return;let n=0;const iv=setInterval(()=>{if(go(id)||++n>12)clearInterval(iv)},400)});
+async function tok(){const b=$('#tokstat');if(!b)return;
+ try{const m=await(await fetch('/api/me',{cache:'no-store'})).json();
+  if(m.dev){b.textContent='\u25CF Mode developer';b.className='ok';return}
+  if(m.access){const d=new Date(m.access.exp).toLocaleDateString('id-ID',{day:'numeric',month:'short',year:'numeric'});
+   b.textContent='\u25CF Token aktif \u00B7 '+m.access.plan+' \u00B7 s.d. '+d;b.className='ok';return}
+  if(m.free){b.textContent='\uD83C\uDF81 1 klip gratis \u00B7 Beli Paket';b.className='free';return}
+  b.textContent='Beli Paket';b.className='free'}
+ catch(e){b.textContent='Token: cek di Beli Paket'}}
+function markBest(){const box=$('#qris-box');if(!box)return;
+ const btns=[...box.querySelectorAll('.pc')];if(!btns.length)return;
+ const rec=btns.find(x=>/7 hari/.test(x.textContent)&&/25\.000/.test(x.textContent));
+ if(!rec)return;btns.forEach(x=>x.classList.remove('best','rec'));rec.classList.add('best','rec')}
+tok();markBest();
+new MutationObserver(()=>{markBest()}).observe(document.body,{childList:true,subtree:true});
+})();
+</script>
 </body></html>
