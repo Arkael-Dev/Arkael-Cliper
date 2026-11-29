@@ -45,6 +45,9 @@ while True:
         if k in seen:continue
         seen.add(k);t=((n.get('title') or '')+' '+(n.get('content') or '')).strip()
         if 'Rp' not in t:continue
-        try:print(time.strftime('%H:%M:%S'),t[:80],'->',kirim(t))
-        except Exception as e:print('gagal kirim:',e)
+        ok=False
+        for i in range(4):
+            try:print(time.strftime('%H:%M:%S'),t[:80],'->',kirim(t));ok=True;break
+            except Exception as e:print('gagal kirim:',e);time.sleep(1+i)
+        if not ok:seen.discard(k)
     time.sleep(3)

@@ -33,7 +33,8 @@ const devId=(q,r)=>{let v=unsign(ck(q).ac_dv);if(v.startsWith('d:'))return v;v='
 const freeLeft=(q,id)=>!FR.d[id]&&ipUse(iph(q)).length<FREE_IP_MAX;
 const useFree=(q,id)=>{const h=iph(q);FR.d[id]=Date.now();FR.i[h]=[...ipUse(h),Date.now()];saveF();return h};
 const unFree=(id,h)=>{delete FR.d[id];if(FR.i[h]){FR.i[h]=ipUse(h);FR.i[h].pop()}saveF()};
-const tg=t=>{if(E.TG_TOKEN&&E.TG_CHAT)fetch('https://api.telegram.org/bot'+E.TG_TOKEN+'/sendMessage',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({chat_id:E.TG_CHAT,text:t})}).catch(()=>{})};
+const tf=async(u,o={},ms=15e3)=>{let e;for(let i=0;i<3;i++){try{const r=await fetch(u,o.signal?o:{...o,signal:AbortSignal.timeout(ms)});if(r.status===429){const j=await r.json().catch(()=>({}));await new Promise(k=>setTimeout(k,Math.min((j.parameters||{}).retry_after||1,5)*1e3));e=new Error('429');continue}if(r.status>=500&&i<2){e=new Error('HTTP '+r.status);await new Promise(k=>setTimeout(k,500*(i+1)));continue}return r}catch(x){e=x;await new Promise(k=>setTimeout(k,400*(i+1)))}}throw e};
+const tg=t=>{if(E.TG_TOKEN&&E.TG_CHAT)tf('https://api.telegram.org/bot'+E.TG_TOKEN+'/sendMessage',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({chat_id:E.TG_CHAT,text:t})}).catch(()=>{})};
 const newTok=()=>Array.from(crypto.randomBytes(12),b=>'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[b%32]).join('');
 const byTok=t=>Object.values(O).find(o=>o.st==='paid'&&o.tok===t);
 const live=()=>Object.values(O).filter(o=>o.st==='pending'&&Date.now()-o.t<TTL);
@@ -47,7 +48,7 @@ let LAST=Date.now(),DOWN=false,OFF=0,BOTU='';
 const okCt=s=>/^[^\s@]{1,64}@[^\s@]{1,100}\.[^\s@]{2,}$/.test(s)||/^\+?\d[\d\s-]{8,16}$/.test(s)||/^@?[A-Za-z0-9_]{5,32}$/.test(s);
 const TF=path.join(DIR,'tgusers.json');let TU={};try{TU=JSON.parse(fs.readFileSync(TF,'utf8'))}catch(e){}
 const saveTU=()=>{try{fs.mkdirSync(DIR,{recursive:true});fs.writeFileSync(TF,JSON.stringify(TU))}catch(e){}};
-const tgTo=(c,t)=>{if(E.TG_TOKEN)fetch('https://api.telegram.org/bot'+E.TG_TOKEN+'/sendMessage',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({chat_id:c,text:t})}).catch(()=>{})};
+const tgTo=(c,t)=>{if(E.TG_TOKEN)tf('https://api.telegram.org/bot'+E.TG_TOKEN+'/sendMessage',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({chat_id:c,text:t})}).catch(()=>{})};
 const H=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
 const sendH=(c,x)=>{if(!E.TG_TOKEN||!c)return;const u='https://api.telegram.org/bot'+E.TG_TOKEN+'/sendMessage',p=b=>fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}).then(r=>r.json());
  p({chat_id:c,text:x,parse_mode:'HTML'}).then(j=>{if(!j.ok)return p({chat_id:c,text:x.replace(/<[^>]+>/g,'').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&amp;/g,'&')})}).catch(()=>{})};
@@ -98,11 +99,11 @@ function qrPng(text,sc=8,bd=4){const M=qrMatrix(text),n=M.length,W=(n+bd*2)*sc,r
  return Buffer.concat([Buffer.from([137,80,78,71,13,10,26,10]),ch('IHDR',ih),ch('IDAT',zlib.deflateSync(Buffer.concat(rows))),ch('IEND',Buffer.alloc(0))])}
 const goodUrl=u=>/^https?:\/\/[^\s]+$/.test(String(u||''))&&!/domainkamu|example\.(com|org|net)|localhost|127\.0\.0\.1|\[::1\]/.test(String(u));
 const photo=(c,buf,cap,rm)=>{try{const fd=new FormData();fd.append('chat_id',String(c));fd.append('caption',cap);if(rm)fd.append('reply_markup',JSON.stringify(rm));fd.append('photo',new Blob([buf],{type:'image/png'}),'qris.png');
- return fetch('https://api.telegram.org/bot'+E.TG_TOKEN+'/sendPhoto',{method:'POST',body:fd}).then(r=>r.json()).catch(()=>({}))}catch(e){return Promise.resolve({})}};
+ return tf('https://api.telegram.org/bot'+E.TG_TOKEN+'/sendPhoto',{method:'POST',body:fd}).then(r=>r.json()).catch(()=>({}))}catch(e){return Promise.resolve({})}};
 let SITE='';const SF=path.join(DIR,'site.txt');try{SITE=fs.readFileSync(SF,'utf8').trim()}catch(e){}
 const siteUrl=()=>String([E.BASE_URL,SITE].find(goodUrl)||'').replace(/\/$/,'');
 const site=q=>{try{const h=q.headers['x-forwarded-host']||q.headers.host,u=(https(q)?'https':'http')+'://'+h;if(!goodUrl(u)||u===SITE)return;SITE=u;fs.mkdirSync(DIR,{recursive:true});fs.writeFileSync(SF,u)}catch(e){}};
-const api=(m,b)=>fetch('https://api.telegram.org/bot'+E.TG_TOKEN+'/'+m,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}).then(r=>r.json()).catch(()=>({}));
+const api=(m,b)=>tf('https://api.telegram.org/bot'+E.TG_TOKEN+'/'+m,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}).then(r=>r.json()).catch(()=>({}));
 const ingatkan=id=>setTimeout(()=>{const o=O[id];if(!o||o.st!=='pending')return;
  tg('⏳ Pesanan '+rp(o.amt)+' belum lunas otomatis\n👤 Kontak: '+(o.ct||'-')+'\n\nCek GoPay Merchant. Kalau uang '+rp(o.amt)+' BENAR sudah masuk, ketik:\n/lunas '+o.amt+'\n\nKalau belum masuk, abaikan.');
  if(o.chat&&String(o.chat)!==String(E.TG_CHAT))api('sendMessage',{chat_id:o.chat,text:'⏳ Menunggu pembayaran '+rp(o.amt)+'.\nSudah bayar tapi token belum masuk? Jangan bayar lagi. Hubungi admin @'+(E.TG_USER||'arqzey')+' dengan bukti transfer.'})},12e4).unref();
@@ -140,9 +141,9 @@ const cmd=txt=>{const[c0,a]=txt.trim().split(/\s+/),c=String(c0||'').toLowerCase
   api('sendMessage',{chat_id:E.TG_CHAT,parse_mode:'HTML',text:'🛠 Token developer (akses penuh tanpa bayar, 1 tahun)\n<code>'+f+'</code>\nKetuk token untuk menyalin, tempel di kolom "Punya token?" lalu Aktifkan.'+(u?'\nAtau ketuk tombol di bawah untuk langsung masuk.':''),reply_markup:u?{inline_keyboard:[[{text:'🌐 Buka sebagai developer',url:u+'/auth/dt?t='+tok}]]}:undefined})}
  else if(c==='/devoff'){let n=0;for(const k in O)if(O[k].dev){delete O[k];n++}save();tg('🧹 Token developer dicabut: '+n)}
  else if(c==='/start'||c==='/help')tg('🛠 MENU ADMIN\n\n📊 /status\nCek HP/watcher dan pesanan menunggu\n\n💳 /lunas NOMINAL\nLunasi manual, contoh: /lunas 2022\n\n🔑 /token NOMINAL\nLihat token dan kontak pembeli\n\n🛠 /dev\nBuat token developer (akses penuh, tanpa bayar)\n\n🧹 /devoff\nCabut semua token developer\n\n🛒 /paket\nLihat dan beli paket')};
-const poll=async()=>{try{BOTU=(await(await fetch('https://api.telegram.org/bot'+E.TG_TOKEN+'/getMe')).json()).result.username||''}catch(e){}try{await cmds()}catch(e){}for(;;){try{const j=await(await fetch('https://api.telegram.org/bot'+E.TG_TOKEN+'/getUpdates?timeout=25&offset='+OFF,{signal:AbortSignal.timeout(40000)})).json();if(!j.ok){console.log('[tg-poll]',JSON.stringify(j).slice(0,200));throw 0}
+const poll=async()=>{try{BOTU=(await(await tf('https://api.telegram.org/bot'+E.TG_TOKEN+'/getMe')).json()).result.username||''}catch(e){}try{await cmds()}catch(e){}for(;;){try{const j=await(await fetch('https://api.telegram.org/bot'+E.TG_TOKEN+'/getUpdates?timeout=20&offset='+OFF,{signal:AbortSignal.timeout(30000)})).json();if(!j.ok){console.log('[tg-poll]',JSON.stringify(j).slice(0,200));throw 0}
  for(const u of j.result||[]){OFF=u.update_id+1;if(u.callback_query){cb(u.callback_query);continue}const m=u.message;if(m&&m.text&&m.chat.type==='private'){if(/^\/paket\b/.test(m.text))home(m.chat.id,m.from);else if(/^\/bantuan\b/.test(m.text))api('sendMessage',{chat_id:m.chat.id,text:'💬 Sudah bayar tapi token belum masuk?\n\n1️⃣ Pastikan kamu sudah menekan Start di bot ini.\n2️⃣ Kalau masih belum masuk, hubungi admin @'+(E.TG_USER||'arqzey')+' dengan bukti transfer.'})}if(m&&m.text&&String(m.chat.id)===String(E.TG_CHAT))cmd(m.text);
-  if(m&&m.text&&m.chat.type==='private'&&/^\/start/.test(m.text)){const un=(m.from.username||'').toLowerCase();if(un)TU[un]=m.chat.id;TU[String(m.from.id)]=m.chat.id;saveTU();home(m.chat.id,m.from)}}}catch(e){if(e)console.log('[tg-poll]',String(e&&e.message||e).slice(0,120),e&&e.cause?'| sebab: '+String(e.cause.code||'')+' '+String(e.cause.message||'').slice(0,120):'');await new Promise(r=>setTimeout(r,e&&e.name==='TimeoutError'?500:5e3))}}};
+  if(m&&m.text&&m.chat.type==='private'&&/^\/start/.test(m.text)){const un=(m.from.username||'').toLowerCase();if(un)TU[un]=m.chat.id;TU[String(m.from.id)]=m.chat.id;saveTU();home(m.chat.id,m.from)}}}catch(e){if(e)console.log('[tg-poll]',String(e&&e.message||e).slice(0,120),e&&e.cause?'| sebab: '+String(e.cause.code||'')+' '+String(e.cause.message||'').slice(0,120):'');await new Promise(r=>setTimeout(r,e&&e.name==='TimeoutError'?300:2e3))}}};
 
 module.exports=function(app,jobs){
  app.get('/api/me',(q,r)=>{r.setHeader('Cache-Control','no-store');site(q);const o=ON&&access(q),dv=isDev(q),id=ON&&!dv?devId(q,r):'';
