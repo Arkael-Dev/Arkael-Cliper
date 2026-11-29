@@ -17,3 +17,13 @@
 .w>header #contoh-box .cb{max-width:none}
 .w>header .brand small{white-space:normal}
 }
+
+/*desk*/
+/* Kotak Beli Paket: jangan melebar penuh di layar besar */
+#qris-box{max-width:860px!important;margin-left:auto!important;margin-right:auto!important}
+@media(min-width:900px){
+#qris-box{padding:22px 26px!important}
+#qris-box .pk{grid-template-columns:repeat(5,minmax(0,1fr))!important}
+#qris-box .cb{max-width:720px;margin-left:auto!important;margin-right:auto!important}
+#qris-box .tk{justify-content:center}
+}
