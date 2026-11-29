@@ -1,0 +1,12 @@
+[Unit]
+Description=Arkael Clipper Monitor (cek tiap 60 detik)
+After=network.target clipweb.service
+
+[Service]
+User=clip
+WorkingDirectory=/home/clip/clipweb
+ExecStart=/usr/bin/node monitor.js
+Restart=always
+
+[Install]
+WantedBy=multi-user.target
