@@ -49,6 +49,8 @@ if(cols&&cols.parentNode)cols.parentNode.insertBefore(box,cols);else(oldPar||doc
 
 let view='plans',cur=null,showPlans=false,tokVal='',shownTok='',pid=0,busy=false;
 const MS=(me.methods&&me.methods.length?me.methods:[{k:'gopay',n:'GoPay'}]);let method=MS[0].k;try{const z=LS.getItem('ac_m');if(z&&MS.some(x=>x.k===z))method=z}catch(e){}
+const LOGO={gopay:'<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><rect width="24" height="24" rx="6" fill="#00AED6"/><circle cx="12" cy="12" r="6.2" fill="none" stroke="#fff" stroke-width="2.4"/><circle cx="12" cy="12" r="2.2" fill="#fff"/></svg>',shopee:'<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><rect width="24" height="24" rx="6" fill="#EE4D2D"/><path d="M7.2 9h9.6l-.8 8.2a1.2 1.2 0 0 1-1.2 1.1H9.2A1.2 1.2 0 0 1 8 17.2z" fill="#fff"/><path d="M9.6 9V8a2.4 2.4 0 0 1 4.8 0v1" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/><path d="M13.4 11.9c-.5-.5-2.7-.7-2.7.5 0 1.5 2.9.9 2.9 2.4 0 1.1-2.2 1.2-3 .4" fill="none" stroke="#EE4D2D" stroke-width="1.2" stroke-linecap="round"/></svg>'};
+const mLogo=k=>{const s=E('span',{s:'display:inline-flex;vertical-align:-4px;margin-right:6px'});s.innerHTML=LOGO[k]||'';return s};
 const mName=k=>(MS.find(x=>x.k===k)||MS[0]).n;
 const say=(x,bad)=>{msgEl.textContent=x||'';msgEl.style.color=bad?'#ff8a8a':'#7dffb0'};
 const sig=m=>JSON.stringify([m.dev,m.free,m.access&&[m.access.plan,m.access.left,m.access.exp]]);
@@ -70,7 +72,7 @@ function methodRow(){if(MS.length<2)return null;
  const hint=method==='shopee'?t('Konfirmasi ShopeePay kadang lebih lambat. Setelah bayar, kirim screenshot bukti di bawah QR supaya token langsung aktif.','ShopeePay confirmation can be slower. After paying, upload your payment screenshot under the QR so your token activates right away.'):t('Biasanya terkonfirmasi otomatis dalam hitungan detik.','Usually confirmed automatically within seconds.');
  return E('div',{c:'cb'},E('div',{c:'cl',t:t('Pilih QRIS pembayaran','Choose a QRIS to pay with')}),
   E('div',{c:'cd',t:t('Dua QRIS tersedia. Keduanya bisa discan dari aplikasi apa saja (GoPay, ShopeePay, DANA, OVO, m-banking).','Two QRIS are available. Either can be scanned from any app (GoPay, ShopeePay, DANA, OVO, mobile banking).')}),
-  E('div',{c:'mtabs'},MS.map(x=>E('button',{type:'button',c:'ctab'+(x.k===method?' on':''),t:(x.k==='shopee'?'🧡 ':'💚 ')+x.n,onclick:()=>{method=x.k;try{LS.setItem('ac_m',x.k)}catch(e){}render()}}))),
+  E('div',{c:'mtabs'},MS.map(x=>E('button',{type:'button',c:'ctab'+(x.k===method?' on':''),onclick:()=>{method=x.k;try{LS.setItem('ac_m',x.k)}catch(e){}render()}},mLogo(x.k),x.n))),
   E('div',{c:'cd',s:'margin:8px 0 0',t:hint}))}
 const shrink=f=>new Promise((ok,no)=>{const u=URL.createObjectURL(f),i=new Image();i.onload=()=>{let w=i.width,h=i.height;const s=Math.min(1,1400/Math.max(w,h));w=Math.max(1,Math.round(w*s));h=Math.max(1,Math.round(h*s));const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,w,h);x.drawImage(i,0,0,w,h);URL.revokeObjectURL(u);
   let q=.8,d=c.toDataURL('image/jpeg',q);while(d.length>900000&&q>.3){q-=.1;d=c.toDataURL('image/jpeg',q)}d.length>950000?no(new Error(t('Gambar terlalu besar.','Image too large.'))):ok(d)};i.onerror=()=>{URL.revokeObjectURL(u);no(new Error(t('Gambar tidak bisa dibaca. Pakai JPG atau PNG.','Cannot read this image. Use JPG or PNG.')))};i.src=u});
@@ -101,7 +103,7 @@ function payView(){
   proofRow(),E('button',{type:'button',c:'gh',t:t('← Pilih paket lain','← Pick another plan'),onclick:()=>{pid++;LS.removeItem('ac_order');view='plans';cur=null;say('');render()}}));
  const q=E('div',{c:'qr'});
  lib().then(()=>{try{new QRCode(q,{text:cur.qr,width:230,height:230,correctLevel:QRCode.CorrectLevel.M})}catch(e){q.textContent=t('QR gagal dimuat','QR failed to load')}});
- return E('div',{c:'pay'},E('div',{s:'font-size:15px'},t('Bayar tepat ','Pay exactly ')),E('div',{s:'font-size:26px;font-weight:800;color:#9ad0ff',t:rp(cur.price)}),E('div',{s:'font-size:13px;color:#a6abd6',t:'💳 QRIS '+mName(cur.method)}),q,
+ return E('div',{c:'pay'},E('div',{s:'font-size:15px'},t('Bayar tepat ','Pay exactly ')),E('div',{s:'font-size:26px;font-weight:800;color:#9ad0ff',t:rp(cur.price)}),E('div',{s:'font-size:13px;color:#a6abd6'},mLogo(cur.method),'QRIS '+mName(cur.method)),q,
   E('div',{s:'font-size:13px;color:#a6abd6;margin-bottom:10px',t:t('Scan dengan aplikasi QRIS apa saja (GoPay, DANA, OVO, m-banking). Nominal harus pas sampai digit terakhir. Berlaku 15 menit. Token otomatis muncul setelah bayar.','Scan with any QRIS app. The amount must match exactly. Valid for 15 minutes. Your token appears automatically once paid.')}),
   proofRow(),E('button',{type:'button',c:'gh',t:t('← Pilih paket lain','← Pick another plan'),onclick:()=>{pid++;LS.removeItem('ac_order');view='plans';cur=null;say('');render()}}))}
 const cpTok=async b=>{const x=shownTok;let ok=false;try{await navigator.clipboard.writeText(x);ok=true}catch(e){}if(!ok)try{const a=document.createElement('textarea');a.value=x;a.style.cssText='position:fixed;opacity:0';document.body.appendChild(a);a.select();ok=document.execCommand('copy');a.remove()}catch(e){}if(!ok)return prompt('Copy:',x);const o=b.textContent;b.textContent=t('Tersalin ✅','Copied ✅');setTimeout(()=>b.textContent=o,1800)};
