@@ -42,9 +42,20 @@ function vtt(t){const o=[];let last='';for(const blk of t.split(/\n\n+/)){const 
   for(let j=i;j<W.length&&W[j].t0<y+20;j++)if(bd(j))return{...k,end:pad(j)};
   for(let j=i-1;j>=0&&W[j].t0>y-20;j--)if(bd(j)&&pad(j)>=x+min&&pad(j)>x+3)return{...k,end:pad(j)};
   return k})}
+/*freeai*/const FREEMARK='ARKAEL-GRATIS',isFree=k=>String(k||'').trim().toUpperCase()===FREEMARK,
+ freeKeys=()=>{const e=process.env;return[...String(e.GEMINI_KEYS||'').split(','),e.GEMINI_KEY,e.GEMINI_KEY_2,e.GEMINI_KEY_3,e.GEMINI_KEY_4,e.GEMINI_KEY_5,e.GEMINI_API_KEY].map(x=>String(x||'').trim()).filter((x,i,a)=>x&&a.indexOf(x)===i)},
+ FU={},FT={d:'',n:0},freeModel=()=>process.env.FREE_MODEL||process.env.AI_MODEL||'gemini-3.5-flash-lite',
+ freeGate=(q,provider)=>{if(!freeKeys().length)throw new Error('Kunci gratis belum tersedia. Pakai API key sendiri.');if(provider!=='gemini')throw new Error('Kunci gratis hanya untuk mesin Gemini. Pilih Gemini, atau pakai API key sendiri.');
+  const d=new Date(Date.now()+7*36e5).toISOString().slice(0,10),ip=String(q.headers['cf-connecting-ip']||String(q.headers['x-forwarded-for']||'').split(',')[0]||q.ip||'x').trim();
+  if(FT.d!==d){FT.d=d;FT.n=0;for(const k in FU)delete FU[k]}
+  if(FT.n>=(+process.env.FREE_DAILY||200))throw new Error('Jatah kunci gratis hari ini sudah habis untuk semua pengguna. Coba besok atau pakai API key sendiri.');
+  if((FU[ip]||0)>=(+process.env.FREE_PER_IP||3))throw new Error('Jatah kunci gratis kamu hari ini habis ('+(+process.env.FREE_PER_IP||3)+'x). Coba besok atau pakai API key sendiri.');
+  FU[ip]=(FU[ip]||0)+1;FT.n++},
+ aiX=async(p,key,model,prompt,base)=>{if(!isFree(key))return ai(p,key,model,prompt,base);const ks=freeKeys();let last;for(let i=0;i<ks.length;i++){try{return await ai('gemini',ks[i],freeModel(),prompt)}catch(e){last=e;if(!/429|403|401|quota|RESOURCE_EXHAUSTED|API key|UNAVAILABLE|503|500/i.test(String(e.message)))break;console.log('[free-ai] kunci #'+(i+1)+' gagal, coba kunci lain')}}throw new Error('Kunci gratis sedang sibuk. Coba lagi sebentar atau pakai API key sendiri.')};
+app.get('/api/free-ai',(q,r)=>r.json({on:freeKeys().length>0,per:+process.env.FREE_PER_IP||3}));
 app.post('/api/analyze',async(q,r)=>{try{
  const{url,provider,key,model,dur,query,lang}=q.body;
- if(!okUrl(url))throw new Error('URL tidak valid');if(!key)throw new Error('API key kosong');
+ if(!okUrl(url))throw new Error('URL tidak valid');if(!key)throw new Error('API key kosong');if(isFree(key))freeGate(q,provider);
  const info=JSON.parse(await sh('yt-dlp',['-J','--no-playlist','--',url]));
  const f='s_'+id();
  try{await sh('yt-dlp',['--skip-download','--write-subs','--write-auto-subs','--sub-langs','id.*,en.*','--sub-format','vtt','--no-playlist','-o',path.join(OUT,f),'--',url])}catch(e){}
@@ -59,7 +70,7 @@ app.post('/api/analyze',async(q,r)=>{try{
  const fix=a=>a.map(k=>{let x=Math.max(0,+k.start||0),y=+k.end||0;const min=long?(+dur||420):+dur>=60?Math.max(65,+dur):0;if(y-x<min){y=x+min;if(vd&&y>vd){y=vd;x=Math.max(0,y-min)}}return{...k,start:x,end:y}}).filter(k=>k.end>k.start);
  const wajib=+dur>=60&&!long?` Setiap klip WAJIB berdurasi minimal ${Math.max(65,+dur)} detik.`:'';
  const prompt=`Kamu editor klip viral TikTok/Shorts. Video: "${info.title}" (durasi ${mm(info.duration||0)}).\nBagian paling sering diputar ulang: ${hm||'tidak ada data'}.\n${query?'Cari momen: '+query+'\n':''}Transkrip:\n${tr.slice(0,200000)||'(tidak ada transkrip)'}\n\nPilih ${jumlah}, tiap klip sekitar ${d}, tanpa tumpang tindih. Info channel: ${info.channel||info.uploader||'-'}. Tag video: ${(info.tags||[]).slice(0,15).join(', ')||'-'}.\nBalas HANYA JSON: {"clips":[{"start":detik,"end":detik,"title":"judul singkat","reason":"alasan singkat","title_en":"short title","reason_en":"short reason","score":1-10}],"hashtags":["#tag1","#tag2"]}. Isi hashtags dengan ${hn} hashtag yang cocok dengan niche channel dan isi video untuk TikTok/Shorts/Reels, campur yang luas dan spesifik, tanpa spasi. WAJIB: title dan reason SELALU dalam bahasa Indonesia, title_en dan reason_en SELALU dalam bahasa Inggris, apa pun bahasa transkripnya.`;
- const txt=await ai(provider,key,model,prompt+aturan+wajib+(mode==='podcast'?'\n\nAkhir (end) setiap klip WAJIB tepat setelah kalimat terakhir selesai diucapkan. Jangan pernah memotong pembicara di tengah kalimat atau tengah cerita; lebih baik klip sedikit lebih panjang.':'')+hookP(plat),q.body.base);
+ const txt=await aiX(provider,key,model,prompt+aturan+wajib+(mode==='podcast'?'\n\nAkhir (end) setiap klip WAJIB tepat setelah kalimat terakhir selesai diucapkan. Jangan pernah memotong pembicara di tengah kalimat atau tengah cerita; lebih baik klip sedikit lebih panjang.':'')+hookP(plat),q.body.base);
  /*tags*/{const o=JSON.parse(txt.match(/\{[\s\S]*\}/)[0]);r.json({title:info.title,channel:info.channel||info.uploader||'',clips:endSnap(fix(o.clips||[]),WD,long?(+dur||420):+dur>=60?Math.max(65,+dur):0),hashtags:fixTags(o.hashtags,plat)})}}catch(e){r.status(500).json({error:e.message})}});
 app.post('/api/frame',async(q,r)=>{try{const{url,t}=q.body;if(!okUrl(url))throw new Error('URL tidak valid');
  const nm='f_'+id(),v=path.join(OUT,nm+'.mp4'),s=Math.max(0,Math.floor(+t||0));
