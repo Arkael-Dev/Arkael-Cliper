@@ -36,6 +36,24 @@ app.post('/api/upload',(q,r)=>{const name=upSafe(decodeURIComponent(String(q.que
    const dur=+o.format.duration||0;if(!dur)throw new Error('bukan video');
    fs.writeFileSync(path.join(UP,uid+'.json'),JSON.stringify({id:uid,name,ext,dur,size}));
    r.json({file:'upload:'+uid,name,dur,size})}catch(e){fail(400,'File bukan video yang valid.')}})});
+/*wmfile*/const WMMAX=5*1024*1024,WMEXT={png:1,jpg:1,jpeg:1,webp:1};
+const wmGet=u=>{const m=String(u||'').match(/^wm:(w_[a-z0-9]+)$/);if(!m)return null;
+ try{const meta=JSON.parse(fs.readFileSync(path.join(UP,m[1]+'.json'),'utf8'));const file=path.join(UP,m[1]+'.'+meta.ext);
+  if(!fs.existsSync(file))return null;return{...meta,file}}catch(e){return null}};
+app.post('/api/wm',(q,r)=>{const name=upSafe(decodeURIComponent(String(q.query.name||'logo.png'))),ext=(name.split('.').pop()||'png').toLowerCase();
+ if(!WMEXT[ext])return r.status(400).json({error:'Format logo tidak didukung (PNG/JPG/WebP).'});
+ const wid='w_'+id(),file=path.join(UP,wid+'.'+ext),ws=fs.createWriteStream(file);let size=0,dead=false;
+ const fail=(c,m)=>{if(dead)return;dead=true;try{ws.destroy()}catch(e){}try{fs.unlinkSync(file)}catch(e){}if(!r.writableEnded)r.status(c).json({error:m})};
+ q.on('data',c=>{size+=c.length;if(size>WMMAX)fail(413,'Logo terlalu besar (maks 5 MB).')});
+ q.on('error',()=>fail(500,'Upload terputus.'));ws.on('error',()=>fail(500,'Gagal menyimpan logo.'));
+ q.pipe(ws);
+ ws.on('finish',async()=>{if(dead)return;try{const pr=await probe(file);if(!(pr.w>0&&pr.h>0))throw new Error('bukan gambar');
+   fs.writeFileSync(path.join(UP,wid+'.json'),JSON.stringify({id:wid,name,ext,w:pr.w,h:pr.h,size}));
+   r.json({file:'wm:'+wid,name,w:pr.w,h:pr.h,size})}catch(e){fail(400,'File bukan gambar yang valid.')}})});
+app.get('/api/wmfile/:id',(q,r)=>{const m=String(q.params.id||'').match(/^(w_[a-z0-9]+)$/);if(!m)return r.status(404).end();
+ try{const meta=JSON.parse(fs.readFileSync(path.join(UP,m[1]+'.json'),'utf8'));const file=path.join(UP,m[1]+'.'+meta.ext);
+  if(!fs.existsSync(file))return r.status(404).end();
+  r.type({png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',webp:'image/webp'}[meta.ext]||'image/png');r.sendFile(file)}catch(e){r.status(404).end()}});
 app.get('/api/health',(q,r)=>r.json({ok:true}));
 async function customUrl(base){let x;try{x=new URL(String(base||'').trim().replace(/\/+$/,'').replace(/\/chat\/completions$/,'')+'/chat/completions')}catch(e){throw new Error('Base URL tidak valid')}
  if(x.protocol!=='https:'||x.port)throw new Error('Base URL harus https tanpa port khusus');
@@ -307,7 +325,8 @@ function podGraph(c){const P=c._pod;let g;
  else g=graph({...c,_pod:null}).replace(/\[v\]$/,'[b]');
  return g+';'+(P.ass?`[b]ass=filename=${P.ass}:fontsdir=${PFONT}[v]`:'[b]null[v]')}
 /*wm*/const WMF=path.join(__dirname,'public','watermark.png');
-const wmOn=c=>!!c&&c.wm!==false&&fs.existsSync(WMF);
+const wmFile=c=>{const w=c&&c.wmfile?wmGet(c.wmfile):null;return w?w.file:WMF};
+const wmOn=c=>!!c&&c.wm!==false&&fs.existsSync(wmFile(c));
 function wmGraph(c,g){const wide=c&&c.out==='wide',w=wide?300:400,mx=c&&isFinite(+c.wmx)?Math.max(0,Math.min(1,+c.wmx)):1,my=c&&isFinite(+c.wmy)?Math.max(0,Math.min(1,+c.wmy)):.99,p=`(W-w)*${mx}:(H-h)*${my}`;
  return g.replace(/\[v\]$/,'[v0]')+`;[1:v]scale=${w}:-1,format=rgba[wm];[v0][wm]overlay=${p}:format=auto[v]`}
 app.post('/api/render',(q,r)=>{const{url,start,end,cfg}=q.body;if(!upGet(url)&&!okUrl(url))return r.status(400).json({error:'URL tidak valid'});
@@ -328,7 +347,7 @@ app.post('/api/render',(q,r)=>{const{url,start,end,cfg}=q.body;if(!upGet(url)&&!
   let fc=wmOn(cfg)?wmGraph(cfg,graph(cfg||{})):graph(cfg||{});if(cfg&&cfg.aud==='cepat')fc=fc.replace(/\[v\]$/,'[vf]')+';[vf]setpts=PTS/1.05[v]';
   const mute=!!(cfg&&(cfg.mute||cfg.aud==='bisu')),cepat=!!(cfg&&cfg.aud==='cepat'&&!mute),eo=encOpt(cfg||{});if(mute){const bi=eo.indexOf('-b:a');if(bi>=0)eo.splice(bi,2)}
   if(mute||cepat||(cfg&&cfg.flip))jlog(j,'Mode aman hak cipta: '+[cepat?'audio cepat 1.05x':null,mute?'audio dibisukan':null,cfg&&cfg.flip?'video dicerminkan':null].filter(Boolean).join(' + '));
-  await runp(j,'ffmpeg',['-y','-nostats','-progress','pipe:1','-i',v,...(wmOn(cfg)?['-i',WMF]:[]),'-filter_complex',fc,'-map','[v]',...(!mute?['-map','0:a?']:[]),'-c:v','libx264','-preset','veryfast',...eo,'-pix_fmt','yuv420p',...(mute?['-an']:['-c:a','aac',...(cepat?['-af','atempo=1.05']:[])]),'-movflags','+faststart',o],(l,isErr)=>{
+  await runp(j,'ffmpeg',['-y','-nostats','-progress','pipe:1','-i',v,...(wmOn(cfg)?['-i',wmFile(cfg)]:[]),'-filter_complex',fc,'-map','[v]',...(!mute?['-map','0:a?']:[]),'-c:v','libx264','-preset','veryfast',...eo,'-pix_fmt','yuv420p',...(mute?['-an']:['-c:a','aac',...(cepat?['-af','atempo=1.05']:[])]),'-movflags','+faststart',o],(l,isErr)=>{
    if(isErr)return;let m;
    if(m=l.match(/^out_time_(?:us|ms)=(\d+)/)){const sec=+m[1]/1e6;J.pct=Math.max(J.pct,Math.min(99,Math.round(45+55*Math.min(1,sec/T))));J.line='Render '+sec.toFixed(1)+'s / '+T+'s'+(J.speed?' - kecepatan '+J.speed:'');J.last=Date.now()}
    else if(m=l.match(/^speed=\s*(\S+)/)){J.speed=m[1];J.last=Date.now()}});
