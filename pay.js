@@ -323,11 +323,7 @@ module.exports=function(app,jobs){
  /*Akses Pro: API key berbayar untuk ArkaelRouter (/v1). Key dibuat di settle(), masa berlaku = paket.
   Paket 1 klip: maks 20 panggilan API. Paket lain: tanpa batas jumlah selama masa aktif, maks 30/menit per key.*/
  app.locals.proKey=k=>{const o=byApiKey(k);if(!o)return null;if(!lim('pro:'+k,30))return{limited:'rate'};if(PLANS[o.plan].clips&&(o.apiUsed||0)>=20)return{limited:'quota'};o.apiUsed=(o.apiUsed||0)+1;save();return{order:o}};
- /*fitur 3/4/5: helper untuk server.js — akses token, identitas render, notifikasi Telegram*/
- app.locals.payAccess=q=>access(q);
- app.locals.payIsDev=q=>isDev(q);
- app.locals.payOn=()=>ON;
- app.locals.whoKey=q=>{const o=access(q);if(o)return 'tok:'+o.tok;if(isDev(q))return 'dev';return 'free:'+iph(q)};
+ /*fitur 5: helper notifikasi Telegram render selesai untuk server.js*/
  app.locals.notifyRender=(q,file)=>{try{
   let o=q._order||null;
   if(!o&&isDev(q))o=Object.values(O).find(x=>x.dev&&x.st==='paid'&&x.exp>Date.now())||null;

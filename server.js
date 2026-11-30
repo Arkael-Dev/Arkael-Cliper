@@ -385,7 +385,6 @@ function wmGraph(c,g){const wide=c&&c.out==='wide',w=wide?300:400,mx=c&&isFinite
  return g.replace(/\[v\]$/,'[v0]')+`;[1:v]scale=${w}:-1,format=rgba[wm];[v0][wm]overlay=${p}:format=auto[v]`}
 app.post('/api/render',(q,r)=>{const{url,start,end,cfg}=q.body;if(!upGet(url)&&!okUrl(url))return r.status(400).json({error:'URL tidak valid'});
  const j=id();jobs[j]=mkjob();r.json({id:j});
- const whoK=app.locals.whoKey?app.locals.whoKey(q):null;/*hitung SEKARANG: socket client bisa sudah tertutup saat render selesai (menit kemudian), ipOf(q) jadi kosong*/
  (async()=>{const J=jobs[j],v=path.join(OUT,'v_'+j+'.mp4'),o=path.join(OUT,'clip_'+j+'.mp4');try{
   const s=Math.floor(+start),e=Math.max(s+2,Math.ceil(+end)),T=e-s;
   if(cfg)cfg._dur=T;const q720=!!(cfg&&cfg.q==='720');
@@ -410,7 +409,6 @@ app.post('/api/render',(q,r)=>{const{url,start,end,cfg}=q.body;if(!upGet(url)&&!
   if(cfg&&cfg.cover)await mkCover(j,J,v,cfg,T);
   try{fs.unlinkSync(v)}catch(x){}
   J.status='done';J.pct=100;J.line='';J.file='/out/clip_'+j+'.mp4';
-  try{recordRender(whoK,J.file)}catch(x){}
   try{app.locals.notifyRender&&app.locals.notifyRender(q,J.file)}catch(x){}
   jlog(j,J.warn?'Selesai, tapi TANPA subtitle (lihat peringatan).':'Selesai. File siap diunduh.');if(J.warn)errlog.job(j,'render-warn',{url,start:s0(start),end:s0(end),cfg})
  }catch(x){try{fs.unlinkSync(v)}catch(y){}J.status='error';J.error=x.message;jlog(j,'GAGAL: '+x.message);errlog.job(j,'render',{url,start:s0(start),end:s0(end),cfg})}})()});
@@ -444,45 +442,6 @@ app.post('/api/capwords',async(q,r)=>{try{
  const out={words:words.map(w=>({t0:+w.t0.toFixed(2),t1:+w.t1.toFixed(2),w:String(w.w)}))};
  CAPC.set(key,out);if(CAPC.size>30)CAPC.delete(CAPC.keys().next().value);
  r.json(out)}catch(x){r.status(500).json({error:String(x.message||x).slice(0,200)})}});
-/*fitur 3: antrean banyak video — maks 3, hanya pembeli paket (token aktif) atau developer.
- Server kerjakan satu-satu lewat /api/analyze yang sama (panggil internal), jadi tidak ada duplikasi
- logika analisis dan VPS tidak overload. IP asli diteruskan supaya jatah gratis tetap dihitung per pengguna.*/
-app.post('/api/batch',async(q,r)=>{
- const b=q.body||{},urls=[...new Set((Array.isArray(b.urls)?b.urls:[]).map(x=>String(x||'').trim()).filter(Boolean))];
- if(!urls.length||urls.length>3)return r.status(400).json({error:'Antrean maksimal 3 video.'});
- if(urls.some(u=>!okUrl(u)))return r.status(400).json({error:'URL tidak valid. Antrean hanya untuk link video (YouTube/Twitch/Drive), bukan file upload.'});
- const canBatch=!app.locals.payOn||!app.locals.payOn()||(app.locals.payIsDev&&app.locals.payIsDev(q))||(app.locals.payAccess&&app.locals.payAccess(q));
- if(!canBatch)return r.status(402).json({error:'Antrean hanya untuk pembeli paket. Beli paket dulu, lalu aktifkan token.'});
- if(!b.key)return r.status(400).json({error:'API key kosong'});
- const j=id();jobs[j]=mkjob();r.json({id:j});
- const J=jobs[j],cip=String(q.headers['cf-connecting-ip']||String(q.headers['x-forwarded-for']||'').split(',')[0]||q.ip||'');
- (async()=>{const all=[],vids=[];
-  for(let i=0;i<urls.length;i++){const u=urls[i];J.stage='analyze';J.pct=Math.round(i/urls.length*100);J.line='Video '+(i+1)+'/'+urls.length;J.last=Date.now();jlog(j,'Menganalisis video '+(i+1)+'/'+urls.length+' ...');
-   try{
-    const rr=await fetch('http://127.0.0.1:3000/api/analyze',{method:'POST',headers:{'Content-Type':'application/json','x-forwarded-for':cip},body:JSON.stringify({...b,url:u})});
-    const jj=await rr.json();if(!rr.ok)throw new Error(jj.error||'Error');
-    let res=null;for(;;){await new Promise(s=>setTimeout(s,2000));const qq=await(await fetch('http://127.0.0.1:3000/api/job/'+jj.id)).json();if(qq.status==='done'){res=qq.result;break}if(qq.status==='error')throw new Error(qq.error);J.last=Date.now()}
-    const clips=(res.clips||[]).map(k=>({...k,u,vt:res.title||''}));
-    all.push(...clips);vids.push({url:u,title:res.title||'',channel:res.channel||'',clips});
-    jlog(j,'Video '+(i+1)+' selesai: '+clips.length+' klip');
-   }catch(x){vids.push({url:u,title:'',channel:'',clips:[],error:String(x.message||x).slice(0,200)});jlog(j,'Video '+(i+1)+' gagal: '+String(x.message||x).slice(0,120))}
-   J.last=Date.now()}
-  J.status='done';J.pct=100;J.line='';J.result={videos:vids,clips:all,hashtags:[]};
-  jlog(j,'Antrean selesai: '+all.length+' klip dari '+urls.length+' video.')})()});
-/*fitur 4: unduh semua hasil render sekaligus (ZIP) — dari daftar render pengguna sendiri (token/dev/IP),
- file masih ada di server (~1 jam). ZIP dibuat dengan python3 (stdlib) atau `zip` sebagai cadangan.*/
-const RF=path.join(__dirname,'data','renders.json');let RFD={};try{RFD=JSON.parse(fs.readFileSync(RF,'utf8'))}catch(e){}
-const saveRF=()=>{try{fs.mkdirSync(path.join(__dirname,'data'),{recursive:true});fs.writeFileSync(RF,JSON.stringify(RFD))}catch(e){}};
-function recordRender(key,file){if(!key||!file)return;const arr=(RFD[key]||[]).filter(x=>x.file!==file);arr.push({file,t:Date.now()});RFD[key]=arr.slice(-20);saveRF()}
-app.get('/api/zip',async(q,r)=>{try{
- const key=app.locals.whoKey?app.locals.whoKey(q):('ip:'+String(q.ip||''));
- const list=(RFD[key]||[]).filter(x=>/^\/out\/clip_[a-z0-9]+\.mp4$/.test(x.file)&&Date.now()-x.t<3600e3&&fs.existsSync(path.join(OUT,path.basename(x.file))));
- if(!list.length)return r.status(404).json({error:'Belum ada klip hasil render di server (hasil dihapus ~1 jam setelah render). Render dulu, lalu unduh ZIP.'});
- const zp=path.join(OUT,'zip_'+id()+'.zip'),abs=list.map(x=>path.join(OUT,path.basename(x.file)));let ok=false;
- try{await sh('python3',['-c','import zipfile,sys;z=zipfile.ZipFile(sys.argv[1],"w",zipfile.ZIP_DEFLATED);[z.write(p,p.split("/")[-1]) for p in sys.argv[2:]];z.close()',zp,...abs]);ok=true}catch(e){}
- if(!ok){try{await sh('zip',['-j','-q',zp,...abs]);ok=true}catch(e){}}
- if(!ok||!fs.existsSync(zp))return r.status(500).json({error:'Gagal membuat ZIP di server.'});
- r.download(zp,'klip-arkael.zip',()=>{try{fs.unlinkSync(zp)}catch(e){}})}catch(e){r.status(500).json({error:String(e.message||e).slice(0,200)})}});
 app.get('/api/jobx/:id',(q,r)=>{const J=jobs[q.params.id];if(!J)return r.json({status:'error',error:'Server baru restart (update), proses terputus. Tekan Render klip lagi. / Server just restarted, press Render again.',pct:0,idle:0,el:0,log:[]});
  r.json({status:J.status,stage:J.stage,pct:J.pct,line:J.line,log:(J.log||[]).slice(-14),idle:Math.round((Date.now()-J.last)/1000),el:Math.round((Date.now()-J.t0)/1000),file:J.file,error:J.error,ps:J.ps,warn:J.warn,cover:J.cover})});
 app.listen(3000,'127.0.0.1',()=>console.log('Web jalan di port 3000'));

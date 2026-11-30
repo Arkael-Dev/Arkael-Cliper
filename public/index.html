@@ -527,7 +527,7 @@ input,select,#msel{border-color:#8d6bff59!important;background-color:#070520cc!i
 .logo span{display:none}
 @media(max-width:480px){.logo{width:82px!important;height:62px!important}h1{font-size:24px}.brand{gap:8px}}
 </style>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Outfit:wght@600;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
 <style id="premium">
 :root{--ln:rgba(148,163,216,.16);--mu:#98a2c3;--ink:#eef1fb;--ac:#7c5cff;--card:rgba(17,24,48,.72)}
 body{background:radial-gradient(70% 40% at 80% 0,rgba(124,92,255,.14),transparent 70%),#080c1a!important;background-attachment:fixed!important;font-family:Inter,system-ui,sans-serif;font-size:14px}
@@ -699,14 +699,12 @@ ui();
 #capov .cw.on{background:#FFC21A;color:#000;text-shadow:none}
 #hookov{position:absolute;left:0;right:0;top:11%;text-align:center;pointer-events:none;padding:0 24px;font-weight:800;font-size:clamp(15px,3.8vw,24px);line-height:1.3;color:#FFC21A;text-shadow:0 2px 8px rgba(0,0,0,.9);text-transform:uppercase}
 #capnote{font-size:12px;color:var(--mu);text-align:center;margin-top:6px}
-#clips .clip .vt{display:block;font-size:12px;color:var(--mu);margin:2px 0}
-#zipall{margin-top:8px}
 </style>
 <script id="fitur7js">(()=>{
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
-/*teks bilingual (fitur 1-7)*/
-Object.assign(T.id,{fxh:"Efek video",fxz:"Zoom",fxzl:"Zoom lambat",fxc:"Filter warna",fxn:"Mati",fxwarm:"Hangat",fxcool:"Dingin",fxbw:"Hitam-putih",fxvivid:"Vivid",fxf:"Fade",fxfade:"Fade in/out",qh:"Kualitas render",q720:"720p (cepat)",q1080:"1080p (tajam)",trimh:"Potong klip",trims:"Mulai (detik)",trime:"Akhir (detik)",batchh:"Antrean banyak video (paket)",batchp:"Tempel sampai 3 link video, satu per baris. Server mengerjakan satu-satu supaya VPS tidak overload.",batchgo:"Cari klip antrean",batchneed:"Isi 1–3 link video.",batchrun:"Antrean berjalan…",zip:"Unduh semua klip (ZIP)",zipnone:"Belum ada klip hasil render di server.",capnote:"Caption pratinjau: teks asli — hasil render diterjemahkan ke Bahasa Indonesia."});
-Object.assign(T.en,{fxh:"Video effects",fxz:"Zoom",fxzl:"Slow zoom",fxc:"Colour filter",fxn:"Off",fxwarm:"Warm",fxcool:"Cool",fxbw:"Black & white",fxvivid:"Vivid",fxf:"Fade",fxfade:"Fade in/out",qh:"Render quality",q720:"720p (fast)",q1080:"1080p (sharp)",trimh:"Trim clip",trims:"Start (sec)",trime:"End (sec)",batchh:"Batch queue (package)",batchp:"Paste up to 3 video links, one per line. The server works through them one by one so the VPS does not overload.",batchgo:"Find clips in queue",batchneed:"Enter 1–3 video links.",batchrun:"Queue running…",zip:"Download all clips (ZIP)",zipnone:"No rendered clips on the server yet.",capnote:"Preview captions: original text — the render translates them to Indonesian."});
+/*teks bilingual (efek, caption, potong, kualitas)*/
+Object.assign(T.id,{fxh:"Efek video",fxz:"Zoom",fxzl:"Zoom lambat",fxc:"Filter warna",fxn:"Mati",fxwarm:"Hangat",fxcool:"Dingin",fxbw:"Hitam-putih",fxvivid:"Vivid",fxf:"Fade",fxfade:"Fade in/out",qh:"Kualitas render",q720:"720p (cepat)",q1080:"1080p (tajam)",trimh:"Potong klip",trims:"Mulai (detik)",trime:"Akhir (detik)",capnote:"Caption pratinjau: teks asli — hasil render diterjemahkan ke Bahasa Indonesia."});
+Object.assign(T.en,{fxh:"Video effects",fxz:"Zoom",fxzl:"Slow zoom",fxc:"Colour filter",fxn:"Off",fxwarm:"Warm",fxcool:"Cool",fxbw:"Black & white",fxvivid:"Vivid",fxf:"Fade",fxfade:"Fade in/out",qh:"Render quality",q720:"720p (fast)",q1080:"1080p (sharp)",trimh:"Trim clip",trims:"Start (sec)",trime:"End (sec)",capnote:"Preview captions: original text — the render translates them to Indonesian."});
 st.fxz=st.fxz||"none";st.fxc=st.fxc||"none";st.fxf=st.fxf||"none";st.q=st.q||"1080";
 /* ---- fitur 1 + 7: efek & kualitas di bagian Layout ---- */
 const fx=document.createElement("div");fx.id="fx";
@@ -755,49 +753,11 @@ pvv.addEventListener("timeupdate",()=>{const t=capOff+pvv.currentTime;
  capov.innerHTML=ch.map(x=>'<span class="cw'+(x===w?' on':'')+'">'+esc(x.w)+'</span>').join(" ")});
 new MutationObserver(()=>{wrap.style.display=pvv.hidden?"none":"";if(pvv.hidden){capov.innerHTML="";hookov.textContent=""}}).observe(pvv,{attributes:true,attributeFilter:["hidden"]});
 new MutationObserver(()=>{syncTrim();scheduleCap()}).observe($("#pvl"),{childList:true,characterData:true,subtree:true});
-/* ---- fitur 3: antrean banyak video ---- */
-const batch=document.createElement("div");batch.id="batchbox";batch.hidden=true;
-batch.style.cssText="margin-top:12px;padding:12px;border:1px dashed var(--ln);border-radius:12px";
-batch.innerHTML='<b data-t="batchh"></b><p style="font-size:12px;color:var(--mu);margin:6px 0" data-t="batchp"></p><textarea id="batchurls" rows="3" style="width:100%;padding:10px;border-radius:10px;border:1px solid var(--ln);background:#05061299;color:#fff;font:inherit" placeholder="https://youtube.com/watch?v=…"></textarea><button id="batchgo" class="big" type="button" data-t="batchgo"></button><div id="batchmsg" class="msg"></div>';
-$("#url").closest("section").append(batch);
-const bmsg=(t,e)=>{const m=$("#batchmsg");m.textContent=t||"";m.className="msg"+(e?" err":"")};
-fetch("/api/me",{cache:"no-store"}).then(r=>r.json()).then(m=>{if(m.access||m.dev)batch.hidden=false}).catch(()=>{});
-$("#batchgo").onclick=async()=>{const urls=$("#batchurls").value.split("\n").map(s=>s.trim()).filter(Boolean);
- if(!urls.length||urls.length>3)return bmsg(T[c.lang].batchneed,1);
- bmsg(T[c.lang].batchrun);$("#clips").innerHTML="";$("#lay").hidden=true;pv.hidden=true;
- try{const r=await fetch("/api/batch",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({urls,provider:c.provider,key:c.key,model:c.model,dur:c.dur,count:Math.min(60,+c.cnt||0)||"",query:$("#q").value,base:c.base,lang:c.lang,plat:c.plat,mode:c.mode})});
-  const j=await r.json();if(!r.ok)throw new Error(j.error||"Error");
-  lsSet("ac_job",{kind:"batch",id:j.id,ts:Date.now()});const t0=Date.now();
-  for(;;){await new Promise(s=>setTimeout(s,2000));const q=await(await fetch("/api/job/"+j.id)).json();
-   if(q.status==="done"){lsSet("ac_job",null);const res=q.result;showClips({title:"Antrean: "+res.videos.length+" video · "+res.clips.length+" klip",channel:"",clips:res.clips,hashtags:[]},urls[0]);bmsg("");break}
-   if(q.status==="error"){lsSet("ac_job",null);throw new Error(q.error)}
-   bmsg((q.line||T[c.lang].batchrun)+" · "+Math.round((Date.now()-t0)/1000)+"s")}
- }catch(e){lsSet("ac_job",null);bmsg(e.message,1)}};
-/* lanjutkan antrean setelah refresh */
-(async()=>{const job=lsGet("ac_job");if(!job||job.kind!=="batch"||!job.ts||Date.now()-job.ts>=55*60*1000)return;
- bmsg(T[c.lang].batchrun);
- try{for(;;){await new Promise(s=>setTimeout(s,2000));const q=await(await fetch("/api/job/"+job.id)).json();
-  if(q.status==="done"){lsSet("ac_job",null);const res=q.result;showClips({title:"Antrean: "+res.videos.length+" video · "+res.clips.length+" klip",channel:"",clips:res.clips,hashtags:[]},(res.videos[0]||{}).url||"");bmsg("");break}
-  if(q.status==="error")throw new Error(q.error)}}
- catch(e){lsSet("ac_job",null);bmsg(e.message,1)}})();
-/* ---- fitur 4: unduh semua klip (ZIP) ---- */
-const zipBtn=document.createElement("button");zipBtn.id="zipall";zipBtn.type="button";zipBtn.className="big";zipBtn.style.cssText="margin-top:8px";
-$("#dl2").after(zipBtn);
-zipBtn.onclick=async()=>{try{const r=await fetch("/api/zip");if(!r.ok){const j=await r.json().catch(()=>({}));throw new Error(j.error||T[c.lang].zipnone)}
- const blob=await r.blob(),a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="klip-arkael.zip";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000)}
- catch(e){msg(e.message,1)}};
-/* klip hasil antrean: tampilkan judul video & pakai link videonya saat dipilih */
-const _showClips=showClips;
-showClips=function(d,url){_showClips(d,url);if(!d||!d.clips)return;
- $$("#clips .clip").forEach((el,i)=>{const k=(d.clips||[])[i];if(k&&k.vt&&!el.querySelector(".vt")){const s=document.createElement("span");s.className="vt";s.textContent="🎬 "+k.vt;el.insertBefore(s,el.querySelector("p"))}})};
-document.addEventListener("click",e=>{const b=e.target.closest("#clips .clip button,#clips .clip .pbtn");if(!b)return;
- const i=+(b.dataset.i??b.dataset.p),k=clips[i];if(!k||!k.u)return;
- url0=k.u;const u=$("#url");if(u)u.value=k.u;
- c.tab=k.u.includes("twitch.tv")?"tw":k.u.includes("drive.google")?"gd":"yt";save()},true);
+/* fitur 3 (antrean) & 4 (ZIP) dihapus 1 Des 2026 atas permintaan user — render tetap satu video, satu proses */
 /* sinkronisasi label saat bahasa/keadaan berubah */
 const _ui7=ui;ui=function(){_ui7();syncTrim();
  const s=$("#trimS"),e=$("#trimE");if(s)s.placeholder=T[c.lang].trims;if(e)e.placeholder=T[c.lang].trime;
- zipBtn.textContent="⬇ "+T[c.lang].zip;syncCapnote();syncLbl()};
+ syncCapnote();syncLbl()};
 ui();
 })();</script>
 <style id="rapih">
@@ -858,7 +818,7 @@ const FQ=()=>{const id=c.lang!=="en",L=(a,b)=>id?a:b,who=(bot?lnk(bot)+L(" atau 
  [L("Bagaimana caption diterjemahkan?","How are captions translated?"),'<ul><li>'+L('Caption diterjemahkan ke Bahasa Indonesia oleh AI (Gemini) dengan konteks kalimat utuh, jadi hasilnya lebih natural daripada terjemahan kata per kata. Kalau AI tidak tersedia, sistem memakai Google Translate.','Captions are translated to Indonesian by AI (Gemini) using full-sentence context, so the result reads more naturally than word-by-word translation. If AI is unavailable, the system falls back to Google Translate.')+'</li><li>'+L('Kalau videonya sudah berbahasa Indonesia, caption dibiarkan apa adanya.','If the video is already in Indonesian, the captions are left as they are.')+'</li><li>'+L('Kualitas terjemahan mengikuti kualitas transkrip: kalau ada kata yang salah didengar Whisper, terjemahannya bisa ikut meleset.','Translation quality follows the transcript: if Whisper mishears a word, the translation can miss too.')+'</li></ul>'],
  [L("Berapa jumlah klip yang dicari?","How many clips does it find?"),'<ul><li>'+L('Kolom <b>Jumlah klip</b> kosong: mode Auto, AI memilih sekitar 10 klip (maksimal 5 untuk YouTube panjang).','<b>Number of clips</b> empty: Auto mode, the AI picks about 10 clips (at most 5 for YouTube long).')+'</li><li>'+L('Video panjang seperti podcast atau stream berjam-jam: ketik angka sendiri, misalnya 25 atau 40, supaya semua momen yang cocok ikut terdaftar. Batas 1 sampai 60.','Long videos such as podcasts or multi-hour streams: type your own number, for example 25 or 40, so every fitting moment gets listed. Range 1 to 60.')+'</li><li>'+L('Angka itu target, bukan jaminan. Kalau videonya tidak punya cukup momen bagus atau kamu mengisi <b>Cari momen spesifik</b>, AI boleh memberi lebih sedikit.','The number is a target, not a guarantee. If the video lacks enough good moments, or you fill in <b>Find a specific moment</b>, the AI may return fewer.')+'</li><li>'+L('Semakin banyak klip, semakin lama AI menjawab. Hanya sekitar 2,5 sampai 3 jam pertama transkrip yang dibaca.','More clips means a longer wait for the AI. Only roughly the first 2.5 to 3 hours of the transcript are read.')+'</li></ul>'],
  [L("Bisa ganti font caption?","Can I change the caption font?"),'<ul><li>'+L('Bisa. Setelah memilih klip, cari baris <b>Font</b> di bagian Caption, Hook &amp; Cover lalu tekan salah satu pilihan. Tiap tombol sudah tampil dengan font aslinya, jadi tidak perlu mengetik apa pun.','Yes. After picking a clip, find the <b>Font</b> row under Captions, Hook &amp; Cover and press one of the options. Each button is shown in its own font, so there is nothing to type.')+'</li><li>'+L('Pilihan: Standar (Poppins), Anton, Bebas Neue, Bangers, Archivo Black, dan Lilita One. Font dipakai untuk subtitle per kata, hook, dan cover.','Options: Default (Poppins), Anton, Bebas Neue, Bangers, Archivo Black and Lilita One. The font is used for the word-by-word subtitles, the hook and the cover.')+'</li><li>'+L('Pilihan font diingat di browser ini. Pratinjau sudah menampilkan caption dan hook; kamera ikut baru terlihat setelah render.','Your font choice is remembered in this browser. The preview already shows captions and the hook; camera follow is only visible after rendering.')+'</li></ul>'],
- [L("Efek video, kualitas render, antrean & ZIP","Video effects, render quality, batch queue & ZIP"),'<ul><li>'+L('Di bagian Layout ada <b>Efek video</b>: Zoom lambat (kamera pelan-pelan mendekat), Filter warna (Hangat, Dingin, Hitam-putih, Vivid), dan Fade in/out. Efeknya ringan, aman untuk VPS.','In the Layout section there is <b>Video effects</b>: Slow zoom (the camera slowly moves in), Colour filter (Warm, Cool, Black & white, Vivid) and Fade in/out. These are light effects, safe for the VPS.')+'</li><li>'+L('<b>Kualitas render</b>: 720p (lebih cepat, file lebih kecil) atau 1080p (lebih tajam). Bawaan: 1080p.','<b>Render quality</b>: 720p (faster, smaller file) or 1080p (sharper). Default: 1080p.')+'</li><li>'+L('Di Pratinjau ada tombol <b>Mulai di sini / Akhir di sini</b>, dan di Layout ada kolom <b>Potong klip</b> untuk menggeser awal-akhir klip sebelum render.','In the Preview there are <b>Start here / End here</b> buttons, and in Layout a <b>Trim clip</b> field to nudge the clip start and end before rendering.')+'</li><li>'+L('<b>Antrean</b> (pembeli paket): tempel sampai 3 link video di bagian Sumber video, server mengerjakan satu-satu supaya VPS tidak overload.','<b>Batch queue</b> (package buyers): paste up to 3 video links under Video source and the server works through them one by one so the VPS does not overload.')+'</li><li>'+L('<b>Unduh semua (ZIP)</b>: setelah merender beberapa klip, satu tombol di bawah hasil render mengunduh semuanya sekaligus. Hasil render dihapus server sekitar 1 jam setelah dibuat.','<b>Download all (ZIP)</b>: after rendering several clips, one button under the render result downloads them all at once. Rendered clips are deleted from the server about 1 hour after they are made.')+'</li><li>'+L('Kalau kamu sudah menekan Start di bot Telegram, link hasil render juga dikirim ke chat bot saat render selesai.','If you have pressed Start on the Telegram bot, the render result link is also sent to your bot chat when the render finishes.')+'</li></ul>'],
+ [L("Efek video, kualitas render & potong klip","Video effects, render quality & trim clip"),'<ul><li>'+L('Di bagian Layout ada <b>Efek video</b>: Zoom lambat (kamera pelan-pelan mendekat), Filter warna (Hangat, Dingin, Hitam-putih, Vivid), dan Fade in/out. Efeknya ringan, aman untuk VPS.','In the Layout section there is <b>Video effects</b>: Slow zoom (the camera slowly moves in), Colour filter (Warm, Cool, Black & white, Vivid) and Fade in/out. These are light effects, safe for the VPS.')+'</li><li>'+L('<b>Kualitas render</b>: 720p (lebih cepat, file lebih kecil) atau 1080p (lebih tajam). Bawaan: 1080p.','<b>Render quality</b>: 720p (faster, smaller file) or 1080p (sharper). Default: 1080p.')+'</li><li>'+L('Di Pratinjau ada tombol <b>Mulai di sini / Akhir di sini</b>, dan di Layout ada kolom <b>Potong klip</b> untuk menggeser awal-akhir klip sebelum render.','In the Preview there are <b>Start here / End here</b> buttons, and in Layout a <b>Trim clip</b> field to nudge the clip start and end before rendering.')+'</li><li>'+L('Kalau kamu sudah menekan Start di bot Telegram, link hasil render juga dikirim ke chat bot saat render selesai.','If you have pressed Start on the Telegram bot, the render result link is also sent to your bot chat when the render finishes.')+'</li></ul>'],
  [L("Cermin video dan audio aman hak cipta","Mirror video and copyright-safe audio"),'<ul><li>'+L('<b>Cermin video (flip)</b>: video dicerminkan kiri-kanan seperti kaca. Caption, hook, dan watermark tetap terbaca karena flip hanya diterapkan ke videonya.','<b>Mirror video (flip)</b>: the video is mirrored left-right like a mirror. Captions, hook and watermark stay readable because the flip applies to the video only.')+'</li><li>'+L('<b>Audio aman hak cipta</b>: pilih <b>Normal</b> (audio asli), <b>Cepat 1.05x</b> (sedikit dipercepat, membantu lolos pencocokan audio), atau <b>Bisukan</b> (tanpa suara).','<b>Copyright-safe audio</b>: choose <b>Normal</b> (original audio), <b>Fast 1.05x</b> (slightly sped up, helps dodge audio matching), or <b>Mute</b> (no sound).')+'</li><li>'+L('Tidak ada pilihan yang menjamin 100% bebas klaim hak cipta, karena pencocokan juga melihat gambar. Klip pendek dengan facecam, caption, dan hook sudah lebih aman daripada mengunggah ulang video utuh.','No option guarantees 100% freedom from copyright claims, because matching also looks at the picture. A short clip with facecam, captions and a hook is already safer than re-uploading a whole video.')+'</li></ul>'],
  [L("Bisa pindah posisi watermark?","Can I move the watermark?"),'<ul><li>'+L('Bisa. Di pratinjau 9:16, seret logo watermark ke mana saja. Posisi yang kamu atur dipakai saat render.','Yes. In the 9:16 preview, drag the watermark logo anywhere you like. The position you set is used when rendering.')+'</li><li>'+L('Posisi tidak tersimpan kalau halaman dimuat ulang, jadi atur lagi setiap sesi baru.','The position is not saved when the page reloads, so set it again each new session.')+'</li></ul>'],
  [L("Bisa ganti tema web?","Can I change the site theme?"),'<ul><li>'+L('Bisa. Di bagian bawah web, di bagian <b>Pengaturan</b>, ada pilihan tema: <b>Neon</b> (ungu, bawaan), <b>Terang</b> (putih bersih), <b>Kreator</b> (hitam, limau dan oranye), dan <b>Emas</b> (emas premium).','Yes. At the bottom of the site, under <b>Settings</b>, there is a theme picker: <b>Neon</b> (purple, default), <b>Terang</b> (clean white), <b>Kreator</b> (black, lime and orange), and <b>Emas</b> (premium gold).')+'</li><li>'+L('Pilihan tema tersimpan di browser ini, jadi web tetap memakai tema terakhir saat dibuka lagi.','Your theme choice is saved in this browser, so the site keeps your last theme when you open it again.')+'</li></ul>'],
@@ -1099,6 +1059,178 @@ html[data-theme] #sosmed .sm-copy{color:var(--mu)!important}
 #theme-picker button{display:inline-flex!important;align-items:center;gap:6px}
 #theme-picker button::before{content:""!important;display:inline-block!important;width:14px;height:14px;border-radius:50%;background:var(--sw)!important;flex:none}
 </style>
+<style id="redesign">
+/* ===== Arkael Clipper — Design System (redesign 1 Des 2026) =====
+   Lapisan override TERAKHIR: semua variabel tema didefinisikan ulang di sini
+   supaya ke-4 tema konsisten; komponen di bawah memakai variabel itu.
+   Hanya CSS — tidak ada id/class/JS yang diubah, semua fungsi tetap sama.
+   Prinsip: permukaan datar, satu accent, radius konsisten, bayangan halus,
+   tanpa gradient ramai, tanpa glow, tanpa glassmorphism berlebihan. */
+
+/* --- 1. Variabel tema (menimpa #themes yang datang lebih dulu) --- */
+html[data-theme=neon]{--bg:#0a0b15;--p:#12141f;--card:#12141f;--card2:#181b2a;--ink:#f2f3f8;--mu:#9aa1b8;--ln:#232839;--ac:#8b5cf6;--ac2:#22d3ee;--hot:#f472b6;--cam:#22d3ee;--game:#34d399;--ok:#34d399;--warn:#fbbf24;--err:#f87171;--ng-bg:#0a0b15;--ng-ac:#8b5cf6;--ng-cy:#22d3ee;--ng-ink:#f2f3f8;--ng-mu:rgba(242,243,248,.62);--ng-ln:#2a2f45;--h1a:#a78bfa;--inputbg:#0d0f1a;--chipbg:transparent;--headbg:transparent;--navbg:rgba(10,11,21,.92);--onring:rgba(139,92,246,.4);--glowbtn:transparent;--btntxt:#ffffff;--rad:16px;--brad:10px;--btnsh:0 1px 2px rgba(0,0,0,.4);--btngrad:#7c5cff;--onbg:#7c5cff;--bfont:"Inter",system-ui,sans-serif;--hfont:"Inter",system-ui,sans-serif;--secbg:#12141f;--secbd:#232839;--secsh:0 1px 2px rgba(0,0,0,.35);--logofilter:none;--ring:rgba(139,92,246,.25)}
+html[data-theme=terang]{--bg:#f6f7f9;--p:#ffffff;--card:#ffffff;--card2:#f2f4f7;--ink:#111827;--mu:#5b6472;--ln:#e3e6ec;--ac:#4f46e5;--ac2:#4f46e5;--hot:#4f46e5;--cam:#4f46e5;--game:#16a34a;--ok:#16a34a;--warn:#b45309;--err:#dc2626;--ng-bg:#ffffff;--ng-ac:#4f46e5;--ng-cy:#4f46e5;--ng-ink:#111827;--ng-mu:rgba(17,24,39,.6);--ng-ln:rgba(79,70,229,.25);--h1a:#4f46e5;--inputbg:#ffffff;--chipbg:transparent;--headbg:transparent;--navbg:rgba(255,255,255,.92);--onring:rgba(79,70,229,.3);--glowbtn:transparent;--btntxt:#ffffff;--rad:16px;--brad:10px;--btnsh:0 1px 2px rgba(16,24,40,.08);--btngrad:#4f46e5;--onbg:#4f46e5;--bfont:"Plus Jakarta Sans",sans-serif;--hfont:"Plus Jakarta Sans",sans-serif;--secbg:#ffffff;--secbd:#e3e6ec;--secsh:0 1px 2px rgba(16,24,40,.06);--logofilter:grayscale(1) sepia(1) saturate(3) hue-rotate(200deg) brightness(1.1);--ring:rgba(79,70,229,.18)}
+html[data-theme=creator]{--bg:#0a0a0a;--p:#141414;--card:#141414;--card2:#1e1e1e;--ink:#ffffff;--mu:#a3a3a3;--ln:#262626;--ac:#c8f31d;--ac2:#ff5c28;--hot:#c8f31d;--cam:#c8f31d;--game:#c8f31d;--ok:#c8f31d;--warn:#ff5c28;--err:#ff5c28;--ng-bg:#0a0a0a;--ng-ac:#c8f31d;--ng-cy:#ff5c28;--ng-ink:#ffffff;--ng-mu:rgba(255,255,255,.6);--ng-ln:rgba(200,243,29,.3);--h1a:#c8f31d;--inputbg:#101010;--chipbg:transparent;--headbg:transparent;--navbg:rgba(10,10,10,.92);--onring:rgba(200,243,29,.4);--glowbtn:transparent;--btntxt:#0a0a0a;--rad:8px;--brad:8px;--btnsh:4px 4px 0 rgba(200,243,29,.9);--btngrad:#c8f31d;--onbg:#c8f31d;--bfont:"Archivo",sans-serif;--hfont:"Anton",sans-serif;--secbg:#141414;--secbd:#262626;--secsh:none;--logofilter:grayscale(1) sepia(1) saturate(4.5) hue-rotate(35deg) brightness(1.15);--ring:rgba(200,243,29,.25)}
+html[data-theme=emas]{--bg:#14120e;--p:#1d1a14;--card:#1d1a14;--card2:#26221a;--ink:#f3ead8;--mu:#a89a7d;--ln:#332e22;--ac:#c9a24b;--ac2:#e3c878;--hot:#c9a24b;--cam:#e3c878;--game:#4ade80;--ok:#4ade80;--warn:#e3c878;--err:#f87171;--ng-bg:#14120e;--ng-ac:#c9a24b;--ng-cy:#c9a24b;--ng-ink:#f3ead8;--ng-mu:rgba(243,234,216,.6);--ng-ln:rgba(201,162,75,.3);--h1a:#c9a24b;--inputbg:#17140f;--chipbg:transparent;--headbg:transparent;--navbg:rgba(20,18,14,.92);--onring:rgba(201,162,75,.35);--glowbtn:transparent;--btntxt:#171307;--rad:12px;--brad:10px;--btnsh:0 1px 2px rgba(0,0,0,.4);--btngrad:#c9a24b;--onbg:#c9a24b;--bfont:"Inter",sans-serif;--hfont:"Playfair Display",serif;--secbg:#1d1a14;--secbd:#332e22;--secsh:0 1px 2px rgba(0,0,0,.35);--logofilter:grayscale(1) sepia(1) saturate(2.2) hue-rotate(5deg) brightness(1.05);--ring:rgba(201,162,75,.22)}
+
+/* --- 2. Fondasi: matikan dekorasi lama (blob, garis SVG, gradient body) --- */
+body::before,body::after{display:none!important}
+html[data-theme] body{background:var(--bg)!important;background-image:none!important;background-attachment:scroll!important;color:var(--ink);font-family:var(--bfont)!important;font-size:15px;line-height:1.55}
+.w{background:none!important;max-width:1080px!important;padding:16px 14px 48px!important}
+
+/* --- 3. Header: datar, ringkas, tanpa kartu --- */
+html[data-theme] header{background:none!important;border:0!important;box-shadow:none!important;backdrop-filter:none!important;border-radius:0!important;padding:6px 0 14px!important;margin-bottom:4px!important;gap:8px 12px!important}
+.brand{gap:10px!important;min-width:0}
+.brand .logo{width:56px!important;height:44px!important;border-radius:12px!important;background:url(logo.jpg) center/contain no-repeat!important;mix-blend-mode:normal!important;-webkit-mask-image:none!important;mask-image:none!important;box-shadow:none!important;transform:none!important;animation:none!important;filter:var(--logofilter)!important}
+.brand .logo span{display:none!important}
+.brand small{display:block;font-size:12px!important;color:var(--mu)!important}
+html[data-theme] h1{background:none!important;-webkit-background-clip:initial!important;background-clip:initial!important;-webkit-text-fill-color:var(--ink)!important;color:var(--ink)!important;filter:none!important;animation:none!important;font-family:var(--hfont)!important;font-size:26px!important;font-weight:800;letter-spacing:-.02em;line-height:1.15}
+html[data-theme=creator] h1{font-weight:400!important;text-transform:uppercase!important;letter-spacing:.02em!important}
+html[data-theme=emas] h1{font-style:italic!important}
+#tokstat{order:4;margin-left:auto;display:inline-flex;align-items:center;gap:6px;padding:7px 12px;border:1px solid var(--ln)!important;border-radius:99px!important;font-size:12px!important;font-weight:600!important;color:var(--ink)!important;white-space:nowrap;background:transparent!important}
+#tokstat.ok{color:var(--ok)!important;border-color:var(--ok)!important}
+#tokstat.free{color:var(--warn)!important;border-color:var(--warn)!important}
+#online{background:transparent!important;border:1px solid var(--ln)!important;color:var(--ink)!important}
+
+/* --- 4. Navigasi: bar datar, link aktif jelas --- */
+html[data-theme] #ngnav{position:sticky;top:0;z-index:30;display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:8px;margin:0 0 16px;background:var(--navbg)!important;backdrop-filter:blur(12px);border:1px solid var(--ln);border-radius:12px}
+#ngnav::-webkit-scrollbar{display:none}
+#ngnav a{flex:none;padding:9px 13px;border-radius:99px!important;border:1px solid transparent!important;color:var(--mu)!important;text-decoration:none;font-size:13px;font-weight:600;white-space:nowrap;background:transparent!important}
+#ngnav a:hover{color:var(--ink)!important;border-color:var(--ln)!important}
+#ngnav a.active{color:var(--ink)!important;background:var(--card2)!important;border-color:var(--ln)!important}
+html[data-theme] #ngnav a.cta{background:var(--ac)!important;border-color:transparent!important;color:var(--btntxt)!important}
+/* fallback murni-CSS bila halaman dibuka dengan hash (mis. #faq-box) */
+body:has(#buat:target) #ngnav a[href="#buat"],body:has(#qris-box:target) #ngnav a[data-tg="harga"],body:has(#contoh-box:target) #ngnav a[data-tg="contoh"],body:has(#viral-box:target) #ngnav a[data-tg="viral"],body:has(#faq-box:target) #ngnav a[data-tg="faq"],body:has(#setelan:target) #ngnav a[data-tg="setelan"]{color:var(--ink)!important;background:var(--card2)!important;border-color:var(--ln)!important}
+
+/* --- 5. Steps: indikator progres statis, tanpa sticky ganda --- */
+.steps{position:static!important;background:none!important;backdrop-filter:none!important;gap:8px!important;margin:0 0 16px!important;padding:0!important}
+.steps div{min-height:44px!important;border-radius:10px!important;font-size:13px!important;font-weight:500!important;background:transparent!important;border:1px solid var(--ln)!important;color:var(--mu)!important;box-shadow:none!important;gap:6px!important;padding:8px 4px!important}
+.steps div:hover{transform:none!important;border-color:var(--ln)!important}
+html[data-theme] .steps .on{background:var(--ac)!important;border-color:var(--ac)!important;color:var(--btntxt)!important;box-shadow:none!important}
+html[data-theme] .steps .ok{color:var(--ok)!important;border-color:var(--ln)!important}
+.steps .lucide{width:16px!important;height:16px!important}
+
+/* --- 6. Card & section: datar, satu radius, bayangan halus --- */
+html[data-theme] section:not(#qris-box):not(#contoh-box):not(#viral-box),html[data-theme] .empty{background:var(--secbg)!important;border:1px solid var(--secbd)!important;border-radius:var(--rad)!important;box-shadow:var(--secsh)!important;padding:20px!important;margin-bottom:16px}
+html[data-theme] section:not(#qris-box):not(#contoh-box):not(#viral-box):focus-within{border-color:var(--ac)!important;box-shadow:var(--secsh)!important}
+html[data-theme] .clip{background:var(--card)!important;border:1px solid var(--ln)!important;border-radius:14px!important;padding:16px!important;margin:0 0 10px!important;box-shadow:none!important;animation:none!important}
+html[data-theme] .clip:hover{transform:none!important}
+.clip:nth-child(n){border-left-color:var(--ln)!important;animation-delay:0s!important}
+.clip b{font-size:15px!important;font-weight:600!important;color:var(--ink)!important;margin-bottom:4px}
+.clip span{font-size:12px!important;color:var(--mu)!important;background:var(--card2)!important;border:1px solid var(--ln)!important;padding:3px 8px!important}
+.clip p{font-size:13px!important;color:var(--mu)!important;margin:8px 0!important}
+#pod,#fx{background:transparent!important;border:1px solid var(--ln)!important;border-radius:14px!important;padding:16px!important;margin:14px 0!important;box-shadow:none!important}
+#fx h2,#pod h2{margin:0 0 12px!important}
+#qris-box,#contoh-box,#viral-box{border-radius:var(--rad)!important}
+
+/* --- 7. Tipografi: hierarki tegas, satu keluarga font --- */
+h2{font-size:15px!important;font-weight:600!important;color:var(--ink)!important;margin:0 0 12px!important;display:flex;align-items:center;gap:8px}
+h2::before{display:none!important}
+h2 .lucide{width:18px!important;height:18px!important;color:var(--ac)!important}
+h2[data-t=src]::after,h2[data-t=ai]::after{font-size:12px!important;font-weight:400!important;color:var(--mu)!important}
+label{font-size:13px!important;font-weight:500!important;color:var(--mu)!important;margin:14px 0 6px!important;display:flex;align-items:center;gap:6px}
+.msg{font-size:13px!important;color:var(--mu)!important;margin:10px 0!important}
+.msg.err{color:var(--err)!important}
+#mhint{font-size:13px!important;color:var(--mu)!important}
+
+/* --- 8. Tombol: ukuran & radius konsisten, primary solid --- */
+button,.pbtn{min-height:44px!important;padding:0 14px!important;border-radius:var(--brad)!important;font-size:14px!important;font-weight:500!important;line-height:1.2;background:transparent!important;border:1px solid var(--ln)!important;box-shadow:none!important;color:var(--ink)!important;display:inline-flex;align-items:center;justify-content:center;gap:8px;text-shadow:none!important;white-space:nowrap}
+button:hover,.pbtn:hover{border-color:var(--ac)!important;background:var(--card2)!important}
+button:active{transform:scale(.98)}
+button:focus-visible,.pbtn:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+button:disabled{opacity:.5!important;cursor:not-allowed!important}
+html[data-theme] button.on{background:var(--ac)!important;border-color:var(--ac)!important;color:var(--btntxt)!important;box-shadow:none!important}
+html[data-theme] .big,html[data-theme] #find,html[data-theme] #go{min-height:52px!important;width:100%!important;border:0!important;border-radius:12px!important;font-size:16px!important;font-weight:600!important;background:var(--ac)!important;color:var(--btntxt)!important;box-shadow:var(--btnsh)!important;animation:none!important;margin-top:8px!important}
+html[data-theme] .big:hover,html[data-theme] #find:hover,html[data-theme] #go:hover{filter:brightness(1.08)}
+html[data-theme] .big:disabled,html[data-theme] #go:disabled{opacity:.55!important;cursor:wait!important}
+#lo,#po{background:transparent!important;border:1px solid var(--ln)!important;color:var(--ink)!important;box-shadow:none!important;border-radius:var(--brad)!important}
+#freeai{display:block!important;width:100%!important;margin:10px 0 0!important;padding:12px 14px!important;border-radius:var(--brad)!important;border:1px solid var(--ac)!important;background:var(--card2)!important;color:var(--ink)!important;font-weight:600!important}
+#prokey{border-radius:12px!important}
+
+/* --- 9. Input: tinggi seragam, focus ring accent --- */
+html[data-theme] input,html[data-theme] select,html[data-theme] #msel{width:100%!important;min-height:48px!important;height:48px;border-radius:var(--brad)!important;border:1px solid var(--ln)!important;background:var(--inputbg)!important;color:var(--ink)!important;box-shadow:none!important;margin:0!important;font-size:15px!important;padding:0 14px!important}
+html[data-theme] input:focus,html[data-theme] select:focus{outline:0!important;border-color:var(--ac)!important;box-shadow:0 0 0 3px var(--ring)!important}
+#keylink{font-size:13px!important;color:var(--ac2)!important;margin:8px 0 0!important}
+.chips[data-k=dur] button{font-size:13px!important;padding:0 2px!important}
+
+/* --- 10. Empty, loading & progress: minimalis --- */
+.empty{border:1px dashed var(--ln)!important;border-radius:var(--rad)!important;padding:32px 18px!important;text-align:center;color:var(--mu)!important;background:transparent!important;box-shadow:none!important;min-height:180px!important;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:8px;font-size:14px!important}
+.empty b{animation:none!important}
+.empty b .lucide{width:28px!important;height:28px!important;color:var(--mu)!important}
+.busy #msg{padding:14px!important;border:1px solid var(--ln)!important;border-radius:12px!important;background:var(--card2)!important;color:var(--ink)!important}
+.busy #msg::after{height:4px!important;margin-top:10px!important;border-radius:99px!important;background:linear-gradient(90deg,transparent,var(--ac),transparent)!important}
+#pg{margin:12px 0!important;padding:14px!important;border:1px solid var(--ln)!important;border-radius:12px!important;background:var(--card2)!important}
+#pg .pgt{font-size:13px}
+#pgf{background:var(--ac)!important;animation:none!important}
+#pg.stuck #pgf{filter:grayscale(1)}
+.pgb{height:8px!important;background:var(--ln)!important}
+#pg em.run{color:var(--ok)!important}#pg em.wait{color:var(--warn)!important}#pg em.stuck{color:var(--err)!important}
+#pgn{color:var(--ac2)!important}
+#pgl{background:rgba(0,0,0,.25)!important;border-radius:8px!important}
+#th .thumb{border:1px solid transparent!important;border-radius:12px!important}
+#th .thumb.on{border-color:var(--ac)!important;background:var(--card2)!important;box-shadow:none!important}
+
+/* --- 11. FAQ, donasi, Telegram, cover, sosmed/footer --- */
+#faq-box details{border:1px solid var(--ln)!important;border-radius:12px!important;padding:14px 16px!important;margin:0 0 8px!important;background:transparent!important}
+#faq-box summary{font-size:15px!important;font-weight:600!important;color:var(--ink)!important}
+#faq-box .fb{font-size:14px!important;line-height:1.65!important;color:var(--mu)!important}
+#faq-box .fb b{color:var(--ink)!important}
+#faq-box .fb a{color:var(--ac2)!important}
+#donasi-box{max-width:620px!important;text-align:center;padding:20px!important}
+#donasi-box p{font-size:14px!important;color:var(--mu)!important}
+#tgweb .tgb .p{background:var(--ac)!important;color:var(--btntxt)!important}
+#tgweb .tgb .g{background:transparent!important;border:1px solid var(--ln)!important;color:var(--ink)!important}
+#covimg{border-radius:12px!important}
+#covdl{color:var(--ac2)!important;border:1px solid var(--ln)!important;border-radius:10px!important}
+.cpost{border-radius:12px!important}
+html[data-theme] #sosmed{background:none!important;border:0!important;border-top:1px solid var(--ln)!important;border-radius:0!important;box-shadow:none!important;max-width:100%!important;margin:24px 0 0!important;padding:20px 0 8px!important;text-align:center}
+#sosmed .sm-title{font-size:14px!important;font-weight:600!important;color:var(--ink)!important;margin-bottom:12px}
+#sosmed .sm-links a{border:1px solid var(--ln)!important;background:transparent!important;color:var(--ink)!important;border-radius:99px!important}
+#sosmed .sm-links a:hover{border-color:var(--ac)!important}
+#sosmed .sm-copy{font-size:12px!important;color:var(--mu)!important}
+
+/* --- 12. Ikon: satu ukuran, selaras dengan teks --- */
+.lucide{width:18px!important;height:18px!important;stroke-width:1.8}
+svg.ico{width:1.15em!important;height:1.15em!important;vertical-align:-.2em}
+
+/* --- 13. Desktop: dua kolom rapi, lebar terkontrol --- */
+@media(min-width:880px){
+ .cols{grid-template-columns:400px minmax(0,1fr)!important;gap:20px!important}
+ #lay,#pv{max-width:720px!important;margin-left:auto!important;margin-right:auto!important}
+ #qris-box{max-width:860px!important;margin-left:auto!important;margin-right:auto!important}
+}
+
+/* --- 14. Mobile-first: padding cukup, tanpa overflow --- */
+@media(max-width:640px){
+ .w{padding:12px 12px 40px!important}
+ html[data-theme] h1{font-size:22px!important}
+ .brand .logo{width:48px!important;height:38px!important}
+ html[data-theme] section:not(#qris-box):not(#contoh-box):not(#viral-box),html[data-theme] .empty{padding:16px!important}
+ html[data-theme] header{padding:4px 0 10px!important}
+ .lw{grid-template-columns:1fr!important}
+ #ngnav{margin:0 -2px 12px!important}
+}
+@media(max-width:480px){
+ .chips[data-k=provider],.chips[data-k=tab]{grid-template-columns:repeat(3,minmax(0,1fr))!important}
+ .chips[data-k=provider] button,.chips[data-k=tab] button{flex-direction:column;gap:4px;min-height:60px;padding:8px 2px;font-size:12px}
+ .steps div{font-size:11px!important}
+ #tokstat{font-size:11px!important}
+}
+</style>
+<script id="redesignjs">(()=>{
+/* Redesign: penanda menu aktif di #ngnav (klik + scroll-spy).
+   Hanya menambah/menghapus class .active pada link nav; tidak mengubah
+   fungsi, alur, atau handler lain. */
+const nav=document.querySelector('#ngnav');if(!nav)return;
+const links=[...nav.querySelectorAll('a[data-tg]')];
+const map={buat:'buat',harga:'qris-box',contoh:'contoh-box',viral:'viral-box',faq:'faq-box',setelan:'setelan',beli:'qris-box'};
+const set=a=>{links.forEach(x=>x.classList.toggle('active',x===a))};
+links.forEach(a=>a.addEventListener('click',()=>set(a)));
+if('IntersectionObserver' in window){
+ const secs=Object.keys(map).map(k=>document.getElementById(map[k])).filter(Boolean);
+ const io=new IntersectionObserver(es=>{for(const e of es){if(!e.isIntersecting)continue;const a=links.find(x=>map[x.dataset.tg]===e.target.id);if(a)set(a)}},{rootMargin:'-30% 0px -60% 0px'});
+ secs.forEach(s=>io.observe(s))}
+})();</script>
 <script id="themejs">(()=>{const r=document.documentElement;
 const apply=v=>{r.dataset.theme=v;if(c.theme!==v){c.theme=v;save()}};
 document.querySelectorAll('#theme-picker button').forEach(b=>b.onclick=()=>{apply(b.dataset.v);ui()});
