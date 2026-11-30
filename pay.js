@@ -33,6 +33,8 @@ const ipOf=q=>String(q.headers['cf-connecting-ip']||(q.headers['x-forwarded-for'
 const rp=n=>'Rp'+n.toLocaleString('id-ID');
 // ---- gratis 1 klip untuk pengguna baru (per perangkat via cookie + batas per IP) ----
 const FF=path.join(DIR,'free.json'),FREE_IP_MAX=+E.FREE_IP_MAX||3,FREE_DAYS=30;let FR={d:{},i:{}};
+/* pantauan bug: jumlah refund jatah gratis/token, dibaca /api/admin/diag lewat app.locals.payDiag */
+const PD={freeRefund:0,tokenRefund:0};
 try{FR=JSON.parse(fs.readFileSync(FF,'utf8'));FR.d=FR.d||{};FR.i=FR.i||{}}catch(e){}
 const saveF=()=>{try{fs.mkdirSync(DIR,{recursive:true});fs.writeFileSync(FF,JSON.stringify(FR))}catch(e){}};
 const iph=q=>crypto.createHmac('sha256',SECRET).update(ipOf(q)).digest('hex').slice(0,16);
@@ -317,10 +319,11 @@ const tgProof=async m=>{const c=m.chat.id,f=m.from||{},say=x=>api('sendMessage',
  say((j.review?'🧾 ':'⚠️ ')+j.msg)};
 
 module.exports=function(app,jobs){
+ app.locals.payDiag=PD;
  /* jatah gratis hangus kalau render macet/restart: pemakaian gratis terakhir tercatat dengan job-nya; kalau job itu sudah tidak ada (server restart) atau gagal, kembalikan jatahnya saat dicek */
  const freeLive=(q,id)=>{if(freeLeft(q,id))return true;const rec=FR.d[id];
   if(rec&&typeof rec==='object'&&rec.job){const J=jobs[rec.job];
-   if(!J||J.status==='error'){unFree(id,iph(q));return freeLeft(q,id)}}
+   if(!J||J.status==='error'){unFree(id,iph(q));PD.freeRefund++;return freeLeft(q,id)}}
   return false};
  app.get('/api/me',(q,r)=>{r.setHeader('Cache-Control','no-store');site(q);const o=ON&&access(q),dv=isDev(q),id=ON&&!dv?devId(q,r):'';
   r.json({pay:ON,dev:dv,free:!!(ON&&!dv&&!o&&freeLive(q,id)),tg:E.TG_USER||'arqzey',access:o?{plan:PLANS[o.plan].n,exp:o.exp,left:PLANS[o.plan].clips?o.left:null}:null,
@@ -424,9 +427,9 @@ module.exports=function(app,jobs){
 
  // ---- gerbang render: developer gratis; lainnya wajib token aktif ----
  const refund=(o,j)=>{let k=0;const iv=setInterval(()=>{const J=jobs[j];
-  if(!J){o.left++;save();return clearInterval(iv)}
-  if(++k>360){o.left++;save();return clearInterval(iv)}
-  if(J.status==='error'){o.left++;save();clearInterval(iv)}else if(J.status==='done')clearInterval(iv)},5000)};
+  if(!J){o.left++;save();PD.tokenRefund++;return clearInterval(iv)}
+  if(++k>360){o.left++;save();PD.tokenRefund++;return clearInterval(iv)}
+  if(J.status==='error'){o.left++;save();PD.tokenRefund++;clearInterval(iv)}else if(J.status==='done')clearInterval(iv)},5000)};
  app.use(['/api/render','/api/render_old'],(q,r,n)=>{
   if(q.method!=='POST'||isDev(q))return n();
   const o=access(q);
@@ -436,9 +439,9 @@ module.exports=function(app,jobs){
    if(!freeLive(q,id))return r.status(402).json({error:'Jatah gratis 1 klip sudah dipakai. Pilih paket di menu Beli Paket, bayar QRIS, lalu masukkan token.'});
    const h=useFree(q,id),oj=r.json.bind(r);
    r.json=b=>{if(r.statusCode>=400||!b||!b.id)unFree(id,h);else{FR.d[id]={t:Date.now(),job:b.id};saveF();let k=0;const iv=setInterval(()=>{const J=jobs[b.id];
-     if(!J){unFree(id,h);return clearInterval(iv)}
-     if(++k>360){unFree(id,h);return clearInterval(iv)}
-     if(J.status==='error'){unFree(id,h);clearInterval(iv)}else if(J.status==='done')clearInterval(iv)},5000)}return oj(b)};
+     if(!J){unFree(id,h);PD.freeRefund++;return clearInterval(iv)}
+     if(++k>360){unFree(id,h);PD.freeRefund++;return clearInterval(iv)}
+     if(J.status==='error'){unFree(id,h);PD.freeRefund++;clearInterval(iv)}else if(J.status==='done')clearInterval(iv)},5000)}return oj(b)};
    return n()}
   if(PLANS[o.plan].clips){o.left--;save();const oj=r.json.bind(r);r.json=b=>{if(b&&b.id)refund(o,b.id);return oj(b)}}
   n()});

@@ -1217,6 +1217,9 @@ svg.ico{width:1.15em!important;height:1.15em!important;vertical-align:-.2em}
  #tokstat{font-size:11px!important}
 }
 </style>
+<script id="diagjs">(()=>{let n=0;const seen={};function rep(m){try{if(++n>3)return;const k=String(m||'error').slice(0,200);if(seen[k])return;seen[k]=1;let p='';try{p=(typeof c!=='undefined'&&c.provider)||''}catch(e){}fetch('/api/diag/client-error',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({m:k,p})}).catch(()=>{})}catch(e){}}
+window.addEventListener('error',e=>{try{rep(e.message||'error')}catch(x){}});
+window.addEventListener('unhandledrejection',e=>{try{rep('unhandled: '+((e.reason&&e.reason.message)||e.reason||''))}catch(x){}});})();</script>
 <script id="redesignjs">(()=>{
 /* Redesign: penanda menu aktif di #ngnav (klik + scroll-spy).
    Hanya menambah/menghapus class .active pada link nav; tidak mengubah

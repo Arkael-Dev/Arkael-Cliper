@@ -2,8 +2,12 @@ const express=require('express'),{execFile}=require('child_process'),fs=require(
 try{require('dns').setDefaultResultOrder('ipv4first');require('net').setDefaultAutoSelectFamily&&require('net').setDefaultAutoSelectFamily(false)}catch(e){}
 process.on('uncaughtException',e=>console.log('[uncaught]',String(e&&e.stack||e).slice(0,400)));process.on('unhandledRejection',e=>console.log('[unhandled]',String(e&&e.stack||e).slice(0,400)));
 const app=express(),OUT=path.join(__dirname,'out'),jobs={};
+/*pantauan bug: ring buffer error job + error browser + statistik, dibaca admin lewat GET /api/admin/diag (Bearer ARKAEL_ROUTER_KEY)*/
+const DIAG={jobs:[],client:[],counts:{renderOk:0,renderErr:0,previewErr:0,analyzeErr:0,stuck:0,clientErr:0},started:Date.now()};
+const diagPush=(a,e)=>{a.push({t:Date.now(),...e});if(a.length>100)a.shift()};
+const diagJob=(kind,J,extra={})=>{diagPush(DIAG.jobs,{kind,stage:J.stage||'',err:String(J.error||J.warn||'').slice(0,300),url:String(J.url||'').slice(0,200),dur:Math.round((Date.now()-(J.t0||Date.now()))/1000),...extra})};
 fs.mkdirSync(OUT,{recursive:true});
-app.use(express.json({limit:'1mb'}));/*jobify*/const _post=app.post.bind(app);app.post=(p,h)=>{if(p!=='/api/analyze'&&p!=='/api/frame')return _post(p,h);return _post(p,(q,r)=>{const j=id();jobs[j]={status:'run'};r.json({id:j});const f={c:200,status(c){this.c=c;return this},json(o){jobs[j]=this.c>=400?{status:'error',error:o.error}:{status:'done',result:o}}};h(q,f)})};app.use(express.static('public'));app.use('/out',express.static(OUT));
+app.use(express.json({limit:'1mb'}));/*jobify*/const _post=app.post.bind(app);app.post=(p,h)=>{if(p!=='/api/analyze'&&p!=='/api/frame')return _post(p,h);return _post(p,(q,r)=>{const j=id();jobs[j]={status:'run'};r.json({id:j});const f={c:200,status(c){this.c=c;return this},json(o){if(this.c>=400){jobs[j]={status:'error',error:o.error};DIAG.counts.analyzeErr++;diagPush(DIAG.jobs,{kind:p==='/api/frame'?'frame':'analyze',stage:'',err:String(o.error||'').slice(0,300),url:String((q.body&&q.body.url)||'').slice(0,200),dur:0})}else jobs[j]={status:'done',result:o}}};h(q,f)})};app.use(express.static('public'));app.use('/out',express.static(OUT));
 require('./pay')(app,jobs);require('./trend')(app);const errlog=require('./errlog')(jobs);
 const RC=(()=>{try{return require('child_process').execFileSync('yt-dlp',['--help'],{encoding:'utf8',maxBuffer:1<<26}).includes('--remote-components')}catch(e){return false}})();
 const ytJs=a=>process.env.YTDLP_JS?['--js-runtimes','node',...(RC?['--remote-components','ejs:github']:[]),...a]:a;
@@ -384,7 +388,7 @@ const wmOn=c=>!!c&&c.wm!==false&&fs.existsSync(wmFile(c));
 function wmGraph(c,g){const wide=c&&c.out==='wide',w=wide?300:400,mx=c&&isFinite(+c.wmx)?Math.max(0,Math.min(1,+c.wmx)):1,my=c&&isFinite(+c.wmy)?Math.max(0,Math.min(1,+c.wmy)):.99,p=`(W-w)*${mx}:(H-h)*${my}`;
  return g.replace(/\[v\]$/,'[v0]')+`;[1:v]scale=${w}:-1,format=rgba[wm];[v0][wm]overlay=${p}:format=auto[v]`}
 app.post('/api/render',(q,r)=>{const{url,start,end,cfg}=q.body;if(!upGet(url)&&!okUrl(url))return r.status(400).json({error:'URL tidak valid'});
- const j=id();jobs[j]=mkjob();r.json({id:j});
+ const j=id();jobs[j]=mkjob();jobs[j].url=url;r.json({id:j});
  (async()=>{const J=jobs[j],v=path.join(OUT,'v_'+j+'.mp4'),o=path.join(OUT,'clip_'+j+'.mp4');try{
   const s=Math.floor(+start),e=Math.max(s+2,Math.ceil(+end)),T=e-s;
   if(cfg)cfg._dur=T;const q720=!!(cfg&&cfg.q==='720');
@@ -408,12 +412,12 @@ app.post('/api/render',(q,r)=>{const{url,start,end,cfg}=q.body;if(!upGet(url)&&!
    else if(m=l.match(/^speed=\s*(\S+)/)){J.speed=m[1];J.last=Date.now()}});
   if(cfg&&cfg.cover)await mkCover(j,J,v,cfg,T);
   try{fs.unlinkSync(v)}catch(x){}
-  J.status='done';J.pct=100;J.line='';J.file='/out/clip_'+j+'.mp4';
+  J.status='done';J.pct=100;J.line='';J.file='/out/clip_'+j+'.mp4';DIAG.counts.renderOk++;
   try{app.locals.notifyRender&&app.locals.notifyRender(q,J.file)}catch(x){}
   jlog(j,J.warn?'Selesai, tapi TANPA subtitle (lihat peringatan).':'Selesai. File siap diunduh.');if(J.warn)errlog.job(j,'render-warn',{url,start:s0(start),end:s0(end),cfg})
- }catch(x){try{fs.unlinkSync(v)}catch(y){}J.status='error';J.error=x.message;jlog(j,'GAGAL: '+x.message);errlog.job(j,'render',{url,start:s0(start),end:s0(end),cfg})}})()});
+ }catch(x){try{fs.unlinkSync(v)}catch(y){}J.status='error';J.error=x.message;jlog(j,'GAGAL: '+x.message);DIAG.counts.renderErr++;diagJob('render',J,{start:s0(start),end:s0(end)});errlog.job(j,'render',{url,start:s0(start),end:s0(end),cfg})}})()});
 app.post('/api/preview',(q,r)=>{const{url,start,end}=q.body;if(!upGet(url)&&!okUrl(url))return r.status(400).json({error:'URL tidak valid'});
- const j=id();jobs[j]=mkjob();r.json({id:j});
+ const j=id();jobs[j]=mkjob();jobs[j].url=url;r.json({id:j});
  (async()=>{const J=jobs[j],v=path.join(OUT,'p_'+j+'.mp4');try{
   const s=Math.max(0,Math.floor(+start)),e=Math.max(s+3,Math.ceil(+end)),T=e-s;J.ps=s;
   J.stage='preview';jlog(j,'Mengambil pratinjau '+mm(s)+' - '+mm(e)+' (kualitas rendah) ...');
@@ -421,7 +425,7 @@ app.post('/api/preview',(q,r)=>{const{url,start,end}=q.body;if(!upGet(url)&&!okU
   if(up0)await runp(j,'ffmpeg',['-y','-v','error','-i',up0.file,'-ss',String(s),'-t',String(T),'-vf','scale=-2:480','-c:v','libx264','-preset','veryfast','-crf','28','-c:a','aac',v],()=>{J.last=Date.now()});
   else await runp(j,'yt-dlp',['--no-playlist','--newline','--download-sections',`*${s}-${e}`,'-f','b[height<=480]/bv*[height<=480]+ba/b','--merge-output-format','mp4','--force-keyframes-at-cuts','-o',v,'--',url],dlh(j,0,99,T));
   J.status='done';J.pct=100;J.file='/out/p_'+j+'.mp4';jlog(j,'Pratinjau siap.')
- }catch(x){J.status='error';J.error=x.message;jlog(j,'GAGAL: '+x.message);errlog.job(j,'preview',{url,start:s0(start),end:s0(end)})}})()});
+ }catch(x){J.status='error';J.error=x.message;jlog(j,'GAGAL: '+x.message);DIAG.counts.previewErr++;diagJob('preview',J,{start:s0(start),end:s0(end)});errlog.job(j,'preview',{url,start:s0(start),end:s0(end)})}})()});
 /*fitur 2: kata caption untuk pratinjau (tanpa terjemahan — pratinjau tampilkan teks asli, render yang menerjemahkan)*/
 const CAPC=new Map(),CAPH={};
 const capOk=q=>{const ip=String(q.headers['cf-connecting-ip']||String(q.headers['x-forwarded-for']||'').split(',')[0]||q.ip||'x').trim(),n=Date.now();CAPH[ip]=(CAPH[ip]||[]).filter(t=>n-t<6e4);if(CAPH[ip].length>=30)return false;CAPH[ip].push(n);return true};
@@ -445,5 +449,20 @@ app.post('/api/capwords',async(q,r)=>{try{
 app.get('/api/jobx/:id',(q,r)=>{const J=jobs[q.params.id];if(!J)return r.json({status:'error',error:'Server baru restart (update), proses terputus. Tekan Render klip lagi. / Server just restarted, press Render again.',pct:0,idle:0,el:0,log:[]});
  r.json({status:J.status,stage:J.stage,pct:J.pct,line:J.line,log:(J.log||[]).slice(-14),idle:Math.round((Date.now()-J.last)/1000),el:Math.round((Date.now()-J.t0)/1000),file:J.file,error:J.error,ps:J.ps,warn:J.warn,cover:J.cover})});
 /* watchdog: job render/pratinjau yang macet (tanpa aktivitas 15 menit) dianggap gagal — tombol render tidak terkunci selamanya dan jatah gratis/token dikembalikan lewat refund di pay.js */
-setInterval(()=>{const n=Date.now();for(const [id,J] of Object.entries(jobs)){if(J&&J.status==='run'&&J.last&&n-J.last>900e3){J.status='error';J.error='Render macet: tidak ada aktivitas 15 menit. Coba lagi.';try{jlog(id,'GAGAL: '+J.error)}catch(e){}}}},60e3);
+setInterval(()=>{const n=Date.now();for(const [id,J] of Object.entries(jobs)){if(J&&J.status==='run'&&J.last&&n-J.last>900e3){J.status='error';J.error='Render macet: tidak ada aktivitas 15 menit. Coba lagi.';DIAG.counts.stuck++;diagJob('stuck',J,{});try{jlog(id,'GAGAL: '+J.error)}catch(e){}}}},60e3);
+/* laporan error dari browser pengguna (dibatasi 10/menit per IP, pesan ≤300 karakter, kunci/token tidak pernah disimpan) */
+const DCL={};
+app.post('/api/diag/client-error',(q,r)=>{try{
+ const ip=String(q.headers['cf-connecting-ip']||String(q.headers['x-forwarded-for']||'').split(',')[0]||q.socket.remoteAddress||'').slice(0,64);
+ const n=Date.now();DCL[ip]=(DCL[ip]||[]).filter(t=>n-t<6e4);if(DCL[ip].length>=10)return r.status(429).json({error:'terlalu sering'});
+ DCL[ip].push(n);
+ const m=String((q.body&&q.body.m)||'').slice(0,300);if(!m||/key|token|ark-|pk_/i.test(m))return r.json({ok:1});
+ let p='';try{p=String((q.body&&q.body.p)||'').slice(0,20)}catch(e){}
+ DIAG.counts.clientErr++;diagPush(DIAG.client,{m,p,ua:String(q.headers['user-agent']||'').slice(0,80)});
+ r.json({ok:1})}catch(e){r.status(500).json({error:'gagal'})}});
+/* pantauan bug untuk admin: hanya dengan Bearer ARKAEL_ROUTER_KEY */
+app.get('/api/admin/diag',(q,r)=>{const k=String(q.headers.authorization||'').replace(/^Bearer\s+/i,'');
+ const RK=process.env.ARKAEL_ROUTER_KEY;if(!RK||k!==RK)return r.status(401).json({error:'unauthorized'});
+ const running=Object.entries(jobs).filter(([,J])=>J&&J.status==='run').map(([id,J])=>({id,stage:J.stage||'',idle:Math.round((Date.now()-(J.last||J.t0||Date.now()))/1000),el:Math.round((Date.now()-(J.t0||Date.now()))/1000),url:String(J.url||'').slice(0,200)}));
+ r.json({ok:1,started:new Date(DIAG.started).toISOString(),uptimeMin:Math.round((Date.now()-DIAG.started)/60000),counts:DIAG.counts,pay:app.locals.payDiag||{},running,jobs:DIAG.jobs.slice(-20),client:DIAG.client.slice(-20),router:routerStatus()})});
 app.listen(3000,'127.0.0.1',()=>console.log('Web jalan di port 3000'));
