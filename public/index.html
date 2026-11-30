@@ -817,4 +817,15 @@ ui();
 .chips[data-k=tab] button[data-v=yt]::before,.chips[data-k=tab] button[data-v=tw]::before,.chips[data-k=tab] button[data-v=gd]::before,.chips[data-k=tab] button[data-v=up]::before{content:""!important;display:inline-block!important;width:26px!important;height:26px!important;background-size:contain!important;background-repeat:no-repeat!important;background-position:center!important}
 .chips[data-k=tab] button svg.lucide,.chips[data-k=tab] button i[data-lucide]{display:none!important}
 </style>
+<style id="rapih">
+#lay .o,#pod .o{display:grid;grid-template-columns:100px minmax(0,1fr);gap:4px 10px;align-items:start;margin:12px 0}
+#lay .o>span,#pod .o>span{width:auto;padding-top:12px;font-size:13px;line-height:1.35;color:var(--mu)}
+#lay .o .chips,#pod .o .chips{display:grid;gap:8px;margin:0;min-width:0}
+#lay .o .chips button,#pod .o .chips button{width:100%;min-width:0;min-height:44px;display:flex;align-items:center;justify-content:center;padding:10px 4px;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#lay .chips[data-k=top],#lay .chips[data-k=wc],#lay .chips[data-k=fit],#pod .chips[data-k=sub],#pod .chips[data-k=hook],#pod .chips[data-k=cover],#pod .chips[data-k=follow],#pod .chips[data-k=tr],#pod .chips[data-k=wm],#pod .chips[data-k=flip]{grid-template-columns:1fr 1fr}
+#lay .chips[data-k=size],#lay .chips[data-k=crop],#pod .chips[data-k=cs],#pod .chips[data-k=aud]{grid-template-columns:repeat(3,1fr)}
+#lay .chips[data-k=size] button,#lay .chips[data-k=crop] button,#pod .chips[data-k=cs] button,#pod .chips[data-k=aud] button{font-size:12px;white-space:normal;line-height:1.2}
+#pod .chips[data-k=cf]{grid-template-columns:1fr 1fr}
+#pod .chips[data-k=cf] button{font-size:14px;white-space:normal;line-height:1.15}
+</style>
 </body></html>
