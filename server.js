@@ -112,19 +112,25 @@ app.get('/api/router-status',(q,r)=>r.json(routerStatus()));
 /*ArkaelRouter: endpoint OpenAI-compatible di https://arkaelcliper.us.ci/v1
  Nama di luar: Arkael AI / ArkaelRouter. Di dalam: aiRouter() (Gemini -> Groq -> Pollinations -> OpenRouter).
  Pakai di Cursor / Cline / OpenCode: base_url https://arkaelcliper.us.ci/v1, model arkael-ai.
- Keamanan: kalau ARKAEL_ROUTER_KEY di-set di VPS, wajib Bearer key itu (untuk pemakaian pribadi).
- Kalau tidak di-set, tetap dibatasi freeGate: max 3x/hari per IP, 200x/hari total, supaya kuota gratis tidak dikuras orang lain. */
+ Keamanan: urutan cek key — 1) ARKAEL_ROUTER_KEY (dev, tanpa batas), 2) API Key Pro pembeli
+ (arkael-..., dicek ke data/orders.json via app.locals.proKey, masa berlaku = paket, paket 1 klip
+ maks 20 panggilan, maks 30/menit per key), 3) tanpa key = freeGate max 3x/hari per IP, 200x/hari total. */
 app.get('/v1/models',(q,r)=>r.json({object:'list',data:[{id:'arkael-ai',object:'model',owned_by:'arkael',description:'Arkael AI — router otomatis gratis (Gemini, Groq, Pollinations, OpenRouter)'},{id:'auto',object:'model',owned_by:'arkael'}]}));
 app.post('/v1/chat/completions',async(q,r)=>{try{
  const body=q.body||{},msgs=Array.isArray(body.messages)?body.messages:[],model=String(body.model||'arkael-ai');
  if(!msgs.length) return r.status(400).json({error:{message:'messages kosong',type:'invalid_request'}});
  if(body.stream) return r.status(400).json({error:{message:'ArkaelRouter belum mendukung streaming, pakai stream:false',type:'invalid_request'}});
  const rk=String(process.env.ARKAEL_ROUTER_KEY||'').trim(),auth=String(q.headers.authorization||'').replace(/^Bearer\s+/i,'').trim();
- if(rk){if(auth!==rk) return r.status(401).json({error:{message:'API key ArkaelRouter salah. Isi ARKAEL_ROUTER_KEY di VPS.',type:'invalid_key'}})}
+ let pro=null;
+ if(auth){
+  if(rk&&auth===rk){/*dev, tanpa batas*/}
+  else if(app.locals.proKey){const res=app.locals.proKey(auth);if(!res)return r.status(401).json({error:{message:'API key ArkaelRouter salah atau masa aktif sudah habis.',type:'invalid_key'}});if(res.limited)return r.status(429).json({error:{message:res.limited==='quota'?'Kuota API paket 1 klip sudah habis (20 panggilan). Beli paket lain untuk lanjut.':'Terlalu sering, tunggu sebentar.',type:'rate_limit'}});pro=res.order}
+  else return r.status(401).json({error:{message:'API key ArkaelRouter salah.',type:'invalid_key'}});
+ } else if(rk){return r.status(401).json({error:{message:'API key ArkaelRouter salah. Isi ARKAEL_ROUTER_KEY di VPS.',type:'invalid_key'}})}
  else freeGate(q,'gemini');
  const prompt=msgs.map(m=>{const c=typeof m.content==='string'?m.content:Array.isArray(m.content)?m.content.map(x=>x.text||'').join(' '):'';return (m.role==='system'?'[system] ':'')+c}).join('\n');
  const{via,text}=await aiRouter(prompt);
- r.set('X-Arkael-Via',via);
+ r.set('X-Arkael-Via',via);if(pro)r.set('X-Arkael-Pro','1');
  r.json({id:'arkael-'+id(),object:'chat.completion',created:Math.floor(Date.now()/1000),model:'arkael-ai',choices:[{index:0,message:{role:'assistant',content:text},finish_reason:'stop'}],usage:{prompt_tokens:0,completion_tokens:0,total_tokens:0}});
 }catch(e){const m=String(e.message||e);console.log('[arkaelrouter] gagal: '+m.slice(0,120));r.status(/habis|Kunci gratis/i.test(m)?429:500).json({error:{message:m.slice(0,300),type:'router_error'}})}});
 app.post('/api/analyze',async(q,r)=>{try{

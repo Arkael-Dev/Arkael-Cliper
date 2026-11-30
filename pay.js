@@ -44,12 +44,14 @@ const unFree=(id,h)=>{delete FR.d[id];if(FR.i[h]){FR.i[h]=ipUse(h);FR.i[h].pop()
 const tf=async(u,o={},ms=15e3)=>{let e;for(let i=0;i<3;i++){try{const r=await fetch(u,o.signal?o:{...o,signal:AbortSignal.timeout(ms)});if(r.status===429){const j=await r.json().catch(()=>({}));await new Promise(k=>setTimeout(k,Math.min((j.parameters||{}).retry_after||1,5)*1e3));e=new Error('429');continue}if(r.status>=500&&i<2){e=new Error('HTTP '+r.status);await new Promise(k=>setTimeout(k,500*(i+1)));continue}return r}catch(x){e=x;await new Promise(k=>setTimeout(k,400*(i+1)))}}throw e};
 const tg=t=>{if(E.TG_TOKEN&&E.TG_CHAT)tf('https://api.telegram.org/bot'+E.TG_TOKEN+'/sendMessage',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({chat_id:E.TG_CHAT,text:t})}).catch(()=>{})};
 const newTok=()=>Array.from(crypto.randomBytes(12),b=>'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[b%32]).join('');
+const newApiKey=()=>'arkael-'+crypto.randomBytes(16).toString('hex');
+const byApiKey=k=>{if(!k||!String(k).startsWith('arkael-'))return null;const o=Object.values(O).find(x=>x.st==='paid'&&x.apiKey===k);if(!o||o.exp<=Date.now())return null;return o};
 const byTok=t=>Object.values(O).find(o=>o.st==='paid'&&o.tok===t);
 const live=()=>Object.values(O).filter(o=>o.st==='pending'&&Date.now()-o.t<TTL);
 const access=q=>{const[t,sid]=unsign(ck(q).ac_tk).split(':'),o=t&&byTok(t);
  if(!o||o.exp<=Date.now()||!(o.sids||[]).includes(sid))return null;
  return PLANS[o.plan].clips&&o.left<=0?null:o};
-const settle=(o,via)=>{const P=PLANS[o.plan];o.st='paid';o.via=via||'auto';o.tok=newTok();o.exp=Date.now()+P.ms;o.left=P.clips||0;o.sids=[];save();
+const settle=(o,via)=>{const P=PLANS[o.plan];o.st='paid';o.via=via||'auto';o.tok=newTok();o.apiKey=newApiKey();o.apiUsed=0;o.exp=Date.now()+P.ms;o.left=P.clips||0;o.sids=[];save();
  tgH('💰 Pembayaran QRIS masuk\n\n📦 Paket: '+H(P.n)+'\n💵 Nominal: '+rp(o.amt)+'\n👤 Kontak: '+H(o.ct||'-')+'\n💳 QRIS: '+H(MN(o.m))+(via==='ss'?'\n🧾 Dilunasi lewat screenshot bukti bayar. Cek uangnya benar masuk.':'')+'\n🔑 Token: <code>'+o.tok.match(/.{4}/g).join('-')+'</code>\n⏰ Aktif sampai: '+new Date(o.exp).toLocaleString('id-ID',{timeZone:'Asia/Jakarta'})+' WIB');dm(o)};
 
 let LAST=Date.now(),DOWN=false,OFF=0,BOTU='';
@@ -62,7 +64,7 @@ const sendH=(c,x)=>{if(!E.TG_TOKEN||!c)return;const u='https://api.telegram.org/
  p({chat_id:c,text:x,parse_mode:'HTML'}).then(j=>{if(!j.ok)return p({chat_id:c,text:x.replace(/<[^>]+>/g,'').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&amp;/g,'&')})}).catch(()=>{})};
 const tgH=x=>sendH(E.TG_CHAT,x),tgToH=(c,x)=>sendH(c,x);
 const dm=o=>{const c=o.chat||TU[String(o.ct||'').replace(/^@/,'').toLowerCase()];if(!c)return;const P=PLANS[o.plan];
- tgToH(c,'✅ Pembayaran diterima\n\n📦 Paket: '+H(P.n)+'\n🔑 Token: <code>'+o.tok.match(/.{4}/g).join('-')+'</code>\n⏰ Aktif sampai: '+new Date(o.exp).toLocaleString('id-ID',{timeZone:'Asia/Jakarta'})+' WIB\n\n👉 Ketuk token untuk menyalin, lalu masukkan di web (kolom "Punya token?") dan tekan Aktifkan.')};
+ tgToH(c,'✅ Pembayaran diterima\n\n📦 Paket: '+H(P.n)+'\n🔑 Token: <code>'+o.tok.match(/.{4}/g).join('-')+'</code>\n⏰ Aktif sampai: '+new Date(o.exp).toLocaleString('id-ID',{timeZone:'Asia/Jakarta'})+' WIB\n\n👉 Ketuk token untuk menyalin, lalu masukkan di web (kolom "Punya token?") dan tekan Aktifkan.\n\n🔑 API Key Pro (Arkael AI): <code>'+o.apiKey+'</code>\nTempel di web (Custom AI) atau di OpenCode/Cursor, Base URL https://arkaelcliper.us.ci/v1, model arkael-ai. Jangan bagikan key ini.')};
 const ago=ms=>{const m=Math.round(ms/6e4);return m<60?m+' menit':(Math.round(m/6)/10)+' jam'};
 const waiting=()=>Object.values(O).filter(o=>(o.st==='pending'||o.st==='expired')&&Date.now()-o.t<DAY);
 const zlib=require('zlib');
@@ -300,6 +302,10 @@ module.exports=function(app,jobs){
  app.get('/api/me',(q,r)=>{r.setHeader('Cache-Control','no-store');site(q);const o=ON&&access(q),dv=isDev(q),id=ON&&!dv?devId(q,r):'';
   r.json({pay:ON,dev:dv,free:!!(ON&&!dv&&!o&&freeLeft(q,id)),tg:E.TG_USER||'arqzey',access:o?{plan:PLANS[o.plan].n,exp:o.exp,left:PLANS[o.plan].clips?o.left:null}:null,
    plans:Object.entries(PLANS).map(([k,v])=>({k,n:v.n,p:v.p})),methods:Object.entries(QRIS).map(([k,v])=>({k,n:v.n})),proof:!!AIK(),gh:!!E.GH_CLIENT_ID,tok:!!E.DEV_TOKEN,bot:BOTU||E.TG_BOT||'arkaelcliper_bot'})});
+ /*Akses Pro: API key berbayar untuk ArkaelRouter (/v1). Key dibuat di settle(), masa berlaku = paket.
+  Paket 1 klip: maks 20 panggilan API. Paket lain: tanpa batas jumlah selama masa aktif, maks 30/menit per key.*/
+ app.locals.proKey=k=>{const o=byApiKey(k);if(!o)return null;if(!lim('pro:'+k,30))return{limited:'rate'};if(PLANS[o.plan].clips&&(o.apiUsed||0)>=20)return{limited:'quota'};o.apiUsed=(o.apiUsed||0)+1;save();return{order:o}};
+ app.get('/api/me/pro-key',(q,r)=>{r.setHeader('Cache-Control','no-store');const o=access(q);if(!o)return r.status(403).json({error:'Belum ada paket aktif. Beli paket dulu untuk dapat API Key Pro.'});if(!o.apiKey){o.apiKey=newApiKey();o.apiUsed=0;save()}r.json({apiKey:o.apiKey,plan:PLANS[o.plan].n,exp:o.exp,used:o.apiUsed||0,limit:PLANS[o.plan].clips?20:null})});
  if(!ON)return;
  app.get('/api/tg/check',(q,r)=>{r.setHeader('Cache-Control','no-store');if(!lim(ipOf(q)+'k',20))return r.status(429).json({error:'Terlalu sering, tunggu sebentar.'});const u=String(q.query.u||'').replace(/^@/,'').toLowerCase().slice(0,40);r.json({ok:!!(u&&TU[u])})});
  const CF=path.join(DIR,'contacts.json');let CS={};try{CS=JSON.parse(fs.readFileSync(CF,'utf8'))}catch(e){}
