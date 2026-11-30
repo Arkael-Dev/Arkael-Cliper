@@ -105,7 +105,7 @@ function vtt(t){const o=[];let last='';for(const blk of t.split(/\n\n+/)){const 
   if(pollKey()){try{return{via:'pollinations',text:await aiOA('https://gen.pollinations.ai/v1',pollKey(),process.env.POLLINATIONS_MODEL||'z-ai/glm-5.3-flash',prompt)}}catch(e){last=e;console.log('[router] pollinations gagal: '+String(e.message).slice(0,100))}}
   for(let i=0;i<openaiKeys().length;i++){try{return{via:'openai',text:await aiOA('https://api.openai.com/v1',openaiKeys()[i],process.env.OPENAI_MODEL||'gpt-4o-mini',prompt)}}catch(e){last=e;console.log('[router] openai #'+(i+1)+' gagal: '+String(e.message).slice(0,100));if(!retryable.test(String(e.message)))break}}
   throw last||new Error('Router: tidak ada provider gratis yang tersedia')},
- aiX=async(p,key,model,prompt,base)=>{if(!isFree(key))return ai(p,key,model,prompt,base);try{return(await aiRouter(prompt)).text}catch(e){throw new Error('Kunci gratis sedang sibuk. Coba lagi sebentar atau pakai API key sendiri.')}};
+ aiX=async(p,key,model,prompt,base)=>{if(!isFree(key))return ai(p==='arkael'?'custom':p,key,model,prompt,p==='arkael'?'https://arkaelcliper.us.ci/v1':base);try{return(await aiRouter(prompt)).text}catch(e){throw new Error('Kunci gratis sedang sibuk. Coba lagi sebentar atau pakai API key sendiri.')}};
 app.get('/api/free-ai',(q,r)=>r.json({on:freeKeys().length>0||!!pollKey()||openaiKeys().length>0,per:+process.env.FREE_PER_IP||3,router:routerStatus()}));
 app.get('/api/router-status',(q,r)=>r.json(routerStatus()));
 /*ArkaelRouter: endpoint OpenAI-compatible di https://arkaelcliper.us.ci/v1
