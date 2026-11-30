@@ -80,7 +80,7 @@ app.post('/api/frame',async(q,r)=>{try{const{url,t}=q.body;if(!okUrl(url))throw 
 const crop=r=>`crop=iw*${r.w}:ih*${r.h}:iw*${r.x}:ih*${r.y}`;
 const fill=(W,H,a=.5)=>`scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H}:(iw-ow)*${a}:(ih-oh)/2`;
 const whole=(W,H)=>`scale=${W}:${H}:force_original_aspect_ratio=decrease,pad=${W}:${H}:(ow-iw)/2:(oh-ih)/2`;
-function graph(c){if(c._pod)return podGraph(c);if(c.out==='wide')return '[0:v]scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2,setsar=1[v]';const g=R(c.game||{}),m=R(c.cam||{}),a=n(c.crop,.5),cam=c.wc==='draw';
+function graph0(c){if(c._pod)return podGraph(c);if(c.out==='wide')return '[0:v]scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2,setsar=1[v]';const g=R(c.game||{}),m=R(c.cam||{}),a=n(c.crop,.5),cam=c.wc==='draw';
  const G=(W,H)=>`${crop(g)},${c.fit==='whole'?whole(W,H):fill(W,H,a)}`,C=(W,H)=>`${crop(m)},${fill(W,H)}`;
  const st={split:.38,half:.5,basecam:.3}[c.layout];
  if(st&&cam){const ch=Math.round(st*1920/2)*2,gh=1920-ch,first=c.layout==='basecam'?false:c.top==='cam';return `[0:v]${C(1080,ch)}[c];[0:v]${G(1080,gh)}[g];${first?'[c][g]':'[g][c]'}vstack[v]`}
@@ -90,6 +90,7 @@ function graph(c){if(c._pod)return podGraph(c);if(c.out==='wide')return '[0:v]sc
  if(c.layout==='blur')return `[0:v]${crop(g)},${fill(1080,1920)},boxblur=30[b];[0:v]${crop(g)},scale=1080:-2[f];[b][f]overlay=0:(H-h)/2[v]`;
  if(c.layout==='small'&&cam)return `[0:v]${G(1080,1920)}[g];[0:v]${C(400,300)}[c];[g][c]overlay=40:60[v]`;
  return `[0:v]${G(1080,1920)}[v]`}
+function graph(c){const g=graph0(c);return c&&c.flip&&g.endsWith('[v]')?g.slice(0,-3)+',hflip[v]':g}
 app.post('/api/render_old',(q,r)=>{const{url,start,end,cfg}=q.body;if(!okUrl(url))return r.status(400).json({error:'URL tidak valid'});
  const j=id();jobs[j]={status:'run'};r.json({id:j});
  (async()=>{try{const s=Math.floor(+start),e=Math.ceil(+end),v=path.join(OUT,'v_'+j+'.mp4'),o=path.join(OUT,'clip_'+j+'.mp4');
@@ -234,12 +235,25 @@ async function whisperWords0(j,J,v,T){const w=path.join(OUT,'a_'+id()+'.wav'),t0
 const trOne=async t=>{const r=await fetch('https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=id&dt=t&q='+encodeURIComponent(t),{signal:AbortSignal.timeout(15000)});if(!r.ok)throw new Error('HTTP '+r.status);const d=await r.json();return{text:(d[0]||[]).map(x=>x&&x[0]||'').join('').trim(),src:String(d[2]||'')}};
 function trSplit(words){const ch=[];let c=[];for(const w of words){const p=c[c.length-1];if(c.length&&(c.length>=28||w.t0-p.t1>.8||/[.!?]$/.test(p.w))){ch.push(c);c=[]}c.push(w)}if(c.length)ch.push(c);return ch}
 function trSpread(c,txt){const tk=txt.split(/\s+/).filter(Boolean);if(!tk.length)return c;const a=c[0].t0,b=Math.max(c[c.length-1].t1,a+.3),wt=tk.map(x=>x.length+2),sum=wt.reduce((x,y)=>x+y,0);let t=a;return tk.map((w,i)=>{const d=(b-a)*wt[i]/sum,o={t0:t,t1:t+d,w};t+=d;return o})}
-async function trWords(j,J,words,cfg){const ch=trSplit(words);let out=[],bad=0,first=true;
+async function trAi(texts){const ks=freeKeys();if(!ks.length)return null;
+ const prompt='Kamu penerjemah profesional subtitle video. Terjemahkan setiap baris berikut ke Bahasa Indonesia yang natural, santai, dan akurat seperti subtitle TikTok/Shorts. Perbaiki kata yang salah dengar dari transkrip suara kalau maksudnya jelas dari konteks, tapi jangan menambah info baru. JANGAN ubah jumlah baris, JANGAN tambah penjelasan. Balas HANYA JSON: {"t":["terjemahan baris 1","terjemahan baris 2"]}\n\n'+texts.map((x,i)=>(i+1)+'. '+x).join('\n');
+ let last;for(let i=0;i<ks.length;i++){try{const out=await ai('gemini',ks[i],freeModel(),prompt),m=out.match(/\{[\s\S]*\}/);
+   if(!m)throw new Error('AI: format jawaban salah');const o=JSON.parse(m[0]),arr=o.t||o.translations||o.result;
+   if(!Array.isArray(arr)||arr.length!==texts.length)throw new Error('AI: jumlah baris tidak cocok');
+   return arr.map(x=>String(x||'').trim())}
+  catch(e){last=e;if(!/429|403|401|quota|RESOURCE_EXHAUSTED|API key|UNAVAILABLE|503|500/i.test(String(e.message)))break;console.log('[tr-ai] kunci #'+(i+1)+' gagal, coba kunci lain')}}
+ console.log('[tr-ai] gagal: '+String(last&&last.message||last).slice(0,120));return null}
+async function trWords(j,J,words,cfg){const ch=trSplit(words);let out=[],bad=0;
  try{jlog(j,'Menerjemahkan caption ke Bahasa Indonesia ('+ch.length+' kalimat) ...');
+  try{const r0=await trOne(ch[0].map(x=>x.w).join(' '));if(r0.src==='id'){jlog(j,'Caption sudah Bahasa Indonesia, tidak diterjemahkan');return words}}catch(e){}
+  let aiDone=false;
+  for(let i=0;i<ch.length;i+=8){const part=ch.slice(i,i+8),res=await trAi(part.map(c=>c.map(x=>x.w).join(' ')));
+   if(!res)break;for(let k=0;k<part.length;k++)out.push(...trSpread(part[k],res[k]));J.last=Date.now();
+   if(i+8>=ch.length)aiDone=true}
+  if(aiDone){jlog(j,'Terjemahan AI selesai ('+ch.length+' kalimat)');return out}
+  jlog(j,'Terjemahan AI tidak tersedia, pakai Google Translate ...');out=[];
   for(let i=0;i<ch.length;i+=4){const part=ch.slice(i,i+4),res=await Promise.all(part.map(c=>trOne(c.map(x=>x.w).join(' ')).catch(e=>{bad++;return null})));
-   for(let k=0;k<part.length;k++){const r=res[k];
-    if(first&&r){first=false;if(r.src==='id'){jlog(j,'Caption sudah Bahasa Indonesia, tidak diterjemahkan');return words}}
-    out.push(...(r&&r.text&&r.src!=='id'?trSpread(part[k],r.text):part[k]))}
+   for(let k=0;k<part.length;k++){const r=res[k];out.push(...(r&&r.text&&r.src!=='id'?trSpread(part[k],r.text):part[k]))}
    J.last=Date.now()}
   if(bad===ch.length){jlog(j,'Terjemahan gagal (server tidak bisa menghubungi Google Translate), pakai caption asli');return words}
   jlog(j,'Terjemahan selesai'+(bad?' ('+bad+' kalimat tetap bahasa asli)':''));return out}
@@ -262,7 +276,7 @@ async function mkCover(j,J,v,cfg,T){const f=path.join(OUT,'cv_'+j+'.ass'),out=pa
   if(fs.existsSync(out)){J.cover='/out/cover_'+j+'.jpg';jlog(j,'Cover siap')}}
  catch(x){jlog(j,'Cover gagal: '+String(x.message).slice(-100))}}
 function podGraph(c){const P=c._pod;let g;
- if(P.expr)g=`[0:v]scale=-2:1920,crop=1080:1920:'clip(iw*(${P.expr})-540,0,iw-1080)':0,setsar=1[b]`;
+ if(P.expr)g=`[0:v]scale=-2:1920,crop=1080:1920:'clip(iw*(${P.expr})-540,0,iw-1080)':0,setsar=1${c&&c.flip?',hflip':''}[b]`;
  else g=graph({...c,_pod:null}).replace(/\[v\]$/,'[b]');
  return g+';'+(P.ass?`[b]ass=filename=${P.ass}:fontsdir=${PFONT}[v]`:'[b]null[v]')}
 /*wm*/const WMF=path.join(__dirname,'public','watermark.png');
@@ -280,7 +294,7 @@ app.post('/api/render',(q,r)=>{const{url,start,end,cfg}=q.body;if(!okUrl(url))re
     await runp(j,'yt-dlp',['--no-playlist','--newline','--download-sections',`*${s}-${e}`,'-f','bv*+ba/b','-S','res:1080','--merge-output-format','mp4','--force-keyframes-at-cuts','-o',v,'--',url],dlh(j,0,45,T));
     if(!await hasV())throw new Error('Video yang terunduh tidak punya gambar (hanya audio). Update yt-dlp di server: sudo pip install -U yt-dlp --break-system-packages, lalu coba lagi atau pakai video lain.')}}
   if(cfg){delete cfg._pod;if(cfg.sub||cfg.hook||cfg.cover||(cfg.pod&&cfg.follow&&cfg.out!=='wide'))await podPrep(j,J,url,s,T,v,cfg)}J.stage='render';J.pct=Math.max(J.pct,45);J.line='';jlog(j,'Unduh selesai. Merender ke 9:16 (layout: '+((cfg||{}).layout||'-')+') ...');
-  let fc=wmOn(cfg)?wmGraph(cfg,graph(cfg||{})):graph(cfg||{});const vf=[];if(cfg&&cfg.flip)vf.push('hflip');if(cfg&&cfg.aud==='cepat')vf.push('setpts=PTS/1.05');if(vf.length)fc=fc.replace(/\[v\]$/,'[vf]')+';[vf]'+vf.join(',')+'[v]';
+  let fc=wmOn(cfg)?wmGraph(cfg,graph(cfg||{})):graph(cfg||{});if(cfg&&cfg.aud==='cepat')fc=fc.replace(/\[v\]$/,'[vf]')+';[vf]setpts=PTS/1.05[v]';
   const mute=!!(cfg&&(cfg.mute||cfg.aud==='bisu')),cepat=!!(cfg&&cfg.aud==='cepat'&&!mute),eo=encOpt(cfg||{});if(mute){const bi=eo.indexOf('-b:a');if(bi>=0)eo.splice(bi,2)}
   if(mute||cepat||(cfg&&cfg.flip))jlog(j,'Mode aman hak cipta: '+[cepat?'audio cepat 1.05x':null,mute?'audio dibisukan':null,cfg&&cfg.flip?'video dicerminkan':null].filter(Boolean).join(' + '));
   await runp(j,'ffmpeg',['-y','-nostats','-progress','pipe:1','-i',v,...(wmOn(cfg)?['-i',WMF]:[]),'-filter_complex',fc,'-map','[v]',...(!mute?['-map','0:a?']:[]),'-c:v','libx264','-preset','veryfast',...eo,'-pix_fmt','yuv420p',...(mute?['-an']:['-c:a','aac',...(cepat?['-af','atempo=1.05']:[])]),'-movflags','+faststart',o],(l,isErr)=>{

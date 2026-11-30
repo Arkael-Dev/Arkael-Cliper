@@ -10,8 +10,22 @@ const PLANS={klip:{n:'1 klip',p:2000,ms:7*864e5,clips:1},hari:{n:'24 jam',p:5000
 const MN=m=>m==='shopee'?'ShopeePay':'GoPay';
 const rp=n=>'Rp'+Number(n||0).toLocaleString('id-ID');
 const DIR=path.join(__dirname,'data'),F=path.join(DIR,'orders.json'),SF=path.join(DIR,'monitor_state.json');
-let S={paid:{},sids:{}};
-try{S=JSON.parse(fs.readFileSync(SF,'utf8'));S.paid=S.paid||{};S.sids=S.sids||{}}catch(e){}
+let S={paid:{},sids:{},remind:{}};
+try{S=JSON.parse(fs.readFileSync(SF,'utf8'));S.paid=S.paid||{};S.sids=S.sids||{};S.remind=S.remind||{}}catch(e){}
+const TF=path.join(DIR,'tgusers.json');let TU={};try{TU=JSON.parse(fs.readFileSync(TF,'utf8'))}catch(e){}
+const botU=()=>'https://t.me/'+(E.TG_BOT||'arkaelcliper_bot');
+async function tgTo(c,txt,rm){
+  if(!E.TG_TOKEN||!c)return false;
+  for(let i=0;i<3;i++){
+    try{
+      const r=await fetch('https://api.telegram.org/bot'+E.TG_TOKEN+'/sendMessage',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({chat_id:c,text:txt,...(rm?{reply_markup:rm}:{})}),signal:AbortSignal.timeout(15000)});
+      const j=await r.json().catch(()=>({}));
+      if(j.ok)return true;
+    }catch(e){}
+    await new Promise(r=>setTimeout(r,1000*(i+1)));
+  }
+  return false;
+}
 const saveS=()=>{try{fs.mkdirSync(DIR,{recursive:true});fs.writeFileSync(SF,JSON.stringify(S))}catch(e){}};
 async function tg(t){
   if(!E.TG_TOKEN||!E.TG_CHAT){console.log('[monitor] TG_TOKEN/TG_CHAT kosong di .env, notif dilewati');return;}
@@ -29,6 +43,7 @@ let first=true;
 function cek(){
   let O={};
   try{O=JSON.parse(fs.readFileSync(F,'utf8'))}catch(e){return;}
+  try{TU=JSON.parse(fs.readFileSync(TF,'utf8'))}catch(e){}
   let changed=false;
   for(const [id,o] of Object.entries(O)){
     if(!o||!PLANS[o.plan]||o.dev)continue;
@@ -39,6 +54,14 @@ function cek(){
         const exp=o.exp?new Date(o.exp).toLocaleString('id-ID',{timeZone:'Asia/Jakarta'})+' WIB':'-';
         tg('💰 Pembayaran masuk (monitor 1 menit)\n\n📦 Paket: '+PLANS[o.plan].n+'\n💵 Nominal: '+rp(o.amt)+'\n👤 Kontak: '+(o.ct||'-')+'\n💳 QRIS: '+MN(o.m)+'\n🧾 Via: '+(o.via==='ss'?'screenshot':o.via||'auto')+'\n⏰ Aktif sampai: '+exp);
       }
+    }
+    // 3) Pengingat token mau habis (sekali, 24 jam sebelum expired) — kirim ke pembeli
+    if(o.st==='paid'&&o.exp&&!S.remind[id]&&o.exp-Date.now()>0&&o.exp-Date.now()<24*36e5){
+      const chat=o.chat||TU[String(o.ct||'').replace(/^@/,'').toLowerCase()];
+      if(chat){S.remind[id]=1;changed=true;
+        const exp=new Date(o.exp).toLocaleString('id-ID',{timeZone:'Asia/Jakarta'})+' WIB';
+        tgTo(chat,'⏰ Token kamu hampir habis\n\n📦 Paket: '+PLANS[o.plan].n+'\n⏰ Aktif sampai: '+exp+'\n\nPerpanjang sekarang supaya klip kamu tidak berhenti di tengah jalan. Ketuk tombol di bawah untuk beli lagi.',{inline_keyboard:[[{text:'🛒 Perpanjang paket',url:botU()+'?start=perpanjang'}]]}).then(ok=>console.log('[monitor] pengingat habis ke '+(o.ct||chat)+': '+(ok?'terkirim':'gagal')));
+      } else {S.remind[id]=1;changed=true;}
     }
     // 2) Token dipakai di perangkat baru (sids bertambah)
     const n=(o.sids||[]).length;
