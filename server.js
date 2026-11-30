@@ -90,24 +90,43 @@ function vtt(t){const o=[];let last='';for(const blk of t.split(/\n\n+/)){const 
 /*router-pribadi: gabung semua key gratis jadi 1 jalur fallback.
  Urutan: Gemini (terjemahan ID terbaik) -> Groq -> Pollinations -> OpenRouter :free.
  Semua OpenAI-compatible, tanpa Docker / tanpa service baru, supaya VPS murah tetap ringan.
- Env: GEMINI_KEYS / GEMINI_KEY (sudah ada), GROQ_API_KEY, POLLINATIONS_KEY (boleh kosong = anonim, model 'openai';
- kalau ada key, pakai POLLINATIONS_MODEL default z-ai/glm-5.3-flash),
+ Env: GEMINI_KEYS / GEMINI_KEY (sudah ada), GROQ_API_KEY, POLLINATIONS_KEY (WAJIB key — anonim dites 1 Des 2026:
+ cuma 'hi' yang lolos, prompt asli 401 'A valid API key is required'; kalau ada key, pakai
+ POLLINATIONS_MODEL default z-ai/glm-5.3-flash),
  OPENROUTER_API_KEY, GROQ_MODEL, POLLINATIONS_MODEL, ROUTER_TIMEOUT_MS (default 20000).
  Key JANGAN dikirim lewat chat — isi langsung di VPS lewat .env / systemd Environment. */
  groqKeys=()=>{const e=process.env;return[...String(e.GROQ_KEYS||'').split(','),e.GROQ_API_KEY,e.GROQ_KEY].map(x=>String(x||'').trim()).filter((x,i,a)=>x&&a.indexOf(x)===i)},
  pollKey=()=>String(process.env.POLLINATIONS_KEY||process.env.POLLINATIONS_API_KEY||'').trim(),
  openRouterKeys=()=>{const e=process.env;return[...String(e.OPENROUTER_KEYS||'').split(','),e.OPENROUTER_API_KEY,e.OPENROUTER_KEY].map(x=>String(x||'').trim()).filter((x,i,a)=>x&&a.indexOf(x)===i)},
- routerStatus=()=>({gemini:freeKeys().length,groq:groqKeys().length,pollinations:!!pollKey(),openrouter:openRouterKeys().length,models:{gemini:freeModel(),groq:process.env.GROQ_MODEL||'llama-3.3-70b-versatile',pollinations:pollKey()?(process.env.POLLINATIONS_MODEL||'z-ai/glm-5.3-flash'):'openai',openrouter:process.env.OPENROUTER_MODEL||'openrouter/free'}}),
+ routerStatus=()=>({gemini:freeKeys().length,groq:groqKeys().length,pollinations:!!pollKey(),openrouter:openRouterKeys().length,models:{gemini:freeModel(),groq:process.env.GROQ_MODEL||'llama-3.3-70b-versatile',pollinations:process.env.POLLINATIONS_MODEL||'z-ai/glm-5.3-flash',openrouter:process.env.OPENROUTER_MODEL||'openrouter/free'}}),
  aiOA=async(base,key,model,prompt)=>{const u=String(base).replace(/\/+$/,'')+'/chat/completions',h={'Content-Type':'application/json'};if(key)h.Authorization='Bearer '+key;if(String(base).includes('openrouter')){h['HTTP-Referer']='https://arkaelcliper.us.ci/';h['X-Title']='ArkaelClipper'}const r=await fetch(u,{method:'POST',headers:h,body:JSON.stringify({model,messages:[{role:'user',content:prompt}]}),signal:AbortSignal.timeout(+(process.env.ROUTER_TIMEOUT_MS||20000))}),j=await r.json().catch(()=>({}));if(!r.ok)throw new Error('HTTP '+r.status+' '+JSON.stringify(j.error||j).slice(0,200));const t=j&&j.choices&&j.choices[0]&&j.choices[0].message&&j.choices[0].message.content;if(!t)throw new Error('Router: jawaban kosong dari '+base);return t},
  aiRouter=async prompt=>{let last=null;const retryable=/429|403|401|quota|RESOURCE_EXHAUSTED|API key|UNAVAILABLE|503|500|502|504|timeout|kosong/i;
   for(let i=0;i<freeKeys().length;i++){try{return{via:'gemini',text:await ai('gemini',freeKeys()[i],freeModel(),prompt)}}catch(e){last=e;console.log('[router] gemini #'+(i+1)+' gagal: '+String(e.message).slice(0,100));if(!retryable.test(String(e.message)))break}}
   for(let i=0;i<groqKeys().length;i++){try{return{via:'groq',text:await aiOA('https://api.groq.com/openai/v1',groqKeys()[i],process.env.GROQ_MODEL||'llama-3.3-70b-versatile',prompt)}}catch(e){last=e;console.log('[router] groq #'+(i+1)+' gagal: '+String(e.message).slice(0,100));if(!retryable.test(String(e.message)))break}}
-  try{return{via:'pollinations',text:await aiOA('https://gen.pollinations.ai/v1',pollKey(),pollKey()?(process.env.POLLINATIONS_MODEL||'z-ai/glm-5.3-flash'):'openai',prompt)}}catch(e){last=e;console.log('[router] pollinations gagal: '+String(e.message).slice(0,100))}
+  if(pollKey()){try{return{via:'pollinations',text:await aiOA('https://gen.pollinations.ai/v1',pollKey(),process.env.POLLINATIONS_MODEL||'z-ai/glm-5.3-flash',prompt)}}catch(e){last=e;console.log('[router] pollinations gagal: '+String(e.message).slice(0,100))}}
   for(let i=0;i<openRouterKeys().length;i++){try{return{via:'openrouter',text:await aiOA('https://openrouter.ai/api/v1',openRouterKeys()[i],process.env.OPENROUTER_MODEL||'openrouter/free',prompt)}}catch(e){last=e;console.log('[router] openrouter #'+(i+1)+' gagal: '+String(e.message).slice(0,100));if(!retryable.test(String(e.message)))break}}
   throw last||new Error('Router: tidak ada provider gratis yang tersedia')},
  aiX=async(p,key,model,prompt,base)=>{if(!isFree(key))return ai(p,key,model,prompt,base);try{return(await aiRouter(prompt)).text}catch(e){throw new Error('Kunci gratis sedang sibuk. Coba lagi sebentar atau pakai API key sendiri.')}};
 app.get('/api/free-ai',(q,r)=>r.json({on:freeKeys().length>0||groqKeys().length>0||!!pollKey()||openRouterKeys().length>0,per:+process.env.FREE_PER_IP||3,router:routerStatus()}));
 app.get('/api/router-status',(q,r)=>r.json(routerStatus()));
+/*ArkaelRouter: endpoint OpenAI-compatible di https://arkaelcliper.us.ci/v1
+ Nama di luar: Arkael AI / ArkaelRouter. Di dalam: aiRouter() (Gemini -> Groq -> Pollinations -> OpenRouter).
+ Pakai di Cursor / Cline / OpenCode: base_url https://arkaelcliper.us.ci/v1, model arkael-ai.
+ Keamanan: kalau ARKAEL_ROUTER_KEY di-set di VPS, wajib Bearer key itu (untuk pemakaian pribadi).
+ Kalau tidak di-set, tetap dibatasi freeGate: max 3x/hari per IP, 200x/hari total, supaya kuota gratis tidak dikuras orang lain. */
+app.get('/v1/models',(q,r)=>r.json({object:'list',data:[{id:'arkael-ai',object:'model',owned_by:'arkael',description:'Arkael AI — router otomatis gratis (Gemini, Groq, Pollinations, OpenRouter)'},{id:'auto',object:'model',owned_by:'arkael'}]}));
+app.post('/v1/chat/completions',async(q,r)=>{try{
+ const body=q.body||{},msgs=Array.isArray(body.messages)?body.messages:[],model=String(body.model||'arkael-ai');
+ if(!msgs.length) return r.status(400).json({error:{message:'messages kosong',type:'invalid_request'}});
+ if(body.stream) return r.status(400).json({error:{message:'ArkaelRouter belum mendukung streaming, pakai stream:false',type:'invalid_request'}});
+ const rk=String(process.env.ARKAEL_ROUTER_KEY||'').trim(),auth=String(q.headers.authorization||'').replace(/^Bearer\s+/i,'').trim();
+ if(rk){if(auth!==rk) return r.status(401).json({error:{message:'API key ArkaelRouter salah. Isi ARKAEL_ROUTER_KEY di VPS.',type:'invalid_key'}})}
+ else freeGate(q,'gemini');
+ const prompt=msgs.map(m=>{const c=typeof m.content==='string'?m.content:Array.isArray(m.content)?m.content.map(x=>x.text||'').join(' '):'';return (m.role==='system'?'[system] ':'')+c}).join('\n');
+ const{via,text}=await aiRouter(prompt);
+ r.set('X-Arkael-Via',via);
+ r.json({id:'arkael-'+id(),object:'chat.completion',created:Math.floor(Date.now()/1000),model:'arkael-ai',choices:[{index:0,message:{role:'assistant',content:text},finish_reason:'stop'}],usage:{prompt_tokens:0,completion_tokens:0,total_tokens:0}});
+}catch(e){const m=String(e.message||e);console.log('[arkaelrouter] gagal: '+m.slice(0,120));r.status(/habis|Kunci gratis/i.test(m)?429:500).json({error:{message:m.slice(0,300),type:'router_error'}})}});
 app.post('/api/analyze',async(q,r)=>{try{
  const{url,provider,key,model,dur,query,lang}=q.body;
  const up=upGet(url);
