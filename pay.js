@@ -32,14 +32,14 @@ const hit={},lim=(k,max)=>{const n=Date.now();hit[k]=(hit[k]||[]).filter(x=>n-x<
 const ipOf=q=>String(q.headers['cf-connecting-ip']||(q.headers['x-forwarded-for']||'').split(',')[0].trim()||q.socket.remoteAddress||'');
 const rp=n=>'Rp'+n.toLocaleString('id-ID');
 // ---- gratis 1 klip untuk pengguna baru (per perangkat via cookie + batas per IP) ----
-const FF=path.join(DIR,'free.json'),FREE_IP_MAX=+E.FREE_IP_MAX||1,FREE_DAYS=30;let FR={d:{},i:{}};
+const FF=path.join(DIR,'free.json'),FREE_IP_MAX=+E.FREE_IP_MAX||3,FREE_DAYS=30;let FR={d:{},i:{}};
 try{FR=JSON.parse(fs.readFileSync(FF,'utf8'));FR.d=FR.d||{};FR.i=FR.i||{}}catch(e){}
 const saveF=()=>{try{fs.mkdirSync(DIR,{recursive:true});fs.writeFileSync(FF,JSON.stringify(FR))}catch(e){}};
 const iph=q=>crypto.createHmac('sha256',SECRET).update(ipOf(q)).digest('hex').slice(0,16);
 const ipUse=h=>(FR.i[h]||[]).filter(x=>Date.now()-x<FREE_DAYS*DAY);
 const devId=(q,r)=>{let v=unsign(ck(q).ac_dv);if(v.startsWith('d:'))return v;v='d:'+crypto.randomBytes(10).toString('hex');if(r)setCk(q,r,'ac_dv',sign(v),365*86400);return v};
 const freeLeft=(q,id)=>!FR.d[id]&&ipUse(iph(q)).length<FREE_IP_MAX;
-const useFree=(q,id)=>{const h=iph(q);FR.d[id]=Date.now();FR.i[h]=[...ipUse(h),Date.now()];saveF();return h};
+const useFree=(q,id)=>{const h=iph(q);FR.d[id]={t:Date.now(),job:null};FR.i[h]=[...ipUse(h),Date.now()];saveF();return h};
 const unFree=(id,h)=>{delete FR.d[id];if(FR.i[h]){FR.i[h]=ipUse(h);FR.i[h].pop()}saveF()};
 const tf=async(u,o={},ms=15e3)=>{let e;for(let i=0;i<3;i++){try{const r=await fetch(u,o.signal?o:{...o,signal:AbortSignal.timeout(ms)});if(r.status===429){const j=await r.json().catch(()=>({}));await new Promise(k=>setTimeout(k,Math.min((j.parameters||{}).retry_after||1,5)*1e3));e=new Error('429');continue}if(r.status>=500&&i<2){e=new Error('HTTP '+r.status);await new Promise(k=>setTimeout(k,500*(i+1)));continue}return r}catch(x){e=x;await new Promise(k=>setTimeout(k,400*(i+1)))}}throw e};
 const tg=t=>{if(E.TG_TOKEN&&E.TG_CHAT)tf('https://api.telegram.org/bot'+E.TG_TOKEN+'/sendMessage',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({chat_id:E.TG_CHAT,text:t})}).catch(()=>{})};
@@ -317,8 +317,13 @@ const tgProof=async m=>{const c=m.chat.id,f=m.from||{},say=x=>api('sendMessage',
  say((j.review?'🧾 ':'⚠️ ')+j.msg)};
 
 module.exports=function(app,jobs){
+ /* jatah gratis hangus kalau render macet/restart: pemakaian gratis terakhir tercatat dengan job-nya; kalau job itu sudah tidak ada (server restart) atau gagal, kembalikan jatahnya saat dicek */
+ const freeLive=(q,id)=>{if(freeLeft(q,id))return true;const rec=FR.d[id];
+  if(rec&&typeof rec==='object'&&rec.job){const J=jobs[rec.job];
+   if(!J||J.status==='error'){unFree(id,iph(q));return freeLeft(q,id)}}
+  return false};
  app.get('/api/me',(q,r)=>{r.setHeader('Cache-Control','no-store');site(q);const o=ON&&access(q),dv=isDev(q),id=ON&&!dv?devId(q,r):'';
-  r.json({pay:ON,dev:dv,free:!!(ON&&!dv&&!o&&freeLeft(q,id)),tg:E.TG_USER||'arqzey',access:o?{plan:PLANS[o.plan].n,exp:o.exp,left:PLANS[o.plan].clips?o.left:null}:null,
+  r.json({pay:ON,dev:dv,free:!!(ON&&!dv&&!o&&freeLive(q,id)),tg:E.TG_USER||'arqzey',access:o?{plan:PLANS[o.plan].n,exp:o.exp,left:PLANS[o.plan].clips?o.left:null}:null,
    plans:Object.entries(PLANS).map(([k,v])=>({k,n:v.n,p:v.p})),methods:Object.entries(QRIS).map(([k,v])=>({k,n:v.n})),proof:!!AIK(),gh:!!E.GH_CLIENT_ID,tok:!!E.DEV_TOKEN,bot:BOTU||E.TG_BOT||'arkaelcliper_bot'})});
  /*Akses Pro: API key berbayar untuk ArkaelRouter (/v1). Key dibuat di settle(), masa berlaku = paket.
   Paket 1 klip: maks 20 panggilan API. Paket lain: tanpa batas jumlah selama masa aktif, maks 30/menit per key.*/
@@ -418,7 +423,9 @@ module.exports=function(app,jobs){
   setCk(q,r,'ac_tk',sign(t+':'+sid),Math.max(60,Math.floor((o.exp-Date.now())/1000)));r.json({ok:1})});
 
  // ---- gerbang render: developer gratis; lainnya wajib token aktif ----
- const refund=(o,j)=>{let k=0;const iv=setInterval(()=>{const J=jobs[j];if(!J||++k>360)return clearInterval(iv);
+ const refund=(o,j)=>{let k=0;const iv=setInterval(()=>{const J=jobs[j];
+  if(!J){o.left++;save();return clearInterval(iv)}
+  if(++k>360){o.left++;save();return clearInterval(iv)}
   if(J.status==='error'){o.left++;save();clearInterval(iv)}else if(J.status==='done')clearInterval(iv)},5000)};
  app.use(['/api/render','/api/render_old'],(q,r,n)=>{
   if(q.method!=='POST'||isDev(q))return n();
@@ -426,9 +433,11 @@ module.exports=function(app,jobs){
   if(o)q._order=o;
   if(!o){
    const id=devId(q,r);
-   if(!freeLeft(q,id))return r.status(402).json({error:'Jatah gratis 1 klip sudah dipakai. Pilih paket di menu Beli Paket, bayar QRIS, lalu masukkan token.'});
+   if(!freeLive(q,id))return r.status(402).json({error:'Jatah gratis 1 klip sudah dipakai. Pilih paket di menu Beli Paket, bayar QRIS, lalu masukkan token.'});
    const h=useFree(q,id),oj=r.json.bind(r);
-   r.json=b=>{if(r.statusCode>=400||!b||!b.id)unFree(id,h);else{let k=0;const iv=setInterval(()=>{const J=jobs[b.id];if(!J||++k>360)return clearInterval(iv);
+   r.json=b=>{if(r.statusCode>=400||!b||!b.id)unFree(id,h);else{FR.d[id]={t:Date.now(),job:b.id};saveF();let k=0;const iv=setInterval(()=>{const J=jobs[b.id];
+     if(!J){unFree(id,h);return clearInterval(iv)}
+     if(++k>360){unFree(id,h);return clearInterval(iv)}
      if(J.status==='error'){unFree(id,h);clearInterval(iv)}else if(J.status==='done')clearInterval(iv)},5000)}return oj(b)};
    return n()}
   if(PLANS[o.plan].clips){o.left--;save();const oj=r.json.bind(r);r.json=b=>{if(b&&b.id)refund(o,b.id);return oj(b)}}

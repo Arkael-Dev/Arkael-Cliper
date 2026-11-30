@@ -444,4 +444,6 @@ app.post('/api/capwords',async(q,r)=>{try{
  r.json(out)}catch(x){r.status(500).json({error:String(x.message||x).slice(0,200)})}});
 app.get('/api/jobx/:id',(q,r)=>{const J=jobs[q.params.id];if(!J)return r.json({status:'error',error:'Server baru restart (update), proses terputus. Tekan Render klip lagi. / Server just restarted, press Render again.',pct:0,idle:0,el:0,log:[]});
  r.json({status:J.status,stage:J.stage,pct:J.pct,line:J.line,log:(J.log||[]).slice(-14),idle:Math.round((Date.now()-J.last)/1000),el:Math.round((Date.now()-J.t0)/1000),file:J.file,error:J.error,ps:J.ps,warn:J.warn,cover:J.cover})});
+/* watchdog: job render/pratinjau yang macet (tanpa aktivitas 15 menit) dianggap gagal — tombol render tidak terkunci selamanya dan jatah gratis/token dikembalikan lewat refund di pay.js */
+setInterval(()=>{const n=Date.now();for(const [id,J] of Object.entries(jobs)){if(J&&J.status==='run'&&J.last&&n-J.last>900e3){J.status='error';J.error='Render macet: tidak ada aktivitas 15 menit. Coba lagi.';try{jlog(id,'GAGAL: '+J.error)}catch(e){}}}},60e3);
 app.listen(3000,'127.0.0.1',()=>console.log('Web jalan di port 3000'));
