@@ -511,7 +511,7 @@ h2 .lucide{width:20px;height:20px;color:#a996ff}
 </style>
 <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
 <script id="premiumjs">(()=>{
-const map={'[data-v=yt]':'circle-play','[data-v=tw]':'message-square','[data-v=gd]':'folder','[data-v=gemini]':'sparkles','[data-v=openai]':'bot','[data-v=anthropic]':'asterisk','[data-v=openrouter]':'route','[data-v=deepseek]':'waves','[data-v=custom]':'settings',
+const map={'[data-v=gemini]':'sparkles','[data-v=openai]':'bot','[data-v=anthropic]':'asterisk','[data-v=openrouter]':'route','[data-v=deepseek]':'waves','[data-v=custom]':'settings',
 'h2[data-t=src]':'video','h2[data-t=ai]':'sparkles','label[data-t=key]':'key-round','label[data-t=model]':'cpu','label[data-t=dur]':'clock','label[data-t=q]':'search','#find':'zap',
 '.steps div:nth-child(1)':'house','.steps div:nth-child(2)':'square-play','.steps div:nth-child(3)':'layout-grid','.steps div:nth-child(4)':'check'};
 let wait=false;
@@ -813,4 +813,8 @@ const lo0=$('#lo').onclick;$('#lo').onclick=async()=>{if(needUp())return;return 
 const po=$('#po');if(po){const po0=po.onclick;po.onclick=()=>{if(needUp())return;return po0()}}
 ui();
 })();</script>
+<style id="brandlogo">
+.chips[data-k=tab] button[data-v=yt]::before,.chips[data-k=tab] button[data-v=tw]::before,.chips[data-k=tab] button[data-v=gd]::before,.chips[data-k=tab] button[data-v=up]::before{content:""!important;display:inline-block!important;width:26px!important;height:26px!important;background-size:contain!important;background-repeat:no-repeat!important;background-position:center!important}
+.chips[data-k=tab] button svg.lucide,.chips[data-k=tab] button i[data-lucide]{display:none!important}
+</style>
 </body></html>
