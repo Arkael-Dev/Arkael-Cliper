@@ -179,9 +179,13 @@ const c={lang:navigator.language.startsWith("en")?"en":"id",provider:"gemini",ke
 try{Object.assign(c,JSON.parse(localStorage.getItem("cc")||"{}"))}catch(e){}
 const st={layout:"circle",size:"m",top:"cam",wc:"draw",fit:"fill",crop:".5",cam:{x:.01,y:.32,w:.17,h:.28},game:{x:.2,y:0,w:.6,h:1}};
 const save=()=>{try{localStorage.setItem("cc",JSON.stringify(c))}catch(e){}};
+/*resume: simpan job & hasil di browser supaya proses lanjut setelah refresh/pindah aplikasi*/
+const lsSet=(k,v)=>{try{if(v==null)localStorage.removeItem(k);else localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+const lsGet=k=>{try{return JSON.parse(localStorage.getItem(k)||"null")}catch(e){return null}};
+const saveCur=()=>{if(cur&&url0)lsSet("ac_cur",{url:url0,start:cur.start,end:cur.end})};
 const mm=s=>Math.floor(s/60)+":"+String(Math.floor(s%60)).padStart(2,"0"),esc=s=>String(s??"").replace(/[&<>"]/g,m=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[m]));
 const msg=(t,e)=>{$("#msg").textContent=t;$("#msg").className="msg"+(e?" err":"")};
-async function api(u,b){const r=await fetch(u,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(b)}),j=await r.json();if(!r.ok)throw new Error(j.error||"Error");if(j.id&&u!=="/api/render"){const t0=Date.now();for(;;){await new Promise(s=>setTimeout(s,2000));let q;try{q=await(await fetch("/api/job/"+j.id)).json()}catch(e){continue}if(q.status==="done")return q.result;if(q.status==="error")throw new Error(q.error);msg((T[c.lang].busy||"")+" "+Math.round((Date.now()-t0)/1000)+"s")}}return j}
+async function api(u,b){const r=await fetch(u,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(b)}),j=await r.json();if(!r.ok)throw new Error(j.error||"Error");if(j.id&&u!=="/api/render"){const isAn=u==="/api/analyze";if(isAn)lsSet("ac_job",{kind:"analyze",id:j.id,url:b.url,ts:Date.now()});const t0=Date.now();for(;;){await new Promise(s=>setTimeout(s,2000));let q;try{q=await(await fetch("/api/job/"+j.id)).json()}catch(e){continue}if(q.status==="done"){if(isAn)lsSet("ac_job",null);return q.result}if(q.status==="error"){if(isAn)lsSet("ac_job",null);throw new Error(q.error)}msg((T[c.lang].busy||"")+" "+Math.round((Date.now()-t0)/1000)+"s")}}return j}
 const LAY=["circle","split","half","basecam","full","blur","small"],S=$("#src"),sx=S.getContext("2d"),img=new Image();let clips=[],url0="",cur=null;
 $("#th").innerHTML=LAY.map(l=>`<button class="thumb" data-l="${l}"><canvas width="54" height="96" data-l="${l}"></canvas><span></span></button>`).join("");
 function ui(){const t=T[c.lang];document.documentElement.lang=c.lang;
@@ -213,11 +217,13 @@ let dg=null;$("#stage").addEventListener("pointerdown",e=>{const b=e.target.clos
 addEventListener("pointermove",e=>{if(!dg)return;const b=$("#stage").getBoundingClientRect(),dx=(e.clientX-dg.x)/b.width,dy=(e.clientY-dg.y)/b.height,r=dg.r,o=dg.o;
  if(dg.rs){r.w=Math.max(.04,Math.min(1-o.x,o.w+dx));r.h=Math.max(.04,Math.min(1-o.y,o.h+dy))}else{r.x=Math.max(0,Math.min(1-o.w,o.x+dx));r.y=Math.max(0,Math.min(1-o.h,o.y+dy))}paint()});
 addEventListener("pointerup",()=>dg=null);
+function showClips(d,url){const t=T[c.lang];clips=d.clips||[];url0=url;msg(d.title+(d.channel?" · "+d.channel:""));showTags(d.hashtags||[]);
+ $("#clips").innerHTML=clips.map((k,i)=>`<div class="clip"><b>${esc(c.lang==="en"&&k.title_en||k.title)}</b><span>${mm(k.start)}–${mm(k.end)} · ${esc(k.score)}/10</span><p>${esc(c.lang==="en"&&k.reason_en||k.reason)}</p><button data-i="${i}">${t.pick}</button><i class="pbtn" data-p="${i}">${t.play}</i></div>`).join("");
+ lsSet("ac_res",{url,title:d.title,channel:d.channel||"",hashtags:d.hashtags||[],clips:clips})}
 $("#find").onclick=async()=>{const t=T[c.lang],url=$("#url").value.trim();if(!url)return msg(t.needurl,1);if(!c.key)return msg(t.needkey,1);
- msg(t.busy);$("#clips").innerHTML="";$("#lay").hidden=true;
- try{const d=await api("/api/analyze",{url,provider:c.provider,key:c.key,model:c.model,dur:c.dur,count:Math.min(60,+c.cnt||0)||"",query:$("#q").value,base:c.base,lang:c.lang,plat:c.plat,mode:c.mode});clips=d.clips;url0=url;msg(d.title+(d.channel?" · "+d.channel:""));showTags(d.hashtags||[]);
-  $("#clips").innerHTML=clips.map((k,i)=>`<div class="clip"><b>${esc(c.lang==="en"&&k.title_en||k.title)}</b><span>${mm(k.start)}–${mm(k.end)} · ${esc(k.score)}/10</span><p>${esc(c.lang==="en"&&k.reason_en||k.reason)}</p><button data-i="${i}">${t.pick}</button><i class="pbtn" data-p="${i}">${t.play}</i></div>`).join("")}catch(e){msg(e.message,1)}};
-$("#clips").onclick=async e=>{const b=e.target.closest("button");if(!b)return;cur=clips[b.dataset.i];msg(T[c.lang].frame);
+ msg(t.busy);$("#clips").innerHTML="";$("#lay").hidden=true;lsSet("ac_res",null);lsSet("ac_cur",null);
+ try{const d=await api("/api/analyze",{url,provider:c.provider,key:c.key,model:c.model,dur:c.dur,count:Math.min(60,+c.cnt||0)||"",query:$("#q").value,base:c.base,lang:c.lang,plat:c.plat,mode:c.mode});showClips(d,url)}catch(e){msg(e.message,1)}};
+$("#clips").onclick=async e=>{const b=e.target.closest("button");if(!b)return;cur=clips[b.dataset.i];saveCur();msg(T[c.lang].frame);
  try{const d=await api("/api/frame",{url:url0,t:+cur.start+2});await new Promise((ok,no)=>{img.onload=ok;img.onerror=no;img.src=d.img});
   S.width=img.naturalWidth;S.height=img.naturalHeight;$("#lay").hidden=false;ui();$("#lay").scrollIntoView({behavior:"smooth"});msg("")}catch(x){msg(x.message,1)}};
 $("#go").onclick=async()=>{const t=T[c.lang];$("#vid").hidden=true;$("#dl2").hidden=true;msg(t.rend);
@@ -229,7 +235,7 @@ let tagSel=new Set();
 function showTags(a){a=a.map(h=>String(h).trim().replace(/\s+/g,"")).filter(Boolean).map(h=>h[0]==="#"?h:"#"+h);tagSel=new Set(a);$("#tags").hidden=!a.length;$("#tagc").innerHTML=a.map(h=>'<button class="on" data-h="'+esc(h)+'">'+esc(h)+'</button>').join("")}
 $("#tagc").onclick=e=>{const b=e.target.closest("button");if(!b)return;const h=b.dataset.h;if(tagSel.has(h)){tagSel.delete(h);b.classList.remove("on")}else{tagSel.add(h);b.classList.add("on")}};
 $("#tagcopy").onclick=async()=>{const t=[...tagSel].join(" ");try{await navigator.clipboard.writeText(t);$("#tagcopy").textContent=T[c.lang].copied}catch(e){prompt("Copy:",t)}};
-$("#lo").onclick=async()=>{const url=$("#url").value.trim();if(!url)return msg(T[c.lang].needurl,1);url0=url;const t=+$("#mt").value||0;cur={start:t,end:t+(c.dur==="auto"?30:+c.dur)};msg(T[c.lang].frame);
+$("#lo").onclick=async()=>{const url=$("#url").value.trim();if(!url)return msg(T[c.lang].needurl,1);url0=url;const t=+$("#mt").value||0;cur={start:t,end:t+(c.dur==="auto"?30:+c.dur)};saveCur();msg(T[c.lang].frame);
  try{const d=await api("/api/frame",{url,t:t+2});await new Promise((ok,no)=>{img.onload=ok;img.onerror=no;img.src=d.img+"?"+Date.now()});S.width=img.naturalWidth;S.height=img.naturalHeight;$("#lay").hidden=false;ui();$("#lay").scrollIntoView({behavior:"smooth"});msg("")}catch(x){msg(x.message,1)}};
 ui();
 </script><script id="dashjs">(()=>{const $=s=>document.querySelector(s),mk=(t,c,h)=>{const e=document.createElement(t);if(c)e.className=c;if(h)e.innerHTML=h;return e};
@@ -278,13 +284,15 @@ function track(id,put){return new Promise((ok,no)=>{put(pg);pg.hidden=false;pg.c
  tick()})}
 
 /* ---- render + unduh otomatis ---- */
-$("#go").onclick=async()=>{if(!cur)return;const t=T[c.lang],go=$("#go");$("#vid").hidden=true;$("#dl2").hidden=true;msg("");go.disabled=true;
+$("#go").onclick=async()=>{if(!cur)return;const t=T[c.lang],go=$("#go");$("#vid").hidden=true;$("#dl2").hidden=true;msg("");go.disabled=true;saveCur();
  try{const j=await post("/api/render",{url:url0,start:cur.start,end:cur.end,cfg:{out:st.out,layout:st.layout,size:st.size,top:st.top,wc:st.wc,fit:st.fit,crop:+st.crop,cam:st.cam,game:st.game,...(window.podcfg?podcfg():{})}});
+  lsSet("ac_job",{kind:"render",id:j.id,url:url0,start:cur.start,end:cur.end,ts:Date.now()});
   const d=await track(j.id,e=>go.after(e));
+  lsSet("ac_job",null);lsSet("ac_rend",{file:d.file,warn:d.warn||"",ts:Date.now()});
   const vid=$("#vid"),a=$("#dl2");vid.src=d.file;vid.hidden=false;vid.scrollIntoView({behavior:"smooth",block:"center"});a.href=d.file;a.setAttribute("download",d.file.split("/").pop());a.textContent="⬇ "+t.done;a.hidden=false;window.showCover&&showCover(d);
   msg((c.lang==="en"?"✅ Render done! The video is below, download starts automatically.":"✅ Render selesai! Video hasil ada di bawah, unduhan otomatis dimulai.")+(d.warn?" ⚠ "+d.warn:""),!!d.warn);
   setTimeout(()=>a.click(),400)}
- catch(e){msg(e.message,1)}
+ catch(e){lsSet("ac_job",null);msg(e.message,1)}
  go.disabled=false};
 
 /* ---- pratinjau video ---- */
@@ -292,16 +300,18 @@ const pv=mk("section",null,'<h2 data-t="pvh"></h2><div id="pvbox"></div><video i
 pv.id="pv";pv.hidden=true;$("#lay").before(pv);
 const pvv=$("#pvv"),pvt=$("#pvt");let pOff=0,pEnd=0;
 const lbl=()=>{if(cur)$("#pvl").textContent=(c.lang==="en"?"Clip: ":"Klip: ")+mm(cur.start)+" – "+mm(cur.end)+" · "+(cur.end-cur.start)+(c.lang==="en"?" s":" dtk")};
+function showPreview(d,ps,pe){pOff=d.ps!=null?d.ps:ps;pEnd=pe;pvv.src=d.file;pvv.hidden=false;pvt.hidden=false;pg.hidden=true;lbl();
+ const k=Math.max(0,(cur?cur.start:ps)-pOff);pvv.addEventListener("loadedmetadata",()=>{pvv.currentTime=Math.min(k,pvv.duration||k)},{once:true});
+ pv.scrollIntoView({behavior:"smooth",block:"start"})}
 async function loadWin(ps,pe){ps=Math.max(0,Math.floor(ps));pe=Math.max(ps+5,Math.ceil(pe));
  pv.hidden=false;pvv.pause();pvv.hidden=true;pvv.removeAttribute("src");pvt.hidden=true;msg("");
  try{const j=await post("/api/preview",{url:url0,start:ps,end:pe});
+  lsSet("ac_job",{kind:"preview",id:j.id,url:url0,start:ps,end:pe,ts:Date.now()});
   const d=await track(j.id,e=>$("#pvbox").append(e));
-  pOff=d.ps!=null?d.ps:ps;pEnd=pe;pvv.src=d.file;pvv.hidden=false;pvt.hidden=false;pg.hidden=true;lbl();
-  const k=Math.max(0,cur.start-pOff);pvv.addEventListener("loadedmetadata",()=>{pvv.currentTime=Math.min(k,pvv.duration||k)},{once:true});
-  pv.scrollIntoView({behavior:"smooth",block:"start"})}
- catch(x){msg(x.message,1)}}
-$("#pvS").onclick=()=>{const t=Math.floor(pOff+pvv.currentTime);cur.start=t;if(cur.end<=t+1)cur.end=t+(c.dur==="auto"?30:+c.dur);lbl()};
-$("#pvE").onclick=()=>{const t=Math.ceil(pOff+pvv.currentTime);if(t<=cur.start+1)return msg(c.lang==="en"?"End must be after start.":"Akhir harus setelah awal.",1);msg("");cur.end=t;lbl()};
+  lsSet("ac_job",null);showPreview(d,ps,pe)}
+ catch(x){lsSet("ac_job",null);msg(x.message,1)}}
+$("#pvS").onclick=()=>{const t=Math.floor(pOff+pvv.currentTime);cur.start=t;if(cur.end<=t+1)cur.end=t+(c.dur==="auto"?30:+c.dur);saveCur();lbl()};
+$("#pvE").onclick=()=>{const t=Math.ceil(pOff+pvv.currentTime);if(t<=cur.start+1)return msg(c.lang==="en"?"End must be after start.":"Akhir harus setelah awal.",1);msg("");cur.end=t;saveCur();lbl()};
 $("#pvP").onclick=()=>{pvv.currentTime=Math.max(0,cur.start-pOff);pvv.play();pvv.ontimeupdate=()=>{if(pOff+pvv.currentTime>=cur.end){pvv.pause();pvv.ontimeupdate=null}}};
 $("#pvB").onclick=()=>loadWin(pOff-30,pEnd-30);
 $("#pvF").onclick=()=>loadWin(pOff+30,pEnd+30);
@@ -309,9 +319,51 @@ $("#pvK").onclick=async()=>{msg(T[c.lang].frame);
  try{const d=await api("/api/frame",{url:url0,t:cur.start+2});await new Promise((ok,no)=>{img.onload=ok;img.onerror=no;img.src=d.img+"?"+Date.now()});
   S.width=img.naturalWidth;S.height=img.naturalHeight;$("#lay").hidden=false;ui();$("#lay").scrollIntoView({behavior:"smooth"});msg("")}catch(x){msg(x.message,1)}};
 $("#clips").addEventListener("click",e=>{const p=e.target.closest(".pbtn");if(!p)return;const k=clips[p.dataset.p];if(!k)return;
- cur={...k,start:Math.floor(+k.start),end:Math.ceil(+k.end)};loadWin(cur.start-10,cur.end+10)});
+ cur={...k,start:Math.floor(+k.start),end:Math.ceil(+k.end)};saveCur();loadWin(cur.start-10,cur.end+10)});
 const po=mk("button",null,"▶");po.id="po";po.title="Putar / Play";$("#lo").after(po);
-po.onclick=()=>{const u=$("#url").value.trim();if(!u)return msg(T[c.lang].needurl,1);url0=u;const t=+$("#mt").value||0,d=c.dur==="auto"?30:+c.dur;cur={start:t,end:t+d};loadWin(t-10,t+d+10)};
+po.onclick=()=>{const u=$("#url").value.trim();if(!u)return msg(T[c.lang].needurl,1);url0=u;const t=+$("#mt").value||0,d=c.dur==="auto"?30:+c.dur;cur={start:t,end:t+d};saveCur();loadWin(t-10,t+d+10)};
+/* ---- lanjutkan proses setelah refresh / pindah aplikasi ---- */
+(async()=>{
+ const job=lsGet("ac_job"),res=lsGet("ac_res"),rend=lsGet("ac_rend"),cc=lsGet("ac_cur");
+ const fresh=j=>j&&j.ts&&Date.now()-j.ts<55*60*1000;
+ const gone=c.lang==="en"?"Server restarted, the job was interrupted. Please start again.":"Server baru restart, proses terputus. Mulai lagi dari awal.";
+ if(job&&fresh(job)){
+  if(job.kind==="analyze"){
+   msg(T[c.lang].busy);$("#clips").innerHTML="";$("#lay").hidden=true;const t0=Date.now();
+   try{let q;for(;;){await new Promise(s=>setTimeout(s,2000));try{q=await(await fetch("/api/job/"+job.id)).json()}catch(e){continue}
+    if(q.status==="done"){lsSet("ac_job",null);showClips(q.result,job.url);break}
+    if(q.status==="error")throw new Error(q.error==="job tidak ada"?gone:q.error);
+    msg((T[c.lang].busy||"")+" "+Math.round((Date.now()-t0)/1000)+"s")}}
+   catch(e){lsSet("ac_job",null);msg(e.message,1)}
+  }else if(job.kind==="render"){
+   const go=$("#go");if(cur==null&&cc){cur={start:cc.start,end:cc.end};url0=cc.url}
+   msg("");go.disabled=true;
+   try{const d=await track(job.id,e=>go.after(e));
+    lsSet("ac_job",null);lsSet("ac_rend",{file:d.file,warn:d.warn||"",ts:Date.now()});
+    const t=T[c.lang],vid=$("#vid"),a=$("#dl2");vid.src=d.file;vid.hidden=false;vid.scrollIntoView({behavior:"smooth",block:"center"});a.href=d.file;a.setAttribute("download",d.file.split("/").pop());a.textContent="⬇ "+t.done;a.hidden=false;window.showCover&&showCover(d);
+    msg((c.lang==="en"?"✅ Render done! The video is below, download starts automatically.":"✅ Render selesai! Video hasil ada di bawah, unduhan otomatis dimulai.")+(d.warn?" ⚠ "+d.warn:""),!!d.warn);
+    setTimeout(()=>a.click(),400)}
+   catch(e){lsSet("ac_job",null);msg(e.message,1)}
+   go.disabled=false;
+  }else if(job.kind==="preview"){
+   if(cc){cur={start:cc.start,end:cc.end};url0=cc.url}
+   pv.hidden=false;pvv.pause();pvv.hidden=true;pvv.removeAttribute("src");pvt.hidden=true;msg("");
+   try{const d=await track(job.id,e=>$("#pvbox").append(e));
+    lsSet("ac_job",null);showPreview(d,job.start,job.end)}
+   catch(e){lsSet("ac_job",null);msg(e.message,1)}
+  }
+  return;
+ }
+ if(res&&res.clips&&res.clips.length)showClips(res,res.url);
+ if(cc&&!job){cur={start:cc.start,end:cc.end};url0=cc.url;
+  try{const d=await api("/api/frame",{url:url0,t:+cur.start+2});await new Promise((ok,no)=>{img.onload=ok;img.onerror=no;img.src=d.img});
+   S.width=img.naturalWidth;S.height=img.naturalHeight;$("#lay").hidden=false;ui();msg("")}catch(x){}}
+ if(rend&&fresh(rend)){
+  try{const h=await fetch(rend.file,{method:"HEAD"});if(h.ok){
+   const t=T[c.lang],vid=$("#vid"),a=$("#dl2");vid.src=rend.file;vid.hidden=false;a.href=rend.file;a.setAttribute("download",rend.file.split("/").pop());a.textContent="⬇ "+t.done;a.hidden=false;msg(c.lang==="en"?"Render finished earlier — the video is below.":"Render sebelumnya sudah selesai, videonya ada di bawah.")}}
+  catch(e){}
+ }
+})();
 ui();
 })();</script>
 <script id="fitur2">(()=>{
@@ -691,6 +743,7 @@ const FQ=()=>{const id=c.lang!=="en",L=(a,b)=>id?a:b,who=(bot?lnk(bot)+L(" atau 
  [L("Bisa pindah posisi watermark?","Can I move the watermark?"),'<ul><li>'+L('Bisa. Di pratinjau 9:16, seret logo watermark ke mana saja. Posisi yang kamu atur dipakai saat render.','Yes. In the 9:16 preview, drag the watermark logo anywhere you like. The position you set is used when rendering.')+'</li><li>'+L('Posisi tidak tersimpan kalau halaman dimuat ulang, jadi atur lagi setiap sesi baru.','The position is not saved when the page reloads, so set it again each new session.')+'</li></ul>'],
  [L("Bisa ganti tema web?","Can I change the site theme?"),'<ul><li>'+L('Bisa. Di bagian bawah web, di bagian <b>Pengaturan</b>, ada pilihan tema: <b>Neon</b> (ungu, bawaan), <b>Terang</b> (putih bersih), <b>Kreator</b> (hitam, limau dan oranye), dan <b>Emas</b> (emas premium).','Yes. At the bottom of the site, under <b>Settings</b>, there is a theme picker: <b>Neon</b> (purple, default), <b>Terang</b> (clean white), <b>Kreator</b> (black, lime and orange), and <b>Emas</b> (premium gold).')+'</li><li>'+L('Pilihan tema tersimpan di browser ini, jadi web tetap memakai tema terakhir saat dibuka lagi.','Your theme choice is saved in this browser, so the site keeps your last theme when you open it again.')+'</li></ul>'],
 [L("Bisa pakai watermark sendiri?","Can I use my own watermark?"),'<ul><li>'+L('Bisa. Di bagian Caption, Hook &amp; Cover, nyalakan Watermark, pilih <b>Punya saya</b>, lalu pilih file logo (PNG, JPG, atau WebP, maksimal 5 MB).','Yes. Under Captions, Hook &amp; Cover, turn Watermark on, choose <b>My own</b>, then pick a logo file (PNG, JPG or WebP, up to 5 MB).')+'</li><li>'+L('PNG dengan latar transparan hasilnya paling bagus; JPG tampil sebagai kotak penuh.','A PNG with a transparent background looks best; a JPG shows as a solid rectangle.')+'</li><li>'+L('Logo sendiri bisa digeser di pratinjau 9:16 seperti logo Dev, dan pilihannya tersimpan di browser ini. File logonya di server dihapus setelah 24 jam, jadi kalau besok masih mau dipakai, upload lagi.','Your own logo can be dragged in the 9:16 preview just like the Dev logo, and the choice is remembered in this browser. The logo file on the server is deleted after 24 hours, so re-upload it tomorrow if you still want it.')+'</li></ul>'],
+ [L("Pindah aplikasi atau refresh saat proses jalan?","Switch apps or refresh while a job is running?"),'<ul><li>'+L('Tidak masalah. Analisis AI dan render jalan di server, bukan di HP kamu. Kalau kamu pindah aplikasi atau halaman dimuat ulang, buka lagi webnya dan prosesnya lanjut dari tempat terakhir, tidak mulai dari awal.','No problem. The AI analysis and rendering run on the server, not on your phone. If you switch apps or reload the page, just open the site again and the job continues from where it left off, not from the start.')+'</li><li>'+L('Pengecualian: kalau server restart (misalnya saat update), proses yang sedang jalan terputus dan harus diulang dari awal.','Exception: if the server restarts (for example during an update), a running job is interrupted and has to start over.')+'</li></ul>'],
  [L("Batasan video","Video limits"),'<ul><li>'+L('Sumber: YouTube, klip Twitch, Google Drive, atau upload file video sendiri (MP4/MOV/MKV/WebM/AVI, maksimal 500 MB, disimpan 24 jam).','Sources: YouTube, Twitch clips, Google Drive, or your own uploaded video file (MP4/MOV/MKV/WebM/AVI, up to 500 MB, kept for 24 hours).')+'</li><li>'+L('Hasil selalu vertikal 9:16.','Output is always vertical 9:16.')+'</li><li>'+L('Durasi klip: 15 detik sampai 3 menit, Auto, atau 7 dan 10 menit untuk format YouTube panjang.','Clip length: 15 seconds to 3 minutes, Auto, or 7 and 10 minutes for the YouTube long format.')+'</li><li>'+L('Jumlah klip: kosong = Auto (sekitar 10 klip, atau maksimal 5 untuk YouTube panjang), atau ketik sendiri 1 sampai 60.','Number of clips: empty = Auto (about 10 clips, or at most 5 for YouTube long), or type your own from 1 to 60.')+'</li><li>'+L('Video tanpa caption atau transkrip memberi AI lebih sedikit bahan, jadi pilihan momen bisa kurang tepat.','Videos without captions or a transcript give the AI less to work with, so its picks may be less accurate.')+'</li><li>'+L('Video upload di atas sekitar 15 menit bisa mendapat transkrip tidak lengkap (batas Whisper).','Uploaded videos longer than about 15 minutes may get an incomplete transcript (Whisper limit).')+'</li><li>'+L('Auto caption bergantung pada caption video atau Whisper di server; kalau keduanya tidak ada, hasil bisa tanpa caption. AI Reframe (kamera ikut pembicara) khusus mode Podcast dan hanya untuk video lebar 16:9.','Auto captions depend on the video captions or Whisper on the server; without either the result may have no captions. AI Reframe (camera follows the speaker) is Podcast-only and works on wide 16:9 video only.')+'</li><li>'+L('Proses dihentikan otomatis kalau melewati 60 menit.','A job is stopped automatically if it runs past 60 minutes.')+'</li><li>'+L('Hasil klip dihapus dari server sekitar 1 jam setelah dibuat, jadi unduh segera.','Finished clips are deleted from the server about 1 hour after they are made, so download them right away.')+'</li></ul>'],
  [L("Token hilang atau belum muncul?","Lost token or not showing?"),'<ul><li>'+L('Token muncul di web setelah pembayaran. Tekan <b>Salin token</b> dan simpan sebagai cadangan.','Your token shows on the site after payment. Press <b>Copy token</b> and keep it as a backup.')+'</li><li>'+L('Ganti perangkat atau token hilang dari layar: tempel token di kolom <b>Punya token?</b> lalu tekan <b>Aktifkan</b>.','Switched device or the token left the screen: paste it in the <b>Have a token?</b> field and press <b>Activate</b>.')+'</li><li>'+L('Kalau Telegram sudah terhubung (tekan Start di bot), token juga dikirim ke chat bot. Cari di sana.','If Telegram is connected (you pressed Start on the bot), the token is also sent to the bot chat. Look there.')+'</li><li>'+L('Token hampir habis? Kalau kamu sudah menekan Start di bot, bot mengirim pengingat 24 jam sebelum masa aktif habis, lengkap dengan tombol perpanjang.','Token almost expired? If you pressed Start on the bot, it sends a reminder 24 hours before expiry, with a renewal button.')+'</li><li>'+L('Token tidak ada di mana pun: hubungi ','Token nowhere to be found: contact ')+who+L(' dengan bukti transfer dan nominal persis yang dibayar. Jangan bayar ulang.',' with your transfer proof and the exact amount you paid. Do not pay again.')+'</li></ul>']]};
 const s=document.createElement("section");s.id="faq-box";
