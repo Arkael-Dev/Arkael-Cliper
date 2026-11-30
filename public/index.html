@@ -628,8 +628,8 @@ const $=s=>document.querySelector(s);
 Object.assign(T.id,{podtr:"Terjemahkan caption ke Indonesia"});Object.assign(T.en,{podtr:"Translate captions to Indonesian"});
 Object.assign(T.id,{podwm:"Watermark",wmlogo:"Logo watermark",wmdev:"Dev (Arkael)",wmcustom:"Punya saya",wmpick:"📁 Pilih logo (PNG/JPG, maks 5 MB)",wmok:"✅ Logo dipakai: ",wmbig:"Logo terlalu besar (maks 5 MB).",wmtype:"Format logo tidak didukung (PNG/JPG/WebP).",wmfail:"Upload logo gagal, coba lagi."});Object.assign(T.en,{podwm:"Watermark",wmlogo:"Watermark logo",wmdev:"Dev (Arkael)",wmcustom:"My own",wmpick:"📁 Pick a logo (PNG/JPG, up to 5 MB)",wmok:"✅ Logo in use: ",wmbig:"Logo too big (max 5 MB).",wmtype:"Unsupported logo format (PNG/JPG/WebP).",wmfail:"Logo upload failed, try again."});
 Object.assign(T.id,{podaud:"Audio aman hak cipta",aud1:"Normal",aud2:"Cepat 1.05x",aud3:"Bisukan",podflip:"Cermin video (flip)"});Object.assign(T.en,{podaud:"Copyright-safe audio",aud1:"Normal",aud2:"Fast 1.05x",aud3:"Mute",podflip:"Mirror video (flip)"});
-Object.assign(T.id,{mp:"Podcast",podh:"Caption, Hook & Cover",podsub:"Auto caption",podcs:"Gaya caption",podcf:"Font",cf0:"Standar",cs1:"Sorot kata",cs2:"Polos",cs3:"Kotak",podhook:"Hook",podcov:"Cover otomatis",podfol:"AI Reframe (kamera ikut pembicara)",podhtx:"Teks hook (bisa diedit)",podnote:"Pratinjau belum menampilkan caption, hook, dan kamera ikut. Hasilnya terlihat setelah render. Posisi dan warna caption menyesuaikan format tujuan (TikTok, Reels, Shorts). Caption butuh caption YouTube atau Whisper; kamera ikut hanya untuk Podcast dan mengikuti pembicara yang sedang bicara."});
-Object.assign(T.en,{mp:"Podcast",podh:"Captions, Hook & Cover",podsub:"Auto captions",podcs:"Caption style",podcf:"Font",cf0:"Default",cs1:"Highlight",cs2:"Plain",cs3:"Box",podhook:"Hook",podcov:"Auto cover",podfol:"AI Reframe (follow the speaker)",podhtx:"Hook text (editable)",podnote:"The preview does not show captions, hook or camera follow yet. You will see them after rendering. Caption position and colour adapt to the output format (TikTok, Reels, Shorts). Captions need YouTube captions or Whisper; camera follow is for Podcast only and tracks whoever is speaking."});
+Object.assign(T.id,{mp:"Podcast",podh:"Caption, Hook & Cover",podsub:"Auto caption",podcs:"Gaya caption",podcf:"Font",cf0:"Standar",cs1:"Sorot kata",cs2:"Polos",cs3:"Kotak",podhook:"Hook",podcov:"Cover otomatis",podfol:"AI Reframe (kamera ikut pembicara)",podhtx:"Teks hook (bisa diedit)",podnote:"Pratinjau menampilkan caption dan hook (teks asli; hasil render diterjemahkan ke Bahasa Indonesia kalau terjemahan aktif). Kamera ikut belum tampil di pratinjau. Posisi dan warna caption menyesuaikan format tujuan (TikTok, Reels, Shorts). Caption butuh caption YouTube atau Whisper; kamera ikut hanya untuk Podcast dan mengikuti pembicara yang sedang bicara."});
+Object.assign(T.en,{mp:"Podcast",podh:"Captions, Hook & Cover",podsub:"Auto captions",podcs:"Caption style",podcf:"Font",cf0:"Default",cs1:"Highlight",cs2:"Plain",cs3:"Box",podhook:"Hook",podcov:"Auto cover",podfol:"AI Reframe (follow the speaker)",podhtx:"Hook text (editable)",podnote:"The preview shows captions and the hook (original text; the render translates them to Indonesian if translation is on). Camera follow is not shown in the preview yet. Caption position and colour adapt to the output format (TikTok, Reels, Shorts). Captions need YouTube captions or Whisper; camera follow is for Podcast only and tracks whoever is speaking."});
 Object.assign(T.id,{mn:"Tanpa cam (bola, vlog, dll)"});Object.assign(T.en,{mn:"No cam (sports, vlog, etc.)"});
 const mode=$('.chips[data-k="mode"]');
 if(mode&&!mode.querySelector('[data-v="podcast"]')){const b=document.createElement('button');b.dataset.v="podcast";b.dataset.t="mp";mode.append(b)}
@@ -681,6 +681,123 @@ ui=function(){old();pod.hidden=false;const pm=c.mode==="podcast",lg=c.plat==="lo
  if(!(pm&&!lg))return;
  const fol=st.follow==="on",hide=(e,v)=>{if(e)e.style.display=v?"none":""};
  hide($("#bg"),fol);for(const k of["fit","crop"]){const g=$('.chips[data-k="'+k+'"]');hide(g&&g.closest(".o"),fol)}};
+ui();
+})();</script>
+<style id="fitur7css">
+#fx{margin:14px 0;padding:14px;border:1px solid var(--ln);border-radius:18px;background:rgba(255,255,255,.03)}
+#fx h2{margin:0 0 4px}
+#fx .o{display:grid;grid-template-columns:100px minmax(0,1fr);gap:4px 10px;align-items:start;margin:12px 0}
+#fx .o>span{padding-top:12px;font-size:13px;line-height:1.35;color:var(--mu)}
+#fx .chips{display:grid;gap:8px;margin:0;min-width:0}
+#fx .chips[data-k=fxz],#fx .chips[data-k=fxf],#fx .chips[data-k=q]{grid-template-columns:1fr 1fr}
+#fx .chips[data-k=fxc]{grid-template-columns:repeat(3,1fr)}
+#fx .chips button{width:100%;min-width:0;min-height:44px;display:flex;align-items:center;justify-content:center;padding:10px 4px;font-size:13px;white-space:normal;line-height:1.2}
+#pvwrap{position:relative;max-width:540px;margin:0 auto}
+#pvwrap video{width:100%;display:block;border-radius:12px;background:#000}
+#capov{position:absolute;left:0;right:0;bottom:30%;text-align:center;pointer-events:none;padding:0 24px;font-weight:800;font-size:clamp(18px,4.5vw,30px);line-height:1.3;color:#fff;text-shadow:0 2px 8px rgba(0,0,0,.9)}
+#capov .cw{padding:0 .1em;border-radius:.2em}
+#capov .cw.on{background:#FFC21A;color:#000;text-shadow:none}
+#hookov{position:absolute;left:0;right:0;top:11%;text-align:center;pointer-events:none;padding:0 24px;font-weight:800;font-size:clamp(15px,3.8vw,24px);line-height:1.3;color:#FFC21A;text-shadow:0 2px 8px rgba(0,0,0,.9);text-transform:uppercase}
+#capnote{font-size:12px;color:var(--mu);text-align:center;margin-top:6px}
+#clips .clip .vt{display:block;font-size:12px;color:var(--mu);margin:2px 0}
+#zipall{margin-top:8px}
+</style>
+<script id="fitur7js">(()=>{
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+/*teks bilingual (fitur 1-7)*/
+Object.assign(T.id,{fxh:"Efek video",fxz:"Zoom",fxzl:"Zoom lambat",fxc:"Filter warna",fxn:"Mati",fxwarm:"Hangat",fxcool:"Dingin",fxbw:"Hitam-putih",fxvivid:"Vivid",fxf:"Fade",fxfade:"Fade in/out",qh:"Kualitas render",q720:"720p (cepat)",q1080:"1080p (tajam)",trimh:"Potong klip",trims:"Mulai (detik)",trime:"Akhir (detik)",batchh:"Antrean banyak video (paket)",batchp:"Tempel sampai 3 link video, satu per baris. Server mengerjakan satu-satu supaya VPS tidak overload.",batchgo:"Cari klip antrean",batchneed:"Isi 1–3 link video.",batchrun:"Antrean berjalan…",zip:"Unduh semua klip (ZIP)",zipnone:"Belum ada klip hasil render di server.",capnote:"Caption pratinjau: teks asli — hasil render diterjemahkan ke Bahasa Indonesia."});
+Object.assign(T.en,{fxh:"Video effects",fxz:"Zoom",fxzl:"Slow zoom",fxc:"Colour filter",fxn:"Off",fxwarm:"Warm",fxcool:"Cool",fxbw:"Black & white",fxvivid:"Vivid",fxf:"Fade",fxfade:"Fade in/out",qh:"Render quality",q720:"720p (fast)",q1080:"1080p (sharp)",trimh:"Trim clip",trims:"Start (sec)",trime:"End (sec)",batchh:"Batch queue (package)",batchp:"Paste up to 3 video links, one per line. The server works through them one by one so the VPS does not overload.",batchgo:"Find clips in queue",batchneed:"Enter 1–3 video links.",batchrun:"Queue running…",zip:"Download all clips (ZIP)",zipnone:"No rendered clips on the server yet.",capnote:"Preview captions: original text — the render translates them to Indonesian."});
+st.fxz=st.fxz||"none";st.fxc=st.fxc||"none";st.fxf=st.fxf||"none";st.q=st.q||"1080";
+/* ---- fitur 1 + 7: efek & kualitas di bagian Layout ---- */
+const fx=document.createElement("div");fx.id="fx";
+fx.innerHTML='<h2 data-t="fxh"></h2>'
++'<div class="o"><span data-t="fxz"></span><div class="chips" data-k="fxz"><button data-v="none" data-t="fxn"></button><button data-v="zoom" data-t="fxzl"></button></div></div>'
++'<div class="o"><span data-t="fxc"></span><div class="chips" data-k="fxc"><button data-v="none" data-t="fxn"></button><button data-v="warm" data-t="fxwarm"></button><button data-v="cool" data-t="fxcool"></button><button data-v="bw" data-t="fxbw"></button><button data-v="vivid" data-t="fxvivid"></button></div></div>'
++'<div class="o"><span data-t="fxf"></span><div class="chips" data-k="fxf"><button data-v="none" data-t="fxn"></button><button data-v="fade" data-t="fxfade"></button></div></div>'
++'<div class="o"><span data-t="qh"></span><div class="chips" data-k="q"><button data-v="720" data-t="q720"></button><button data-v="1080" data-t="q1080"></button></div></div>';
+const trim=document.createElement("div");trim.id="trim";trim.className="o";
+trim.innerHTML='<span data-t="trimh"></span><div style="display:flex;gap:8px;align-items:center"><input id="trimS" type="number" min="0" step="0.5" inputmode="decimal" style="flex:1;min-width:0"><span>–</span><input id="trimE" type="number" min="0" step="0.5" inputmode="decimal" style="flex:1;min-width:0"></div>';
+$("#go").before(fx,trim);
+fx.addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;const g=b.closest(".chips[data-k]");if(!g)return;st[g.dataset.k]=b.dataset.v;ui()});
+/*teruskan efek & kualitas ke server lewat podcfg*/
+const _podcfg=window.podcfg;window.podcfg=()=>{const o=_podcfg?_podcfg():{};o.fxz=st.fxz||"none";o.fxc=st.fxc||"none";o.fxf=st.fxf||"none";o.q=st.q||"1080";return o};
+/* ---- fitur 6: potong manual awal/akhir ---- */
+const syncTrim=()=>{if(!cur)return;const s=$("#trimS"),e=$("#trimE");if(!s||!e)return;if(document.activeElement!==s)s.value=cur.start;if(document.activeElement!==e)e.value=cur.end};
+const syncLbl=()=>{const l=$("#pvl");if(l&&cur)l.textContent=(c.lang==="en"?"Clip: ":"Klip: ")+mm(cur.start)+" – "+mm(cur.end)+" · "+(cur.end-cur.start)+(c.lang==="en"?" s":" dtk")};
+const clampTrim=()=>{if(!cur)return;let s=Math.max(0,parseFloat($("#trimS").value)||0),e=Math.max(0,parseFloat($("#trimE").value)||0);if(e<=s+2)e=s+30;if(e-s>600)e=s+600;s=Math.round(s*2)/2;e=Math.round(e*2)/2;cur.start=s;cur.end=e;saveCur();syncTrim();syncLbl();scheduleCap()};
+$("#trimS").addEventListener("change",clampTrim);$("#trimE").addEventListener("change",clampTrim);
+/* ---- fitur 2: pratinjau caption + hook di video preview ---- */
+const pvv=$("#pvv"),pv=$("#pv");
+const wrap=document.createElement("div");wrap.id="pvwrap";
+pvv.parentNode.insertBefore(wrap,pvv);wrap.append(pvv);
+const capov=document.createElement("div");capov.id="capov";
+const hookov=document.createElement("div");hookov.id="hookov";
+wrap.append(capov,hookov);
+const capnote=document.createElement("div");capnote.id="capnote";wrap.after(capnote);
+let capWords=[],capChunks=[],capOff=0,capArmed=false,capReq=0,capTimer=null;const capCache=new Map();
+const capChunk=w=>{const ch=[];let g=[];for(const x of w){const p=g[g.length-1];if(g.length&&(g.length>=5||g.map(y=>y.w).join(" ").length+x.w.length>24||x.t0-(p?p.t1:0)>.7)){ch.push(g);g=[]}g.push(x)}if(g.length)ch.push(g);return ch};
+const syncCapnote=()=>{capnote.textContent=(capWords.length&&st.tr!=="off")?T[c.lang].capnote:""};
+const scheduleCap=()=>{clearTimeout(capTimer);capTimer=setTimeout(loadCap,400)};
+async function loadCap(){if(!cur||!url0||pv.hidden)return;const s=Math.floor(cur.start),e=Math.ceil(cur.end),key=url0+"|"+s+"|"+e+"|"+(st.sub==="on");const my=++capReq;
+ if(capCache.has(key)){capWords=capCache.get(key);capChunks=capChunk(capWords);syncCapnote();return}
+ try{const r=await fetch("/api/capwords",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({url:url0,start:s,end:e,sub:st.sub==="on"})});
+  const j=await r.json();if(my!==capReq||!r.ok)return;
+  capWords=(j.words||[]);capChunks=capChunk(capWords);capCache.set(key,capWords);if(capCache.size>10)capCache.delete(capCache.keys().next().value);syncCapnote();
+ }catch(x){capWords=[];capChunks=[]}}
+pvv.addEventListener("loadstart",()=>{capArmed=true;capWords=[];capChunks=[];capov.innerHTML="";hookov.textContent="";syncCapnote()});
+pvv.addEventListener("seeked",()=>{if(capArmed&&cur){capOff=cur.start-pvv.currentTime;capArmed=false}});
+pvv.addEventListener("timeupdate",()=>{const t=capOff+pvv.currentTime;
+ hookov.textContent=(cur&&st.hook==="on"&&t-cur.start>=0&&t-cur.start<4&&(cur.hook||""))?String(cur.hook).toUpperCase():"";
+ if(!capChunks.length){capov.innerHTML="";return}
+ const ch=capChunks.find(g=>t>=g[0].t0-.05&&t<=g[g.length-1].t1+.3);
+ if(!ch){capov.innerHTML="";return}
+ const w=ch.find(x=>t>=x.t0&&t<x.t1)||ch[ch.length-1];
+ capov.innerHTML=ch.map(x=>'<span class="cw'+(x===w?' on':'')+'">'+esc(x.w)+'</span>').join(" ")});
+new MutationObserver(()=>{wrap.style.display=pvv.hidden?"none":"";if(pvv.hidden){capov.innerHTML="";hookov.textContent=""}}).observe(pvv,{attributes:true,attributeFilter:["hidden"]});
+new MutationObserver(()=>{syncTrim();scheduleCap()}).observe($("#pvl"),{childList:true,characterData:true,subtree:true});
+/* ---- fitur 3: antrean banyak video ---- */
+const batch=document.createElement("div");batch.id="batchbox";batch.hidden=true;
+batch.style.cssText="margin-top:12px;padding:12px;border:1px dashed var(--ln);border-radius:12px";
+batch.innerHTML='<b data-t="batchh"></b><p style="font-size:12px;color:var(--mu);margin:6px 0" data-t="batchp"></p><textarea id="batchurls" rows="3" style="width:100%;padding:10px;border-radius:10px;border:1px solid var(--ln);background:#05061299;color:#fff;font:inherit" placeholder="https://youtube.com/watch?v=…"></textarea><button id="batchgo" class="big" type="button" data-t="batchgo"></button><div id="batchmsg" class="msg"></div>';
+$("#url").closest("section").append(batch);
+const bmsg=(t,e)=>{const m=$("#batchmsg");m.textContent=t||"";m.className="msg"+(e?" err":"")};
+fetch("/api/me",{cache:"no-store"}).then(r=>r.json()).then(m=>{if(m.access||m.dev)batch.hidden=false}).catch(()=>{});
+$("#batchgo").onclick=async()=>{const urls=$("#batchurls").value.split("\n").map(s=>s.trim()).filter(Boolean);
+ if(!urls.length||urls.length>3)return bmsg(T[c.lang].batchneed,1);
+ bmsg(T[c.lang].batchrun);$("#clips").innerHTML="";$("#lay").hidden=true;pv.hidden=true;
+ try{const r=await fetch("/api/batch",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({urls,provider:c.provider,key:c.key,model:c.model,dur:c.dur,count:Math.min(60,+c.cnt||0)||"",query:$("#q").value,base:c.base,lang:c.lang,plat:c.plat,mode:c.mode})});
+  const j=await r.json();if(!r.ok)throw new Error(j.error||"Error");
+  lsSet("ac_job",{kind:"batch",id:j.id,ts:Date.now()});const t0=Date.now();
+  for(;;){await new Promise(s=>setTimeout(s,2000));const q=await(await fetch("/api/job/"+j.id)).json();
+   if(q.status==="done"){lsSet("ac_job",null);const res=q.result;showClips({title:"Antrean: "+res.videos.length+" video · "+res.clips.length+" klip",channel:"",clips:res.clips,hashtags:[]},urls[0]);bmsg("");break}
+   if(q.status==="error"){lsSet("ac_job",null);throw new Error(q.error)}
+   bmsg((q.line||T[c.lang].batchrun)+" · "+Math.round((Date.now()-t0)/1000)+"s")}
+ }catch(e){lsSet("ac_job",null);bmsg(e.message,1)}};
+/* lanjutkan antrean setelah refresh */
+(async()=>{const job=lsGet("ac_job");if(!job||job.kind!=="batch"||!job.ts||Date.now()-job.ts>=55*60*1000)return;
+ bmsg(T[c.lang].batchrun);
+ try{for(;;){await new Promise(s=>setTimeout(s,2000));const q=await(await fetch("/api/job/"+job.id)).json();
+  if(q.status==="done"){lsSet("ac_job",null);const res=q.result;showClips({title:"Antrean: "+res.videos.length+" video · "+res.clips.length+" klip",channel:"",clips:res.clips,hashtags:[]},(res.videos[0]||{}).url||"");bmsg("");break}
+  if(q.status==="error")throw new Error(q.error)}}
+ catch(e){lsSet("ac_job",null);bmsg(e.message,1)}})();
+/* ---- fitur 4: unduh semua klip (ZIP) ---- */
+const zipBtn=document.createElement("button");zipBtn.id="zipall";zipBtn.type="button";zipBtn.className="big";zipBtn.style.cssText="margin-top:8px";
+$("#dl2").after(zipBtn);
+zipBtn.onclick=async()=>{try{const r=await fetch("/api/zip");if(!r.ok){const j=await r.json().catch(()=>({}));throw new Error(j.error||T[c.lang].zipnone)}
+ const blob=await r.blob(),a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="klip-arkael.zip";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000)}
+ catch(e){msg(e.message,1)}};
+/* klip hasil antrean: tampilkan judul video & pakai link videonya saat dipilih */
+const _showClips=showClips;
+showClips=function(d,url){_showClips(d,url);if(!d||!d.clips)return;
+ $$("#clips .clip").forEach((el,i)=>{const k=(d.clips||[])[i];if(k&&k.vt&&!el.querySelector(".vt")){const s=document.createElement("span");s.className="vt";s.textContent="🎬 "+k.vt;el.insertBefore(s,el.querySelector("p"))}})};
+document.addEventListener("click",e=>{const b=e.target.closest("#clips .clip button,#clips .clip .pbtn");if(!b)return;
+ const i=+(b.dataset.i??b.dataset.p),k=clips[i];if(!k||!k.u)return;
+ url0=k.u;const u=$("#url");if(u)u.value=k.u;
+ c.tab=k.u.includes("twitch.tv")?"tw":k.u.includes("drive.google")?"gd":"yt";save()},true);
+/* sinkronisasi label saat bahasa/keadaan berubah */
+const _ui7=ui;ui=function(){_ui7();syncTrim();
+ const s=$("#trimS"),e=$("#trimE");if(s)s.placeholder=T[c.lang].trims;if(e)e.placeholder=T[c.lang].trime;
+ zipBtn.textContent="⬇ "+T[c.lang].zip;syncCapnote();syncLbl()};
 ui();
 })();</script>
 <style id="rapih">
@@ -740,7 +857,8 @@ const FQ=()=>{const id=c.lang!=="en",L=(a,b)=>id?a:b,who=(bot?lnk(bot)+L(" atau 
  [L("Apa yang dilakukan AI?","What does the AI do?"),L('AI membaca transkrip video dan data bagian yang paling sering diputar ulang, lalu memilih momen yang paling berpotensi menarik dan menulis hashtag (juga menulis hook dan teks unggahan per platform). AI tidak merender video: pemotongan, layout, dan subtitle dikerjakan server kami. API key disimpan di browser ini, dan biaya pemakaian AI mengikuti penyedia yang kamu pilih.','The AI reads the video transcript and the most-replayed sections, picks the moments most likely to land, and writes hashtags (also writes a hook and a ready-to-post text per platform). It does not render the video: cutting, layout and subtitles are done by our server. Your API key is stored in this browser, and AI usage costs follow the provider you choose.')],
  [L("Bagaimana caption diterjemahkan?","How are captions translated?"),'<ul><li>'+L('Caption diterjemahkan ke Bahasa Indonesia oleh AI (Gemini) dengan konteks kalimat utuh, jadi hasilnya lebih natural daripada terjemahan kata per kata. Kalau AI tidak tersedia, sistem memakai Google Translate.','Captions are translated to Indonesian by AI (Gemini) using full-sentence context, so the result reads more naturally than word-by-word translation. If AI is unavailable, the system falls back to Google Translate.')+'</li><li>'+L('Kalau videonya sudah berbahasa Indonesia, caption dibiarkan apa adanya.','If the video is already in Indonesian, the captions are left as they are.')+'</li><li>'+L('Kualitas terjemahan mengikuti kualitas transkrip: kalau ada kata yang salah didengar Whisper, terjemahannya bisa ikut meleset.','Translation quality follows the transcript: if Whisper mishears a word, the translation can miss too.')+'</li></ul>'],
  [L("Berapa jumlah klip yang dicari?","How many clips does it find?"),'<ul><li>'+L('Kolom <b>Jumlah klip</b> kosong: mode Auto, AI memilih sekitar 10 klip (maksimal 5 untuk YouTube panjang).','<b>Number of clips</b> empty: Auto mode, the AI picks about 10 clips (at most 5 for YouTube long).')+'</li><li>'+L('Video panjang seperti podcast atau stream berjam-jam: ketik angka sendiri, misalnya 25 atau 40, supaya semua momen yang cocok ikut terdaftar. Batas 1 sampai 60.','Long videos such as podcasts or multi-hour streams: type your own number, for example 25 or 40, so every fitting moment gets listed. Range 1 to 60.')+'</li><li>'+L('Angka itu target, bukan jaminan. Kalau videonya tidak punya cukup momen bagus atau kamu mengisi <b>Cari momen spesifik</b>, AI boleh memberi lebih sedikit.','The number is a target, not a guarantee. If the video lacks enough good moments, or you fill in <b>Find a specific moment</b>, the AI may return fewer.')+'</li><li>'+L('Semakin banyak klip, semakin lama AI menjawab. Hanya sekitar 2,5 sampai 3 jam pertama transkrip yang dibaca.','More clips means a longer wait for the AI. Only roughly the first 2.5 to 3 hours of the transcript are read.')+'</li></ul>'],
- [L("Bisa ganti font caption?","Can I change the caption font?"),'<ul><li>'+L('Bisa. Setelah memilih klip, cari baris <b>Font</b> di bagian Caption, Hook &amp; Cover lalu tekan salah satu pilihan. Tiap tombol sudah tampil dengan font aslinya, jadi tidak perlu mengetik apa pun.','Yes. After picking a clip, find the <b>Font</b> row under Captions, Hook &amp; Cover and press one of the options. Each button is shown in its own font, so there is nothing to type.')+'</li><li>'+L('Pilihan: Standar (Poppins), Anton, Bebas Neue, Bangers, Archivo Black, dan Lilita One. Font dipakai untuk subtitle per kata, hook, dan cover.','Options: Default (Poppins), Anton, Bebas Neue, Bangers, Archivo Black and Lilita One. The font is used for the word-by-word subtitles, the hook and the cover.')+'</li><li>'+L('Pilihan font diingat di browser ini. Pratinjau di web belum menampilkan caption; hasilnya terlihat setelah render.','Your font choice is remembered in this browser. The web preview does not show captions yet; you will see them after rendering.')+'</li></ul>'],
+ [L("Bisa ganti font caption?","Can I change the caption font?"),'<ul><li>'+L('Bisa. Setelah memilih klip, cari baris <b>Font</b> di bagian Caption, Hook &amp; Cover lalu tekan salah satu pilihan. Tiap tombol sudah tampil dengan font aslinya, jadi tidak perlu mengetik apa pun.','Yes. After picking a clip, find the <b>Font</b> row under Captions, Hook &amp; Cover and press one of the options. Each button is shown in its own font, so there is nothing to type.')+'</li><li>'+L('Pilihan: Standar (Poppins), Anton, Bebas Neue, Bangers, Archivo Black, dan Lilita One. Font dipakai untuk subtitle per kata, hook, dan cover.','Options: Default (Poppins), Anton, Bebas Neue, Bangers, Archivo Black and Lilita One. The font is used for the word-by-word subtitles, the hook and the cover.')+'</li><li>'+L('Pilihan font diingat di browser ini. Pratinjau sudah menampilkan caption dan hook; kamera ikut baru terlihat setelah render.','Your font choice is remembered in this browser. The preview already shows captions and the hook; camera follow is only visible after rendering.')+'</li></ul>'],
+ [L("Efek video, kualitas render, antrean & ZIP","Video effects, render quality, batch queue & ZIP"),'<ul><li>'+L('Di bagian Layout ada <b>Efek video</b>: Zoom lambat (kamera pelan-pelan mendekat), Filter warna (Hangat, Dingin, Hitam-putih, Vivid), dan Fade in/out. Efeknya ringan, aman untuk VPS.','In the Layout section there is <b>Video effects</b>: Slow zoom (the camera slowly moves in), Colour filter (Warm, Cool, Black & white, Vivid) and Fade in/out. These are light effects, safe for the VPS.')+'</li><li>'+L('<b>Kualitas render</b>: 720p (lebih cepat, file lebih kecil) atau 1080p (lebih tajam). Bawaan: 1080p.','<b>Render quality</b>: 720p (faster, smaller file) or 1080p (sharper). Default: 1080p.')+'</li><li>'+L('Di Pratinjau ada tombol <b>Mulai di sini / Akhir di sini</b>, dan di Layout ada kolom <b>Potong klip</b> untuk menggeser awal-akhir klip sebelum render.','In the Preview there are <b>Start here / End here</b> buttons, and in Layout a <b>Trim clip</b> field to nudge the clip start and end before rendering.')+'</li><li>'+L('<b>Antrean</b> (pembeli paket): tempel sampai 3 link video di bagian Sumber video, server mengerjakan satu-satu supaya VPS tidak overload.','<b>Batch queue</b> (package buyers): paste up to 3 video links under Video source and the server works through them one by one so the VPS does not overload.')+'</li><li>'+L('<b>Unduh semua (ZIP)</b>: setelah merender beberapa klip, satu tombol di bawah hasil render mengunduh semuanya sekaligus. Hasil render dihapus server sekitar 1 jam setelah dibuat.','<b>Download all (ZIP)</b>: after rendering several clips, one button under the render result downloads them all at once. Rendered clips are deleted from the server about 1 hour after they are made.')+'</li><li>'+L('Kalau kamu sudah menekan Start di bot Telegram, link hasil render juga dikirim ke chat bot saat render selesai.','If you have pressed Start on the Telegram bot, the render result link is also sent to your bot chat when the render finishes.')+'</li></ul>'],
  [L("Cermin video dan audio aman hak cipta","Mirror video and copyright-safe audio"),'<ul><li>'+L('<b>Cermin video (flip)</b>: video dicerminkan kiri-kanan seperti kaca. Caption, hook, dan watermark tetap terbaca karena flip hanya diterapkan ke videonya.','<b>Mirror video (flip)</b>: the video is mirrored left-right like a mirror. Captions, hook and watermark stay readable because the flip applies to the video only.')+'</li><li>'+L('<b>Audio aman hak cipta</b>: pilih <b>Normal</b> (audio asli), <b>Cepat 1.05x</b> (sedikit dipercepat, membantu lolos pencocokan audio), atau <b>Bisukan</b> (tanpa suara).','<b>Copyright-safe audio</b>: choose <b>Normal</b> (original audio), <b>Fast 1.05x</b> (slightly sped up, helps dodge audio matching), or <b>Mute</b> (no sound).')+'</li><li>'+L('Tidak ada pilihan yang menjamin 100% bebas klaim hak cipta, karena pencocokan juga melihat gambar. Klip pendek dengan facecam, caption, dan hook sudah lebih aman daripada mengunggah ulang video utuh.','No option guarantees 100% freedom from copyright claims, because matching also looks at the picture. A short clip with facecam, captions and a hook is already safer than re-uploading a whole video.')+'</li></ul>'],
  [L("Bisa pindah posisi watermark?","Can I move the watermark?"),'<ul><li>'+L('Bisa. Di pratinjau 9:16, seret logo watermark ke mana saja. Posisi yang kamu atur dipakai saat render.','Yes. In the 9:16 preview, drag the watermark logo anywhere you like. The position you set is used when rendering.')+'</li><li>'+L('Posisi tidak tersimpan kalau halaman dimuat ulang, jadi atur lagi setiap sesi baru.','The position is not saved when the page reloads, so set it again each new session.')+'</li></ul>'],
  [L("Bisa ganti tema web?","Can I change the site theme?"),'<ul><li>'+L('Bisa. Di bagian bawah web, di bagian <b>Pengaturan</b>, ada pilihan tema: <b>Neon</b> (ungu, bawaan), <b>Terang</b> (putih bersih), <b>Kreator</b> (hitam, limau dan oranye), dan <b>Emas</b> (emas premium).','Yes. At the bottom of the site, under <b>Settings</b>, there is a theme picker: <b>Neon</b> (purple, default), <b>Terang</b> (clean white), <b>Kreator</b> (black, lime and orange), and <b>Emas</b> (premium gold).')+'</li><li>'+L('Pilihan tema tersimpan di browser ini, jadi web tetap memakai tema terakhir saat dibuka lagi.','Your theme choice is saved in this browser, so the site keeps your last theme when you open it again.')+'</li></ul>'],

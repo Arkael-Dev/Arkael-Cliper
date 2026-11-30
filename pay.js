@@ -323,6 +323,19 @@ module.exports=function(app,jobs){
  /*Akses Pro: API key berbayar untuk ArkaelRouter (/v1). Key dibuat di settle(), masa berlaku = paket.
   Paket 1 klip: maks 20 panggilan API. Paket lain: tanpa batas jumlah selama masa aktif, maks 30/menit per key.*/
  app.locals.proKey=k=>{const o=byApiKey(k);if(!o)return null;if(!lim('pro:'+k,30))return{limited:'rate'};if(PLANS[o.plan].clips&&(o.apiUsed||0)>=20)return{limited:'quota'};o.apiUsed=(o.apiUsed||0)+1;save();return{order:o}};
+ /*fitur 3/4/5: helper untuk server.js — akses token, identitas render, notifikasi Telegram*/
+ app.locals.payAccess=q=>access(q);
+ app.locals.payIsDev=q=>isDev(q);
+ app.locals.payOn=()=>ON;
+ app.locals.whoKey=q=>{const o=access(q);if(o)return 'tok:'+o.tok;if(isDev(q))return 'dev';return 'free:'+iph(q)};
+ app.locals.notifyRender=(q,file)=>{try{
+  let o=q._order||null;
+  if(!o&&isDev(q))o=Object.values(O).find(x=>x.dev&&x.st==='paid'&&x.exp>Date.now())||null;
+  if(!o)return;
+  const c=o.chat||TU[String(o.ct||'').replace(/^@/,'').toLowerCase()];
+  if(!c||!E.TG_TOKEN)return;
+  const u=siteUrl();if(!u)return;
+  tgToH(c,'✅ Klip selesai dirender\n\n🎬 Unduh: '+u+file+'\n⏰ Link aktif sekitar 1 jam, unduh segera.')}catch(e){}};
  app.get('/api/me/pro-key',(q,r)=>{r.setHeader('Cache-Control','no-store');const o=access(q);if(!o&&isDev(q)){const dv=Object.values(O).find(x=>x.dev&&x.st==='paid'&&x.exp>Date.now());if(!dv)return r.status(403).json({error:'Token developer tidak ditemukan.'});if(!dv.apiKey){dv.apiKey=newApiKey();dv.apiUsed=0;save()}return r.json({apiKey:dv.apiKey,plan:'Developer (1 tahun)',exp:dv.exp,used:dv.apiUsed||0,limit:null})}if(!o)return r.status(403).json({error:'Belum ada paket aktif. Beli paket dulu untuk dapat API Key Pro.'});if(!o.apiKey){o.apiKey=newApiKey();o.apiUsed=0;save()}r.json({apiKey:o.apiKey,plan:PLANS[o.plan].n,exp:o.exp,used:o.apiUsed||0,limit:PLANS[o.plan].clips?20:null})});
  if(!ON)return;
  app.get('/api/tg/check',(q,r)=>{r.setHeader('Cache-Control','no-store');if(!lim(ipOf(q)+'k',20))return r.status(429).json({error:'Terlalu sering, tunggu sebentar.'});const u=String(q.query.u||'').replace(/^@/,'').toLowerCase().slice(0,40);r.json({ok:!!(u&&TU[u])})});
@@ -414,6 +427,7 @@ module.exports=function(app,jobs){
  app.use(['/api/render','/api/render_old'],(q,r,n)=>{
   if(q.method!=='POST'||isDev(q))return n();
   const o=access(q);
+  if(o)q._order=o;
   if(!o){
    const id=devId(q,r);
    if(!freeLeft(q,id))return r.status(402).json({error:'Jatah gratis 1 klip sudah dipakai. Pilih paket di menu Beli Paket, bayar QRIS, lalu masukkan token.'});
