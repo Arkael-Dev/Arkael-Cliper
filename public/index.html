@@ -774,4 +774,43 @@ tok();markBest();
 new MutationObserver(()=>{markBest()}).observe(document.body,{childList:true,subtree:true});
 })();
 </script>
+<script id="uploadjs">(()=>{
+Object.assign(T.id,{needup:"Upload video dulu.",uppick:"📁 Pilih video dari HP/komputer",upok:"✅ Video siap: ",upbig:"Video terlalu besar (maks 500 MB).",uptype:"Format video tidak didukung (MP4/MOV/MKV/WebM/AVI).",upfail:"Upload gagal, coba lagi."});
+Object.assign(T.en,{needup:"Upload a video first.",uppick:"📁 Pick a video from your device",upok:"✅ Video ready: ",upbig:"Video too big (max 500 MB).",uptype:"Unsupported video format (MP4/MOV/MKV/WebM/AVI).",upfail:"Upload failed, try again."});
+const tabs=document.querySelector('.chips[data-k="tab"]');
+const tb=document.createElement('button');tb.dataset.v='up';tb.textContent='📁 Upload';tabs.append(tb);
+const row=$('#url').closest('.row');
+const box=document.createElement('div');box.id='upbox';box.hidden=true;
+box.innerHTML='<div class="row"><button type="button" id="upbtn"></button></div><div id="upinfo" class="msg"></div><div id="upbar" hidden style="height:8px;background:#ffffff22;border-radius:99px;overflow:hidden;margin-top:8px"><i id="upfill" style="display:block;height:100%;width:0%;background:#a855f7"></i></div><input type="file" id="upfile" accept="video/*,.mkv,.mov,.avi" hidden>';
+row.after(box);
+let upId=null,linkUrl='';
+const upBtn=$('#upbtn'),upFile=$('#upfile'),upInfo=$('#upinfo'),upBar=$('#upbar'),upFill=$('#upfill');
+const mm2=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
+const syncBtn=()=>{upBtn.textContent=T[c.lang].uppick};
+const showUp=(j)=>{upInfo.textContent=T[c.lang].upok+j.name+' · '+mm2(j.dur)+' · '+(j.size/1048576).toFixed(1)+' MB'};
+try{const sv=JSON.parse(localStorage.getItem('up')||'null');if(sv&&sv.id){upId=sv.id;showUp(sv)}}catch(e){}
+upBtn.onclick=()=>upFile.click();
+upFile.onchange=()=>{const f=upFile.files[0];if(!f)return;
+ const ext=(f.name.split('.').pop()||'').toLowerCase();
+ if(f.size>500*1024*1024)return msg(T[c.lang].upbig,1);
+ if(f.type&&!f.type.startsWith('video/')&&!['mp4','mov','mkv','webm','avi','m4v'].includes(ext))return msg(T[c.lang].uptype,1);
+ linkUrl=$('#url').value;
+ const x=new XMLHttpRequest();x.open('POST','/api/upload?name='+encodeURIComponent(f.name));
+ upBar.hidden=false;upFill.style.width='0%';upInfo.textContent='';
+ x.upload.onprogress=e=>{if(e.lengthComputable)upFill.style.width=Math.round(e.loaded/e.total*100)+'%'};
+ x.onload=()=>{upBar.hidden=true;let j;try{j=JSON.parse(x.responseText)}catch(e){}
+  if(x.status!==200||!j||!j.file)return msg((j&&j.error)||T[c.lang].upfail,1);
+  upId=j.file;$('#url').value=upId;showUp(j);
+  try{localStorage.setItem('up',JSON.stringify({id:j.file,name:j.name,dur:j.dur,size:j.size}))}catch(e){}
+  msg('')};
+ x.onerror=()=>{upBar.hidden=true;msg(T[c.lang].upfail,1)};
+ x.send(f)};
+const ui0=ui;ui=function(){ui0();const up=c.tab==='up';box.hidden=!up;row.hidden=up;
+ if(up&&upId)$('#url').value=upId;if(!up&&$('#url').value.startsWith('upload:'))$('#url').value=linkUrl;syncBtn()};
+const needUp=()=>{if(c.tab==='up'&&!upId){msg(T[c.lang].needup,1);return true}if(c.tab==='up'&&upId)$('#url').value=upId;return false};
+const find0=$('#find').onclick;$('#find').onclick=async()=>{if(needUp())return;return find0()};
+const lo0=$('#lo').onclick;$('#lo').onclick=async()=>{if(needUp())return;return lo0()};
+const po=$('#po');if(po){const po0=po.onclick;po.onclick=()=>{if(needUp())return;return po0()}}
+ui();
+})();</script>
 </body></html>

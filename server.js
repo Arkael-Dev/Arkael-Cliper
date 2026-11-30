@@ -18,6 +18,24 @@ const fixTags=(a,p)=>{a=(Array.isArray(a)?a:[]).map(x=>String(x).trim()).filter(
 const n=(x,d)=>{x=+x;return isFinite(x)?Math.min(1,Math.max(0,x)):d};
 const R=r=>({x:n(r.x,0),y:n(r.y,0),w:Math.max(.02,n(r.w,1)),h:Math.max(.02,n(r.h,1))});
 setInterval(()=>{for(const f of fs.readdirSync(OUT)){const p=path.join(OUT,f);if(Date.now()-fs.statSync(p).mtimeMs>3600e3)fs.unlinkSync(p)}},600e3);
+/*upload*/const UP=path.join(__dirname,'uploads');fs.mkdirSync(UP,{recursive:true});
+setInterval(()=>{for(const f of fs.readdirSync(UP)){const p=path.join(UP,f);try{if(Date.now()-fs.statSync(p).mtimeMs>24*3600e3)fs.unlinkSync(p)}catch(e){}}},3600e3);
+const UPMAX=500*1024*1024,UPEXT={mp4:1,mov:1,mkv:1,webm:1,avi:1,m4v:1};
+const upSafe=n=>String(n||'video').replace(/[^A-Za-z0-9._-]+/g,'_').replace(/^\.+/,'' ).slice(0,80)||'video';
+const upGet=u=>{const m=String(u||'').match(/^upload:(u_[a-z0-9]+)$/);if(!m)return null;
+ try{const meta=JSON.parse(fs.readFileSync(path.join(UP,m[1]+'.json'),'utf8'));const file=path.join(UP,m[1]+'.'+meta.ext);
+  if(!fs.existsSync(file))return null;return{...meta,file}}catch(e){return null}};
+app.post('/api/upload',(q,r)=>{const name=upSafe(decodeURIComponent(String(q.query.name||'video.mp4'))),ext=(name.split('.').pop()||'mp4').toLowerCase();
+ if(!UPEXT[ext])return r.status(400).json({error:'Format video tidak didukung (MP4/MOV/MKV/WebM/AVI).'});
+ const uid='u_'+id(),file=path.join(UP,uid+'.'+ext),ws=fs.createWriteStream(file);let size=0,dead=false;
+ const fail=(c,m)=>{if(dead)return;dead=true;try{ws.destroy()}catch(e){}try{fs.unlinkSync(file)}catch(e){}if(!r.writableEnded)r.status(c).json({error:m})};
+ q.on('data',c=>{size+=c.length;if(size>UPMAX)fail(413,'Video terlalu besar (maks 500 MB).')});
+ q.on('error',()=>fail(500,'Upload terputus.'));ws.on('error',()=>fail(500,'Gagal menyimpan upload.'));
+ q.pipe(ws);
+ ws.on('finish',async()=>{if(dead)return;try{const o=JSON.parse(await sh('ffprobe',['-v','error','-show_entries','format=duration','-of','json',file]));
+   const dur=+o.format.duration||0;if(!dur)throw new Error('bukan video');
+   fs.writeFileSync(path.join(UP,uid+'.json'),JSON.stringify({id:uid,name,ext,dur,size}));
+   r.json({file:'upload:'+uid,name,dur,size})}catch(e){fail(400,'File bukan video yang valid.')}})});
 app.get('/api/health',(q,r)=>r.json({ok:true}));
 async function customUrl(base){let x;try{x=new URL(String(base||'').trim().replace(/\/+$/,'').replace(/\/chat\/completions$/,'')+'/chat/completions')}catch(e){throw new Error('Base URL tidak valid')}
  if(x.protocol!=='https:'||x.port)throw new Error('Base URL harus https tanpa port khusus');
@@ -55,13 +73,21 @@ function vtt(t){const o=[];let last='';for(const blk of t.split(/\n\n+/)){const 
 app.get('/api/free-ai',(q,r)=>r.json({on:freeKeys().length>0,per:+process.env.FREE_PER_IP||3}));
 app.post('/api/analyze',async(q,r)=>{try{
  const{url,provider,key,model,dur,query,lang}=q.body;
- if(!okUrl(url))throw new Error('URL tidak valid');if(!key)throw new Error('API key kosong');if(isFree(key))freeGate(q,provider);
- const info=JSON.parse(await sh('yt-dlp',['-J','--no-playlist','--',url]));
- const f='s_'+id();
- try{await sh('yt-dlp',['--skip-download','--write-subs','--write-auto-subs','--sub-langs','id.*,en.*','--sub-format','vtt','--no-playlist','-o',path.join(OUT,f),'--',url])}catch(e){}
- const fs_=fs.readdirSync(OUT).filter(x=>x.startsWith(f)),sf=fs_.find(x=>x.endsWith('.vtt'));
- const tr=sf?vtt(fs.readFileSync(path.join(OUT,sf),'utf8')):'';let WD=[];if(q.body.mode==='podcast'){try{const rk=x=>(x.includes('-orig')?0:10)+(/\.id[.-]/.test(x)?0:5),vf=fs_.filter(x=>x.endsWith('.vtt')).sort((a,b)=>rk(a)-rk(b))[0];if(vf)WD=vttWords(fs.readFileSync(path.join(OUT,vf),'utf8'))}catch(e){}}fs_.forEach(x=>fs.unlinkSync(path.join(OUT,x)));
- const hm=(info.heatmap||[]).slice().sort((a,b)=>b.value-a.value).slice(0,8).map(x=>`${mm(x.start_time)}-${mm(x.end_time)}`).join(', ');
+ const up=upGet(url);
+ if(!up&&!okUrl(url))throw new Error('URL tidak valid');if(!key)throw new Error('API key kosong');if(isFree(key))freeGate(q,provider);
+ let info,tr='',WD=[],hm='';
+ if(up){info={title:up.name,channel:'',uploader:'',duration:up.dur,tags:[]};
+  const words=await whisperWords('up',{last:Date.now(),line:''},up.file,up.dur).catch(()=>[]);
+  WD=words;const lines=[];let cur2=[];
+  for(const w of words){cur2.push(w);if(cur2.length>=14||/[.!?]$/.test(w.w)){lines.push(cur2);cur2=[]}}
+  if(cur2.length)lines.push(cur2);
+  tr=lines.map(c=>'['+mm(c[0].t0)+'] '+c.map(x=>x.w).join(' ')).join('\n')}
+ else{info=JSON.parse(await sh('yt-dlp',['-J','--no-playlist','--',url]));
+  const f='s_'+id();
+  try{await sh('yt-dlp',['--skip-download','--write-subs','--write-auto-subs','--sub-langs','id.*,en.*','--sub-format','vtt','--no-playlist','-o',path.join(OUT,f),'--',url])}catch(e){}
+  const fs_=fs.readdirSync(OUT).filter(x=>x.startsWith(f)),sf=fs_.find(x=>x.endsWith('.vtt'));
+  tr=sf?vtt(fs.readFileSync(path.join(OUT,sf),'utf8')):'';if(q.body.mode==='podcast'){try{const rk=x=>(x.includes('-orig')?0:10)+(/\.id[.-]/.test(x)?0:5),vf=fs_.filter(x=>x.endsWith('.vtt')).sort((a,b)=>rk(a)-rk(b))[0];if(vf)WD=vttWords(fs.readFileSync(path.join(OUT,vf),'utf8'))}catch(e){}}fs_.forEach(x=>fs.unlinkSync(path.join(OUT,x)));
+  hm=(info.heatmap||[]).slice().sort((a,b)=>b.value-a.value).slice(0,8).map(x=>`${mm(x.start_time)}-${mm(x.end_time)}`).join(', ');}
  const d=dur==='auto'?'15-60 detik':dur+' detik';
  const{plat,mode}=q.body,long=plat==='long',vd=info.duration||0,hn=({tiktok:8,reels:10,shorts:6,long:10})[plat]||10;
  /*cnt*/const nReq=Math.min(60,Math.max(0,parseInt(q.body.count)||0));
@@ -72,10 +98,11 @@ app.post('/api/analyze',async(q,r)=>{try{
  const prompt=`Kamu editor klip viral TikTok/Shorts. Video: "${info.title}" (durasi ${mm(info.duration||0)}).\nBagian paling sering diputar ulang: ${hm||'tidak ada data'}.\n${query?'Cari momen: '+query+'\n':''}Transkrip:\n${tr.slice(0,200000)||'(tidak ada transkrip)'}\n\nPilih ${jumlah}, tiap klip sekitar ${d}, tanpa tumpang tindih. Info channel: ${info.channel||info.uploader||'-'}. Tag video: ${(info.tags||[]).slice(0,15).join(', ')||'-'}.\nBalas HANYA JSON: {"clips":[{"start":detik,"end":detik,"title":"judul singkat","reason":"alasan singkat","title_en":"short title","reason_en":"short reason","score":1-10}],"hashtags":["#tag1","#tag2"]}. Isi hashtags dengan ${hn} hashtag yang cocok dengan niche channel dan isi video untuk TikTok/Shorts/Reels, campur yang luas dan spesifik, tanpa spasi. WAJIB: title dan reason SELALU dalam bahasa Indonesia, title_en dan reason_en SELALU dalam bahasa Inggris, apa pun bahasa transkripnya.`;
  const txt=await aiX(provider,key,model,prompt+aturan+wajib+(mode==='podcast'?'\n\nAkhir (end) setiap klip WAJIB tepat setelah kalimat terakhir selesai diucapkan. Jangan pernah memotong pembicara di tengah kalimat atau tengah cerita; lebih baik klip sedikit lebih panjang.':'')+hookP(plat),q.body.base);
  /*tags*/{const o=JSON.parse(txt.match(/\{[\s\S]*\}/)[0]);r.json({title:info.title,channel:info.channel||info.uploader||'',clips:endSnap(fix(o.clips||[]),WD,long?(+dur||420):+dur>=60?Math.max(65,+dur):0),hashtags:fixTags(o.hashtags,plat)})}}catch(e){r.status(500).json({error:e.message})}});
-app.post('/api/frame',async(q,r)=>{try{const{url,t}=q.body;if(!okUrl(url))throw new Error('URL tidak valid');
+app.post('/api/frame',async(q,r)=>{try{const{url,t}=q.body;const up0=upGet(url);if(!up0&&!okUrl(url))throw new Error('URL tidak valid');
  const nm='f_'+id(),v=path.join(OUT,nm+'.mp4'),s=Math.max(0,Math.floor(+t||0));
- await sh('yt-dlp',['--no-playlist','--download-sections',`*${s}-${s+3}`,'-f','b[height<=720]/bv*[height<=720]+ba/b','--merge-output-format','mp4','-o',v,'--',url]);
- await sh('ffmpeg',['-y','-ss','1','-i',v,'-frames:v','1','-q:v','3',path.join(OUT,nm+'.jpg')]);fs.unlinkSync(v);
+ if(up0){await sh('ffmpeg',['-y','-ss',String(s),'-i',up0.file,'-frames:v','1','-q:v','3',path.join(OUT,nm+'.jpg')]);}
+ else{await sh('yt-dlp',['--no-playlist','--download-sections',`*${s}-${s+3}`,'-f','b[height<=720]/bv*[height<=720]+ba/b','--merge-output-format','mp4','-o',v,'--',url]);
+  await sh('ffmpeg',['-y','-ss','1','-i',v,'-frames:v','1','-q:v','3',path.join(OUT,nm+'.jpg')]);fs.unlinkSync(v);}
  r.json({img:'/out/'+nm+'.jpg'})}catch(e){r.status(500).json({error:e.message})}});
 const crop=r=>`crop=iw*${r.w}:ih*${r.h}:iw*${r.x}:ih*${r.y}`;
 const fill=(W,H,a=.5)=>`scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H}:(iw-ow)*${a}:(ih-oh)/2`;
@@ -260,7 +287,7 @@ async function trWords(j,J,words,cfg){const ch=trSplit(words);let out=[],bad=0;
  catch(x){jlog(j,'Terjemahan gagal: '+String(x.message).slice(0,100)+', pakai caption asli');return words}}
 async function podPrep(j,J,url,s,T,v,cfg){J.stage='prep';J.pct=Math.max(J.pct,45);const P=cfg._pod={},sub=!!cfg.sub,hook=String(cfg.hook||'').slice(0,120).trim(),fol=!!(cfg.pod&&cfg.follow&&cfg.out!=='wide');
  const pr=await probe(v).catch(()=>({w:0,h:0,st:0}));let words=[];
- if(sub||fol){jlog(j,'Mengambil caption per kata ...');words=await podWords(j,url,s,s+T);
+ if(sub||fol){jlog(j,'Mengambil caption per kata ...');words=String(url||'').startsWith('upload:')?[]:await podWords(j,url,s,s+T);
   if(!words.length&&sub){jlog(j,'Caption YouTube tidak ada');words=await whisperWords(j,J,v,T)}
   if(sub&&words.length&&cfg.tr!==false)words=await trWords(j,J,words,cfg);
   if(sub&&!words.length){J.warn='Auto caption TIDAK dibuat: caption YouTube tidak ada dan Whisper belum terpasang/gagal. Jalankan: bash install-whisper.sh';jlog(j,'PERINGATAN: '+J.warn)}else if(words.length)jlog(j,'Caption siap: '+words.length+' kata')}
@@ -283,16 +310,20 @@ function podGraph(c){const P=c._pod;let g;
 const wmOn=c=>!!c&&c.wm!==false&&fs.existsSync(WMF);
 function wmGraph(c,g){const wide=c&&c.out==='wide',w=wide?300:400,mx=c&&isFinite(+c.wmx)?Math.max(0,Math.min(1,+c.wmx)):1,my=c&&isFinite(+c.wmy)?Math.max(0,Math.min(1,+c.wmy)):.99,p=`(W-w)*${mx}:(H-h)*${my}`;
  return g.replace(/\[v\]$/,'[v0]')+`;[1:v]scale=${w}:-1,format=rgba[wm];[v0][wm]overlay=${p}:format=auto[v]`}
-app.post('/api/render',(q,r)=>{const{url,start,end,cfg}=q.body;if(!okUrl(url))return r.status(400).json({error:'URL tidak valid'});
+app.post('/api/render',(q,r)=>{const{url,start,end,cfg}=q.body;if(!upGet(url)&&!okUrl(url))return r.status(400).json({error:'URL tidak valid'});
  const j=id();jobs[j]=mkjob();r.json({id:j});
  (async()=>{const J=jobs[j],v=path.join(OUT,'v_'+j+'.mp4'),o=path.join(OUT,'clip_'+j+'.mp4');try{
   const s=Math.floor(+start),e=Math.max(s+2,Math.ceil(+end)),T=e-s;
   J.stage='download';jlog(j,'Mengunduh bagian video '+mm(s)+' - '+mm(e)+' ...');
-  await runp(j,'yt-dlp',['--no-playlist','--newline','--download-sections',`*${s}-${e}`,'-f','bv*[height<=1080]+ba/b','--merge-output-format','mp4','--force-keyframes-at-cuts','-o',v,'--',url],dlh(j,0,45,T));
+  const up0=upGet(url);
+  if(up0){jlog(j,'Memotong bagian video '+mm(s)+' - '+mm(e)+' dari file upload ...');
+   await runp(j,'ffmpeg',['-y','-v','error','-i',up0.file,'-ss',String(s),'-t',String(T),'-c:v','libx264','-preset','veryfast','-crf','23','-c:a','aac',v],()=>{J.last=Date.now()});
+   if(!((await probe(v).catch(()=>({w:0}))).w>0))throw new Error('File upload tidak punya gambar (hanya audio).')}
+  else{await runp(j,'yt-dlp',['--no-playlist','--newline','--download-sections',`*${s}-${e}`,'-f','bv*[height<=1080]+ba/b','--merge-output-format','mp4','--force-keyframes-at-cuts','-o',v,'--',url],dlh(j,0,45,T));
   /*vchk*/{const hasV=async()=>((await probe(v).catch(()=>({w:0}))).w>0);
    if(!await hasV()){jlog(j,'Hasil unduhan tidak punya gambar (hanya audio), mencoba format lain ...');try{fs.unlinkSync(v)}catch(x){}
     await runp(j,'yt-dlp',['--no-playlist','--newline','--download-sections',`*${s}-${e}`,'-f','bv*+ba/b','-S','res:1080','--merge-output-format','mp4','--force-keyframes-at-cuts','-o',v,'--',url],dlh(j,0,45,T));
-    if(!await hasV())throw new Error('Video yang terunduh tidak punya gambar (hanya audio). Update yt-dlp di server: sudo pip install -U yt-dlp --break-system-packages, lalu coba lagi atau pakai video lain.')}}
+    if(!await hasV())throw new Error('Video yang terunduh tidak punya gambar (hanya audio). Update yt-dlp di server: sudo pip install -U yt-dlp --break-system-packages, lalu coba lagi atau pakai video lain.')}}}
   if(cfg){delete cfg._pod;if(cfg.sub||cfg.hook||cfg.cover||(cfg.pod&&cfg.follow&&cfg.out!=='wide'))await podPrep(j,J,url,s,T,v,cfg)}J.stage='render';J.pct=Math.max(J.pct,45);J.line='';jlog(j,'Unduh selesai. Merender ke 9:16 (layout: '+((cfg||{}).layout||'-')+') ...');
   let fc=wmOn(cfg)?wmGraph(cfg,graph(cfg||{})):graph(cfg||{});if(cfg&&cfg.aud==='cepat')fc=fc.replace(/\[v\]$/,'[vf]')+';[vf]setpts=PTS/1.05[v]';
   const mute=!!(cfg&&(cfg.mute||cfg.aud==='bisu')),cepat=!!(cfg&&cfg.aud==='cepat'&&!mute),eo=encOpt(cfg||{});if(mute){const bi=eo.indexOf('-b:a');if(bi>=0)eo.splice(bi,2)}
@@ -305,12 +336,14 @@ app.post('/api/render',(q,r)=>{const{url,start,end,cfg}=q.body;if(!okUrl(url))re
   try{fs.unlinkSync(v)}catch(x){}
   J.status='done';J.pct=100;J.line='';J.file='/out/clip_'+j+'.mp4';jlog(j,J.warn?'Selesai, tapi TANPA subtitle (lihat peringatan).':'Selesai. File siap diunduh.');if(J.warn)errlog.job(j,'render-warn',{url,start:s0(start),end:s0(end),cfg})
  }catch(x){try{fs.unlinkSync(v)}catch(y){}J.status='error';J.error=x.message;jlog(j,'GAGAL: '+x.message);errlog.job(j,'render',{url,start:s0(start),end:s0(end),cfg})}})()});
-app.post('/api/preview',(q,r)=>{const{url,start,end}=q.body;if(!okUrl(url))return r.status(400).json({error:'URL tidak valid'});
+app.post('/api/preview',(q,r)=>{const{url,start,end}=q.body;if(!upGet(url)&&!okUrl(url))return r.status(400).json({error:'URL tidak valid'});
  const j=id();jobs[j]=mkjob();r.json({id:j});
  (async()=>{const J=jobs[j],v=path.join(OUT,'p_'+j+'.mp4');try{
   const s=Math.max(0,Math.floor(+start)),e=Math.max(s+3,Math.ceil(+end)),T=e-s;J.ps=s;
   J.stage='preview';jlog(j,'Mengambil pratinjau '+mm(s)+' - '+mm(e)+' (kualitas rendah) ...');
-  await runp(j,'yt-dlp',['--no-playlist','--newline','--download-sections',`*${s}-${e}`,'-f','b[height<=480]/bv*[height<=480]+ba/b','--merge-output-format','mp4','--force-keyframes-at-cuts','-o',v,'--',url],dlh(j,0,99,T));
+  const up0=upGet(url);
+  if(up0)await runp(j,'ffmpeg',['-y','-v','error','-i',up0.file,'-ss',String(s),'-t',String(T),'-vf','scale=-2:480','-c:v','libx264','-preset','veryfast','-crf','28','-c:a','aac',v],()=>{J.last=Date.now()});
+  else await runp(j,'yt-dlp',['--no-playlist','--newline','--download-sections',`*${s}-${e}`,'-f','b[height<=480]/bv*[height<=480]+ba/b','--merge-output-format','mp4','--force-keyframes-at-cuts','-o',v,'--',url],dlh(j,0,99,T));
   J.status='done';J.pct=100;J.file='/out/p_'+j+'.mp4';jlog(j,'Pratinjau siap.')
  }catch(x){J.status='error';J.error=x.message;jlog(j,'GAGAL: '+x.message);errlog.job(j,'preview',{url,start:s0(start),end:s0(end)})}})()});
 app.get('/api/jobx/:id',(q,r)=>{const J=jobs[q.params.id];if(!J)return r.json({status:'error',error:'Server baru restart (update), proses terputus. Tekan Render klip lagi. / Server just restarted, press Render again.',pct:0,idle:0,el:0,log:[]});
