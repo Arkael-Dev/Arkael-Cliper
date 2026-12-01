@@ -152,7 +152,8 @@ header{flex-wrap:wrap!important;gap:8px 10px!important}
 <section id="buat"><h2 data-t="src"></h2><div class="chips" data-k="tab"><button data-v="yt">YouTube</button><button data-v="tw">Twitch</button><button data-v="gd">Google Drive</button></div>
 <div class="row"><input id="url" placeholder="https://"></div>
 <div id="ytlogin" style="margin-top:8px"><button id="ytbtn" data-t="ytlogin"></button><span id="ytme" hidden><img id="ytthumb" alt="" style="width:28px;height:28px;border-radius:50%;vertical-align:middle;object-fit:cover"> <b id="ytname"></b> <button id="ytout" data-t="ytout"></button></span></div>
-<div id="ytbox" hidden><div class="row" style="margin-top:8px"><input id="ytq"><button id="ytgo" data-t="ytgo"></button></div><div class="chips" data-k="yttab" style="margin-top:8px"><button data-v="beranda" data-t="yttabh"></button><button data-v="trending" data-t="yttabt"></button><button data-v="search" data-t="yttabs"></button><button data-v="subs" data-t="yttabu"></button><button data-v="liked" data-t="yttabl"></button></div><div id="ytres"></div></div>
+<div id="ytbox" hidden><div class="row" style="margin-top:8px"><input id="ytq"><button id="ytgo" data-t="ytgo"></button></div><div class="chips" data-k="yttab" style="margin-top:8px"><button data-v="beranda" data-t="yttabh"></button><button data-v="trending" data-t="yttabt"></button><button data-v="search" data-t="yttabs"></button><button data-v="subs" data-t="yttabu"></button><button data-v="liked" data-t="yttabl"></button><button data-v="riwayat" data-t="ytthist"></button></div><div id="ytres"></div></div>
+<div id="ytpl" style="display:none;position:fixed;inset:0;z-index:999;background:rgba(0,0,0,.94);overflow-y:auto;padding:14px 12px 24px"><div style="width:100%;max-width:720px;margin:0 auto"><div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin:2px 0 10px"><b id="ytpl-t" style="font-size:16px;line-height:1.35"></b><button id="ytpl-x" aria-label="Tutup" style="flex:none;width:36px;height:36px;padding:0;font-size:16px">✕</button></div><div style="position:relative;width:100%;aspect-ratio:16/9;background:#000;border-radius:12px;overflow:hidden"><iframe id="ytpl-f" title="YouTube player" style="position:absolute;inset:0;width:100%;height:100%;border:0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div><div id="ytpl-m" style="margin-top:10px;color:var(--mu);font-size:13px"></div><div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:12px"><button id="ytpl-clip" class="big" style="flex:1 1 100%" data-t="ytplclip"></button><button id="ytpl-like"></button><button id="ytpl-share" data-t="ytplshare"></button><button id="ytpl-close" data-t="ytplclose"></button></div><div id="ytpl-s" class="msg" style="margin-top:8px"></div></div></div>
 <div class="msg">💡 Tips: bagikan video dari aplikasi YouTube ke Arkael Clipper, pencarian klip langsung jalan otomatis.</div>
 <div class="row" style="margin-top:8px"><input id="mt" type="number" min="0" placeholder="Detik / sec (mis. 120)"><button id="lo">Layout ▸</button></div></section>
 <section><h2 data-t="jenis"></h2><div class="chips" data-k="mode"><button data-v="gaming" data-t="mg"></button><button data-v="nocam" data-t="mn"></button><button data-v="podcast" data-t="mp"></button></div><h2 data-t="platf"></h2><div class="chips" data-k="plat"><button data-v="tiktok">TikTok</button><button data-v="reels">Instagram Reels</button><button data-v="shorts">YouTube Shorts</button><button data-v="long" data-t="plong"></button></div></section>
@@ -244,10 +245,11 @@ $("#lo").onclick=async()=>{const url=$("#url").value.trim();if(!url)return msg(T
 ui();
 </script><script id="ytjs">(()=>{
 /* Login YouTube: pengunjung masuk dengan akun Google mereka, lalu cari video
- (pencarian umum, langganan, disukai) dan pilih video untuk dicari klipnya —
- tanpa tempel link. Klik hasil = isi kolom link + tekan Cari klip (handler sama). */
-Object.assign(T.id,{ytlogin:"▶ Login YouTube",ytout:"Keluar",ytgo:"Cari",ytsearch:"Cari video YouTube…",yttabh:"Beranda",yttabt:"Trending",yttabs:"Cari",yttabu:"Langganan",yttabl:"Disukai",ytnores:"Tidak ada hasil.",ytfail:"YouTube gagal dimuat, coba lagi.",ytnologin:"Login YouTube dulu untuk mencari video.",ytloading:"Memuat…",ytfb:"Belum ada video baru dari langgananmu, menampilkan Trending."});
-Object.assign(T.en,{ytlogin:"▶ Sign in with YouTube",ytout:"Sign out",ytgo:"Search",ytsearch:"Search YouTube videos…",yttabh:"Home",yttabt:"Trending",yttabs:"Search",yttabu:"Subscriptions",yttabl:"Liked",ytnores:"No results.",ytfail:"Failed to load YouTube, try again.",ytnologin:"Sign in with YouTube first to search videos.",ytloading:"Loading…",ytfb:"No new videos from your subscriptions yet, showing Trending."});
+ (Beranda, Trending, pencarian, langganan, disukai) dan tonton di pemutar
+ overlay ala Arkael Manager. "Buat klip dari video ini" baru menjalankan
+ analisis (isi kolom link + tekan Cari klip). Riwayat & suka lokal. */
+Object.assign(T.id,{ytlogin:"▶ Login YouTube",ytout:"Keluar",ytgo:"Cari",ytsearch:"Cari video YouTube…",yttabh:"Beranda",yttabt:"Trending",yttabs:"Cari",yttabu:"Langganan",yttabl:"Disukai",ytthist:"Riwayat",ytplclip:"Buat klip dari video ini",ytplshare:"Bagikan",ytplclose:"Tutup",ytpllike:"Suka",ytplliked:"Disukai",ythistempty:"Belum ada riwayat tontonan.",ytclearhist:"Hapus riwayat",ytshared:"Tautan dibagikan.",ytnores:"Tidak ada hasil.",ytfail:"YouTube gagal dimuat, coba lagi.",ytnologin:"Login YouTube dulu untuk mencari video.",ytloading:"Memuat…",ytfb:"Belum ada video baru dari langgananmu, menampilkan Trending."});
+Object.assign(T.en,{ytlogin:"▶ Sign in with YouTube",ytout:"Sign out",ytgo:"Search",ytsearch:"Search YouTube videos…",yttabh:"Home",yttabt:"Trending",yttabs:"Search",yttabu:"Subscriptions",yttabl:"Liked",ytthist:"History",ytplclip:"Make a clip from this video",ytplshare:"Share",ytplclose:"Close",ytpllike:"Like",ytplliked:"Liked",ythistempty:"No watch history yet.",ytclearhist:"Clear history",ytshared:"Link shared.",ytnores:"No results.",ytfail:"Failed to load YouTube, try again.",ytnologin:"Sign in with YouTube first to search videos.",ytloading:"Loading…",ytfb:"No new videos from your subscriptions yet, showing Trending."});
 st.yttab=st.yttab||"beranda";
 let ytAuto=false;
 const ytViews=n=>{n=+n||0;if(c.lang==="en")return n>=1e6?(n/1e6).toFixed(1).replace(/\.0$/,"")+"M":n>=1e3?Math.round(n/1e3)+"K":String(n);return n>=1e6?(n/1e6).toLocaleString("id-ID",{maximumFractionDigits:1})+" jt":n>=1e3?Math.round(n/1e3)+" rb":String(n)};
@@ -265,8 +267,40 @@ $("#ytbtn").onclick=async()=>{try{const r=await fetch("/api/youtube/auth",{redir
   if(r.status===302||r.type==="opaqueredirect"){location.href="/api/youtube/auth";return}
   const j=await r.json().catch(()=>({}));msg(j.error||t().ytfail,1)}catch(e){msg(t().ytfail,1)}};
 $("#ytout").onclick=async()=>{try{await fetch("/api/youtube/logout",{method:"POST"})}catch(e){}ytAuto=false;$("#ytres").innerHTML="";ytRefresh()};
+function ytCard(v){return '<div class="clip ytv" style="overflow:hidden" data-vid="'+esc(v.id)+'" data-tit="'+esc(v.title)+'" data-chn="'+esc(v.channel)+'" data-th="'+esc(v.thumb)+'" data-dur="'+esc(v.duration||"")+'" data-vw="'+(+v.views||0)+'" data-pub="'+esc(v.published||"")+'"><div style="position:relative"><img src="'+esc(v.thumb)+'" alt="" style="width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:8px;display:block" loading="lazy">'+(v.duration?'<span style="position:absolute;right:6px;bottom:6px;background:rgba(0,0,0,.8);color:#fff;font-size:12px;padding:2px 6px;border-radius:4px">'+esc(v.duration)+'</span>':"")+'</div><div style="display:flex;gap:10px;margin-top:10px">'+(v.channelThumb?'<img src="'+esc(v.channelThumb)+'" alt="" style="width:36px;height:36px;border-radius:50%;object-fit:cover;flex:none">':'<span style="width:36px;height:36px;border-radius:50%;background:var(--ln);flex:none"></span>')+'<div style="min-width:0"><b style="display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">'+esc(v.title)+'</b><span style="margin:0">'+esc(v.channel||"")+' · '+ytViews(v.views)+' '+(c.lang==="en"?"views":"ditonton")+(v.published?" • "+ytAgo(v.published):"")+'</span></div></div></div>'}
+function ytRow(v){return '<div class="clip ytv" style="overflow:hidden" data-vid="'+esc(v.id)+'" data-tit="'+esc(v.title)+'" data-chn="'+esc(v.channel)+'" data-th="'+esc(v.thumb)+'" data-dur="" data-vw="0" data-pub="'+esc(v.published||"")+'"><img src="'+esc(v.thumb)+'" alt="" style="width:96px;height:54px;object-fit:cover;border-radius:8px;float:left;margin-right:10px"><b>'+esc(v.title)+'</b><span>'+esc(v.channel||"")+(v.published?" · "+esc(v.published):"")+'</span></div>'}
+/* Pemutar YouTube ala Arkael Manager: ketuk kartu = video diputar di overlay
+ (embed resmi YouTube, tanpa beban server & tanpa kuota API). "Buat klip dari
+ video ini" baru menjalankan analisis seperti klik kartu sebelumnya. Riwayat
+ tontonan & suka disimpan lokal di browser (cc_ythist max 50, cc_ytlikes). */
+const ytHist=()=>{try{return JSON.parse(localStorage.getItem("cc_ythist")||"[]")}catch(e){return[]}};
+const ytHistSet=a=>{try{localStorage.setItem("cc_ythist",JSON.stringify((a||[]).slice(0,50)))}catch(e){}};
+const ytLikes=()=>{try{return JSON.parse(localStorage.getItem("cc_ytlikes")||"[]")}catch(e){return[]}};
+let ytCur=null;
+function ytSaveHist(v){if(!v||!v.id)return;const a=ytHist().filter(x=>x.id!==v.id);a.unshift({id:v.id,title:v.title||"",channel:v.channel||"",thumb:v.thumb||"",duration:v.duration||"",views:+v.views||0,published:v.published||""});ytHistSet(a)}
+function ytLikeBtn(){const b=$("#ytpl-like");if(!b||!ytCur)return;const on=ytLikes().includes(ytCur.id);b.textContent=(on?"♥ ":"♡ ")+(on?t().ytplliked:t().ytpllike);b.classList.toggle("on",on)}
+function ytOpen(v){if(!v||!v.id)return;ytCur=v;ytSaveHist(v);
+ $("#ytpl-t").textContent=v.title||"";
+ $("#ytpl-m").textContent=(v.channel||"")+(v.views?" · "+ytViews(v.views)+" "+(c.lang==="en"?"views":"ditonton"):"")+(v.published?" • "+ytAgo(v.published):"");
+ $("#ytpl-s").textContent="";
+ $("#ytpl-f").src="https://www.youtube.com/embed/"+encodeURIComponent(v.id)+"?autoplay=1&rel=0";
+ $("#ytpl").style.display="block";document.body.style.overflow="hidden";ytLikeBtn()}
+function ytClose(){const f=$("#ytpl-f");if(f)f.src="";const p=$("#ytpl");if(p)p.style.display="none";document.body.style.overflow="";ytCur=null}
+$("#ytpl-x").onclick=ytClose;$("#ytpl-close").onclick=ytClose;
+$("#ytpl").addEventListener("click",e=>{if(e.target===$("#ytpl"))ytClose()});
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&ytCur)ytClose()});
+$("#ytpl-like").onclick=()=>{if(!ytCur)return;let a=ytLikes();a=a.includes(ytCur.id)?a.filter(x=>x!==ytCur.id):a.concat([ytCur.id]);try{localStorage.setItem("cc_ytlikes",JSON.stringify(a))}catch(e){}ytLikeBtn()};
+$("#ytpl-share").onclick=async()=>{if(!ytCur)return;const u="https://www.youtube.com/watch?v="+ytCur.id;
+ if(navigator.share){try{await navigator.share({title:ytCur.title||"YouTube",url:u});$("#ytpl-s").textContent=t().ytshared;return}catch(e){if(e&&e.name==="AbortError")return}}
+ try{await navigator.clipboard.writeText(u);$("#ytpl-s").textContent=t().copied}
+ catch(e){const i=document.createElement("textarea");i.value=u;document.body.appendChild(i);i.select();try{document.execCommand("copy");$("#ytpl-s").textContent=t().copied}catch(e2){}i.remove()}};
+$("#ytpl-clip").onclick=()=>{if(!ytCur)return;const id=ytCur.id;ytClose();$("#url").value="https://www.youtube.com/watch?v="+id;c.tab="yt";save();ui();$("#find").click()};
 async function ytLoad(tab){const box=$("#ytres");
  if(tab==="search"&&!$("#ytq").value.trim()){$("#ytq").focus();return}
+ if(tab==="riwayat"){const a=ytHist();
+  if(!a.length){box.innerHTML='<div class="msg">'+t().ythistempty+'</div>';return}
+  box.innerHTML='<div style="margin:2px 0 8px"><button id="ytclrh" style="font-size:13px;padding:6px 10px">'+t().ytclearhist+'</button></div>'+a.map(ytCard).join("");
+  $("#ytclrh").onclick=()=>{ytHistSet([]);ytLoad("riwayat")};return}
  box.innerHTML='<div class="msg">'+t().ytloading+'</div>';
  const u=tab==="subs"?"/api/youtube/subs":tab==="liked"?"/api/youtube/liked":tab==="beranda"?"/api/youtube/home":tab==="trending"?"/api/youtube/trending":"/api/youtube/search?q="+encodeURIComponent($("#ytq").value.trim());
  try{const r=await fetch(u),j=await r.json();
@@ -276,14 +310,13 @@ async function ytLoad(tab){const box=$("#ytres");
   const card=tab==="beranda"||tab==="trending";
   box.innerHTML=(j.fallback?'<div class="msg">'+t().ytfb+'</div>':"")+arr.map(v=>tab==="subs"
    ?'<div class="clip ytv" style="overflow:hidden" data-ch="'+esc(v.channelId)+'" data-tit="'+esc(v.title)+'"><img src="'+esc(v.thumb)+'" alt="" style="width:96px;height:54px;object-fit:cover;border-radius:8px;float:left;margin-right:10px"><b>'+esc(v.title)+'</b><span>YouTube</span></div>'
-   :card?'<div class="clip ytv" style="overflow:hidden" data-vid="'+esc(v.id)+'"><div style="position:relative"><img src="'+esc(v.thumb)+'" alt="" style="width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:8px;display:block" loading="lazy">'+(v.duration?'<span style="position:absolute;right:6px;bottom:6px;background:rgba(0,0,0,.8);color:#fff;font-size:12px;padding:2px 6px;border-radius:4px">'+esc(v.duration)+'</span>':"")+'</div><div style="display:flex;gap:10px;margin-top:10px">'+(v.channelThumb?'<img src="'+esc(v.channelThumb)+'" alt="" style="width:36px;height:36px;border-radius:50%;object-fit:cover;flex:none">':'<span style="width:36px;height:36px;border-radius:50%;background:var(--ln);flex:none"></span>')+'<div style="min-width:0"><b style="display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">'+esc(v.title)+'</b><span style="margin:0">'+esc(v.channel||"")+' · '+ytViews(v.views)+' '+(c.lang==="en"?"views":"ditonton")+(v.published?" • "+ytAgo(v.published):"")+'</span></div></div></div>'
-   :'<div class="clip ytv" style="overflow:hidden" data-vid="'+esc(v.id)+'"><img src="'+esc(v.thumb)+'" alt="" style="width:96px;height:54px;object-fit:cover;border-radius:8px;float:left;margin-right:10px"><b>'+esc(v.title)+'</b><span>'+esc(v.channel||"")+(v.published?" · "+esc(v.published):"")+'</span></div>').join("")}
+   :card?ytCard(v):ytRow(v)).join("")}
  catch(e){if(/habis|login/i.test(e.message))ytRefresh();msg(e.message,1);box.innerHTML=""}}
 $("#ytgo").onclick=()=>{st.yttab="search";ui();ytLoad("search")};
 $("#ytq").addEventListener("keydown",e=>{if(e.key==="Enter"){st.yttab="search";ui();ytLoad("search")}});
 document.querySelector('.chips[data-k="yttab"]').addEventListener("click",()=>{setTimeout(()=>ytLoad(st.yttab),0)});
 $("#ytres").addEventListener("click",e=>{const d=e.target.closest(".ytv");if(!d)return;
- if(d.dataset.vid){$("#url").value="https://www.youtube.com/watch?v="+d.dataset.vid;c.tab="yt";save();ui();$("#find").click()}
+ if(d.dataset.vid){ytOpen({id:d.dataset.vid,title:d.dataset.tit||"",channel:d.dataset.chn||"",thumb:d.dataset.th||"",duration:d.dataset.dur||"",views:+d.dataset.vw||0,published:d.dataset.pub||""})}
  else if(d.dataset.ch){$("#ytq").value=d.dataset.tit||"";st.yttab="search";ui();ytLoad("search")}});
 document.querySelector('.chips[data-k="lang"]').addEventListener("click",()=>setTimeout(()=>{$("#ytq").placeholder=t().ytsearch},0));
 ytRefresh();ui();
