@@ -521,10 +521,10 @@ app.post('/api/preview',(q,r)=>{const{url,start,end}=q.body;if(!upGet(url)&&!okU
  const j=id();jobs[j]=mkjob();jobs[j].url=url;r.json({id:j});
  (async()=>{const J=jobs[j],v=path.join(OUT,'p_'+j+'.mp4');try{
   const s=Math.max(0,Math.floor(+start)),e=Math.max(s+3,Math.ceil(+end)),T=e-s;J.ps=s;
-  J.stage='preview';jlog(j,'Mengambil pratinjau '+mm(s)+' - '+mm(e)+' (kualitas rendah) ...');
+  J.stage='preview';jlog(j,'Mengambil pratinjau '+mm(s)+' - '+mm(e)+' (720p) ...');
   const up0=upGet(url);
-  if(up0)await runp(j,'ffmpeg',['-y','-v','error','-i',up0.file,'-ss',String(s),'-t',String(T),'-vf','scale=-2:480','-c:v','libx264','-preset','veryfast','-crf','28','-c:a','aac','-movflags','+faststart',v],()=>{J.last=Date.now()});
-  else{await runp(j,'yt-dlp',['--no-playlist','--newline','--download-sections',`*${s}-${e}`,'-f','b[height<=480]/bv*[height<=480]+ba/b','--merge-output-format','mp4','--force-keyframes-at-cuts','-o',v,'--',url],dlh(j,0,99,T));
+  if(up0)await runp(j,'ffmpeg',['-y','-v','error','-i',up0.file,'-ss',String(s),'-t',String(T),'-vf','scale=-2:720','-c:v','libx264','-preset','veryfast','-crf','26','-c:a','aac','-movflags','+faststart',v],()=>{J.last=Date.now()});
+  else{await runp(j,'yt-dlp',['--no-playlist','--newline','--download-sections',`*${s}-${e}`,'-f','b[height<=720]/bv*[height<=720]+ba/b','--merge-output-format','mp4','--force-keyframes-at-cuts','-o',v,'--',url],dlh(j,0,99,T));
    /* faststart: tanpa ini moov ada di akhir file — browser tahu durasi tapi
       frame pertama lama muncul di koneksi lambat (pratinjau hitam 0:00).
       Pindah moov ke depan dengan remux cepat tanpa re-encode; kalau remux
