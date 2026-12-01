@@ -90,10 +90,16 @@ function edgeTTS(text, voiceName) {
       const msg = 'X-RequestId:' + reqId + '\r\nContent-Type:application/ssml+xml\r\nX-Timestamp:' + dateStr() + '\r\nPath:ssml\r\n\r\n' + ssml;
       ws.send(msg);
     });
-    ws.on('message', (data) => {
-      if (!gotMsg) { gotMsg = true; console.log('[tts] pesan pertama dari Microsoft diterima'); }
-      if (typeof data === 'string') {
-        if (data.includes('Path:turn.end')) finish(null, Buffer.concat(chunks));
+    ws.on('message', (data, isBinary) => {
+      /* PENTING (bug 2 Des 2026): di library "ws" v8 ke atas, pesan TEKS
+         diterima sebagai Buffer dengan isBinary=false, BUKAN string.
+         Kode lama memeriksa typeof data === 'string' sehingga pesan teks
+         (termasuk Path:turn.end) tidak pernah dikenali dan request selalu
+         timeout 25 detik. Sekarang pakai isBinary. */
+      if (!isBinary) {
+        const t = data.toString();
+        if (!gotMsg) { gotMsg = true; console.log('[tts] TEXT pertama: ' + t.slice(0, 120).replace(/\r\n/g, ' | ')); }
+        if (t.includes('Path:turn.end')) finish(null, Buffer.concat(chunks));
         return;
       }
       const buf = Buffer.isBuffer(data) ? data : Buffer.from(data);
@@ -107,8 +113,9 @@ function edgeTTS(text, voiceName) {
         if (audio.length) chunks.push(audio);
       }
     });
-    ws.on('error', (e) => finish(new Error('Suara AI gagal terhubung: ' + String(e.message || e).slice(0, 120))));
-    ws.on('close', () => {
+    ws.on('error', (e) => { console.log('[tts] error: ' + String(e.message || e).slice(0, 120)); finish(new Error('Suara AI gagal terhubung: ' + String(e.message || e).slice(0, 120))); });
+    ws.on('close', (code, reason) => {
+      console.log('[tts] close: ' + code + ' ' + String(reason || '').slice(0, 100));
       if (!done) finish(chunks.length ? null : new Error('Suara AI terputus.'), chunks.length ? Buffer.concat(chunks) : null);
     });
     ws.on('unexpected-response', (req, res) => {
