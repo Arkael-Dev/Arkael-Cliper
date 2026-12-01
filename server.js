@@ -8,7 +8,7 @@ const diagPush=(a,e)=>{a.push({t:Date.now(),...e});if(a.length>100)a.shift()};
 const diagJob=(kind,J,extra={})=>{diagPush(DIAG.jobs,{kind,stage:J.stage||'',err:String(J.error||J.warn||'').slice(0,300),url:String(J.url||'').slice(0,200),dur:Math.round((Date.now()-(J.t0||Date.now()))/1000),...extra})};
 fs.mkdirSync(OUT,{recursive:true});
 app.use(express.json({limit:'1mb'}));/*jobify*/const _post=app.post.bind(app);app.post=(p,h)=>{if(p!=='/api/analyze'&&p!=='/api/frame')return _post(p,h);return _post(p,(q,r)=>{const j=id();jobs[j]={status:'run'};r.json({id:j});const f={c:200,status(c){this.c=c;return this},json(o){if(this.c>=400){jobs[j]={status:'error',error:o.error};DIAG.counts.analyzeErr++;diagPush(DIAG.jobs,{kind:p==='/api/frame'?'frame':'analyze',stage:'',err:String(o.error||'').slice(0,300),url:String((q.body&&q.body.url)||'').slice(0,200),dur:0})}else jobs[j]={status:'done',result:o}}};h(q,f)})};app.use(express.static('public'));app.use('/out',express.static(OUT));
-require('./pay')(app,jobs);require('./trend')(app);const errlog=require('./errlog')(jobs);
+require('./pay')(app,jobs);const errlog=require('./errlog')(jobs);
 const RC=(()=>{try{return require('child_process').execFileSync('yt-dlp',['--help'],{encoding:'utf8',maxBuffer:1<<26}).includes('--remote-components')}catch(e){return false}})();
 const ytJs=a=>process.env.YTDLP_JS?['--js-runtimes','node',...(RC?['--remote-components','ejs:github']:[]),...a]:a;
 const NICE=(()=>{try{require('child_process').execFileSync('nice',['-n','0','true']);return true}catch(e){return false}})();const nz=(c,a)=>NICE?['nice',['-n','15',c,...a]]:[c,a];
@@ -532,17 +532,20 @@ app.get('/api/youtube/callback',async(q,r)=>{try{
  const tj=await tr.json().catch(()=>({}));
  if(!tr.ok||!tj.access_token)return r.status(400).json({error:'Gagal menukar kode login: '+String(tj.error_description||tj.error||'token gagal').slice(0,150)});
  const sid=crypto.randomBytes(10).toString('hex');
- YT[sid]={at:tj.access_token,rt:tj.refresh_token||'',exp:Date.now()+(+tj.expires_in||3600)*1000,name:'',thumb:''};
+ YT[sid]={at:tj.access_token,rt:tj.refresh_token||'',exp:Date.now()+(+tj.expires_in||3600)*1000,name:'',thumb:'',channelId:'',handle:''};
  try{const cr=await fetch('https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true',{headers:{Authorization:'Bearer '+tj.access_token}});
-  const cj=await cr.json().catch(()=>({}));const sn=cj.items&&cj.items[0]&&cj.items[0].snippet;
-  if(sn){YT[sid].name=sn.title||'';YT[sid].thumb=(sn.thumbnails&&(sn.thumbnails.default||sn.thumbnails.medium||{}).url)||''}}catch(e){}
+  const cj=await cr.json().catch(()=>({}));const it=cj.items&&cj.items[0],sn=it&&it.snippet;
+  if(it&&it.id)YT[sid].channelId=it.id;
+  if(sn){YT[sid].name=sn.title||'';YT[sid].thumb=(sn.thumbnails&&(sn.thumbnails.default||sn.thumbnails.medium||{}).url)||'';YT[sid].handle=sn.customUrl||''}}catch(e){}
  ytSave();ytSetCk(q,r,'ac_ytst','',0);ytSetCk(q,r,'ac_yt',sid,30*86400);
  r.redirect('/#buat')}catch(e){r.status(500).json({error:'Login YouTube gagal: '+String(e.message||e).slice(0,150)})}});
 app.get('/api/youtube/me',async(q,r)=>{try{
  if(!ytNeed(q,r))return;
  const sid=ytSes(q);if(!sid)return r.status(401).json({error:'Belum login YouTube.'});
  const s=await ytToken(sid);if(!s)return r.status(401).json({error:'Sesi YouTube habis, login lagi.'});
- r.json({logged:true,name:s.name||'',thumb:s.thumb||''})}catch(e){r.status(500).json({error:'Gagal memeriksa login YouTube.'})}});
+ if(!s.channelId){try{const a=await ytApi(sid,'channels?part=snippet&mine=true');
+  if(a.ok&&a.ok.items&&a.ok.items[0]){const it=a.ok.items[0],sn=it.snippet||{};s.channelId=it.id||'';s.handle=sn.customUrl||'';if(sn.title)s.name=sn.title;const th=sn.thumbnails&&(sn.thumbnails.default||sn.thumbnails.medium||{}).url;if(th)s.thumb=th;ytSave()}}catch(e){}}
+ r.json({logged:true,name:s.name||'',thumb:s.thumb||'',channelId:s.channelId||'',handle:s.handle||''})}catch(e){r.status(500).json({error:'Gagal memeriksa login YouTube.'})}});
 app.get('/api/youtube/search',async(q,r)=>{try{
  if(!ytNeed(q,r))return;
  const sid=ytSes(q);if(!sid)return r.status(401).json({error:'Belum login YouTube.'});
@@ -566,11 +569,24 @@ app.get('/api/youtube/liked',async(q,r)=>{try{
  if(ch.err===401)return r.status(401).json({error:'Sesi YouTube habis, login lagi.'});
  if(ch.err)return r.status(502).json({error:'YouTube gagal menjawab, coba lagi.'});
  const likes=ch.ok.items&&ch.ok.items[0]&&ch.ok.items[0].contentDetails&&ch.ok.items[0].contentDetails.relatedPlaylists&&ch.ok.items[0].contentDetails.relatedPlaylists.likes;
- if(!likes)return r.json([]);
+ if(!likes)return r.json({items:[],total:0});
  const pl=await ytApi(sid,'playlistItems?part=snippet&playlistId='+encodeURIComponent(likes)+'&maxResults=10');
  if(pl.err===401)return r.status(401).json({error:'Sesi YouTube habis, login lagi.'});
  if(pl.err)return r.status(502).json({error:'YouTube gagal menjawab, coba lagi.'});
- r.json((pl.ok.items||[]).map(v=>({id:v.snippet.resourceId&&v.snippet.resourceId.videoId||'',title:v.snippet.title||'',channel:v.snippet.videoOwnerChannelTitle||v.snippet.channelTitle||'',thumb:(v.snippet.thumbnails&&(v.snippet.thumbnails.medium||v.snippet.thumbnails.default||{}).url)||'',published:(v.snippet.publishedAt||'').slice(0,10)})).filter(v=>v.id))}catch(e){r.status(500).json({error:'Gagal memuat video yang disukai.'})}});
+ const items=(pl.ok.items||[]).map(v=>({id:v.snippet.resourceId&&v.snippet.resourceId.videoId||'',title:v.snippet.title||'',channel:v.snippet.videoOwnerChannelTitle||v.snippet.channelTitle||'',thumb:(v.snippet.thumbnails&&(v.snippet.thumbnails.medium||v.snippet.thumbnails.default||{}).url)||'',published:(v.snippet.publishedAt||'').slice(0,10)})).filter(v=>v.id);
+ r.json({items,total:(pl.ok.pageInfo&&pl.ok.pageInfo.totalResults)||items.length})}catch(e){r.status(500).json({error:'Gagal memuat video yang disukai.'})}});
+app.get('/api/youtube/mine',async(q,r)=>{try{
+ if(!ytNeed(q,r))return;
+ const sid=ytSes(q);if(!sid)return r.status(401).json({error:'Belum login YouTube.'});
+ const ch=await ytApi(sid,'channels?part=contentDetails&mine=true');
+ if(ch.err===401)return r.status(401).json({error:'Sesi YouTube habis, login lagi.'});
+ if(ch.err)return r.status(502).json({error:'YouTube gagal menjawab, coba lagi.'});
+ const up=ch.ok.items&&ch.ok.items[0]&&ch.ok.items[0].contentDetails&&ch.ok.items[0].contentDetails.relatedPlaylists&&ch.ok.items[0].contentDetails.relatedPlaylists.uploads;
+ if(!up)return r.json([]);
+ const pl=await ytApi(sid,'playlistItems?part=snippet&playlistId='+encodeURIComponent(up)+'&maxResults=10');
+ if(pl.err===401)return r.status(401).json({error:'Sesi YouTube habis, login lagi.'});
+ if(pl.err)return r.status(502).json({error:'YouTube gagal menjawab, coba lagi.'});
+ r.json((pl.ok.items||[]).map(v=>({id:v.snippet.resourceId&&v.snippet.resourceId.videoId||'',title:v.snippet.title||'',channel:v.snippet.videoOwnerChannelTitle||v.snippet.channelTitle||'',thumb:(v.snippet.thumbnails&&(v.snippet.thumbnails.medium||v.snippet.thumbnails.default||{}).url)||'',published:(v.snippet.publishedAt||'').slice(0,10)})).filter(v=>v.id))}catch(e){r.status(500).json({error:'Gagal memuat video saya.'})}});
 app.get('/api/youtube/home',async(q,r)=>{try{
  if(!ytNeed(q,r))return;
  const sid=ytSes(q);if(!sid)return r.status(401).json({error:'Belum login YouTube.'});
