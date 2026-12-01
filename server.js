@@ -71,6 +71,13 @@ app.get('/api/wmfile/:id',(q,r)=>{const m=String(q.params.id||'').match(/^(w_[a-
   if(!fs.existsSync(file))return r.status(404).end();
   r.type({png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',webp:'image/webp'}[meta.ext]||'image/png');r.sendFile(file)}catch(e){r.status(404).end()}});
 app.get('/api/health',(q,r)=>r.json({ok:true}));
+/*notifikasi perbaikan bug: baca data/notice.json tiap request (tanpa cache),
+  jadi admin bisa nyalakan/matikan tanpa restart. Isi file: {"show":true,"text":"..."} */
+app.get('/api/notice',(q,r)=>{try{
+  const j=JSON.parse(fs.readFileSync(path.join(__dirname,'data','notice.json'),'utf8'));
+  if(j&&j.show&&typeof j.text==='string'&&j.text.trim())return r.json({show:true,text:j.text.trim().slice(0,300)});
+  return r.json({show:false});
+}catch(e){return r.json({show:false})}});
 async function customUrl(base){let x;try{x=new URL(String(base||'').trim().replace(/\/+$/,'').replace(/\/chat\/completions$/,'')+'/chat/completions')}catch(e){throw new Error('Base URL tidak valid')}
  if(x.protocol!=='https:'||x.port)throw new Error('Base URL harus https tanpa port khusus');
  const ips=await require('dns').promises.lookup(x.hostname,{all:true});
