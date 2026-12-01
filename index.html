@@ -1442,7 +1442,7 @@ button,a,input,select,.clip,.pc{transition:background-color .15s ease,border-col
 /* --- 3. Header: logo rapi, token jadi status pill --- */
 html[data-theme] header{flex-wrap:wrap!important;align-items:center!important;gap:10px 14px!important;padding:10px 0 12px!important}
 .brand{gap:12px!important;align-items:center!important}
-.brand .logo{width:44px!important;height:44px!important;border-radius:12px!important;background:url(icon.svg) center/contain no-repeat!important;flex:none!important}
+.brand .logo{width:58px!important;height:44px!important;border-radius:12px!important;background:url(logo.jpg) center/contain no-repeat!important;flex:none!important}
 .brand small{font-size:12px!important}
 html[data-theme] h1{font-size:26px!important}
 #tokstat{font-family:var(--ff-mono)!important;background:var(--card)!important}
@@ -1590,7 +1590,7 @@ label{font-size:12px!important;font-weight:600!important;letter-spacing:.02em!im
 @media(max-width:720px){
  .w{padding:12px 12px 40px!important}
  html[data-theme] h1{font-size:22px!important}
- .brand .logo{width:40px!important;height:40px!important}
+ .brand .logo{width:52px!important;height:40px!important}
  #tokstat{max-width:100%!important;overflow:hidden!important;text-overflow:ellipsis!important}
  html[data-theme] section:not(#qris-box):not(#contoh-box):not(#viral-box),html[data-theme] .empty{padding:16px!important}
  .lw{grid-template-columns:1fr!important}
@@ -1820,6 +1820,17 @@ html[data-theme=emas] #r3bar{box-shadow:var(--secsh),0 0 0 1px rgba(201,162,75,.
  .r3-feat{flex:1 1 44%;min-width:150px}
  .r3-feat+.r3-feat{border-left:0}
 }
+/* --- 4d. Perbaikan chip (1 Des 2026, 13:05 WIB): label tidak boleh keluar dari kotaknya.
+   Penyebab: button global white-space:nowrap + grid 3 kolom minmax(0,1fr) yang lebih
+   sempit dari isi (ikon 18-26px + teks + padding), jadi teks meluber ke chip sebelah.
+   Perbaikan: chip provider & sumber kembali flex-wrap (lebar ikut isi), label platform
+   boleh wrap 2 baris, ceklis absolute dihapus, tombol free-key boleh wrap. --- */
+.chips[data-k=provider],.chips[data-k=tab]{display:flex!important;flex-wrap:wrap!important}
+.chips[data-k=provider] button,.chips[data-k=tab] button{flex-direction:row!important;gap:8px!important;min-height:44px!important;padding:0 12px!important;font-size:13px!important;min-width:0!important;max-width:100%!important;white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important}
+.chips[data-k=provider] button.on::after{display:none!important}
+#r3c2 .chips[data-k="plat"] button{white-space:normal!important;line-height:1.25!important;text-align:center!important;overflow:hidden!important}
+button#freeai{white-space:normal!important;line-height:1.45!important;text-align:center!important}
+.chips button{overflow:hidden!important}
 </style>
 
 <script id="redesign3js">(()=>{/* Redesign 3: hero + status bar + builder 3 kolom + strip fitur.
