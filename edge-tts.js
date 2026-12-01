@@ -51,6 +51,8 @@ function edgeTTS(text, voiceName) {
     if (!Object.values(VOICES).includes(voiceName)) voiceName = DEFAULT_VOICE;
     const reqId = crypto.randomUUID();
     const connId = crypto.randomUUID().replace(/-/g, '');
+    /* muid: cookie 32-hex yang dikirim Edge tiap koneksi (wajib di endpoint baru). */
+    const muid = crypto.randomBytes(16).toString('hex');
     const url = 'wss://api.msedgeservices.com/tts/cognitiveservices/websocket/v1'
       + '?Ocp-Apim-Subscription-Key=' + TRUSTED_TOKEN
       + '&Sec-MS-GEC=' + secMsGec()
@@ -59,6 +61,7 @@ function edgeTTS(text, voiceName) {
     const chunks = [];
     let done = false;
     let ws = null;
+    let gotMsg = false;
     const timer = setTimeout(() => finish(new Error('Suara AI tidak merespons (timeout 25 dtk).')), 25000);
     const finish = (err, buf) => {
       if (done) return; done = true; clearTimeout(timer);
@@ -74,11 +77,13 @@ function edgeTTS(text, voiceName) {
           'User-Agent': UA,
           'Origin': ORIGIN,
           'Pragma': 'no-cache',
-          'Cache-Control': 'no-cache'
+          'Cache-Control': 'no-cache',
+          'Cookie': 'muid=' + muid
         }
       });
     } catch (e) { return finish(e); }
     ws.on('open', () => {
+      console.log('[tts] ws terbuka, kirim config+ssml');
       const cfg = 'X-Timestamp:' + dateStr() + '\r\nContent-Type:application/json; charset=utf-8\r\nPath:speech.config\r\n\r\n{"context":{"synthesis":{"audio":{"metadataoptions":{"sentenceBoundaryEnabled":"false","wordBoundaryEnabled":"false"},"outputFormat":"audio-24khz-48kbitrate-mono-mp3"}}}}';
       ws.send(cfg);
       const ssml = "<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' xml:lang='id-ID'><voice name='" + voiceName + "'>" + esc(text) + '</voice></speak>';
@@ -86,6 +91,7 @@ function edgeTTS(text, voiceName) {
       ws.send(msg);
     });
     ws.on('message', (data) => {
+      if (!gotMsg) { gotMsg = true; console.log('[tts] pesan pertama dari Microsoft diterima'); }
       if (typeof data === 'string') {
         if (data.includes('Path:turn.end')) finish(null, Buffer.concat(chunks));
         return;
