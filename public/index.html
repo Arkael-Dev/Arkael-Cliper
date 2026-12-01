@@ -190,7 +190,7 @@ en:{src:"Video source",ai:"AI engine",key:"API key (stored in this browser)",mod
 const MD={deepseek:["deepseek-flash"],arkael:["arkael-ai"],custom:["arkael-ai"],gemini:["gemini-2.5-flash","gemini-2.0-flash"],openai:["gpt-4o-mini","gpt-4o"],anthropic:["claude-haiku-5-5","claude-sonnet-5-5"],openrouter:["google/gemini-2.0-flash-001","openai/gpt-4o-mini"]};
 const c={lang:navigator.language.startsWith("en")?"en":"id",provider:"arkael",key:"",model:"arkael-ai",dur:"30",tab:"yt"};
 try{Object.assign(c,JSON.parse(localStorage.getItem("cc")||"{}"))}catch(e){}
-const st={layout:"circle",size:"m",top:"cam",wc:"draw",fit:"fill",crop:".5",cam:{x:.01,y:.32,w:.17,h:.28},game:{x:.2,y:0,w:.6,h:1}};
+const st={layout:"circle",size:"m",top:"cam",wc:"draw",fit:"fill",crop:".5",cam:{x:.01,y:.32,w:.17,h:.28},game:{x:.2,y:0,w:.6,h:1}};try{const _w=JSON.parse(localStorage.getItem("ac_wc")||"null");if(_w==="draw"||_w==="none")st.wc=_w}catch(e){}
 const save=()=>{try{localStorage.setItem("cc",JSON.stringify(c))}catch(e){}};
 /*resume: simpan job & hasil di browser supaya proses lanjut setelah refresh/pindah aplikasi*/
 const lsSet=(k,v)=>{try{if(v==null)localStorage.removeItem(k);else localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
@@ -207,7 +207,7 @@ function ui(){const t=T[c.lang];document.documentElement.lang=c.lang;
  $("#key").value=c.key;$("#model").value=c.model;/*cnt*/if(document.activeElement!==$("#cnt"))$("#cnt").value=c.cnt||"";$("#cnt").placeholder=t.cntp;$("#dl").innerHTML=MD[c.provider].map(m=>`<option value="${m}">`).join("");
  $$(".chips[data-k]").forEach(g=>g.querySelectorAll("button").forEach(b=>{const s=g.dataset.k in c?c:st;b.classList.toggle("on",b.dataset.v==s[g.dataset.k])}));
  $$(".thumb").forEach(b=>b.classList.toggle("on",b.dataset.l===st.layout));$$("#clips button").forEach(b=>b.textContent=t.pick);$$("#clips .clip").forEach((d,i)=>{const k=clips[i],en=c.lang==="en";if(!k)return;d.querySelector("b").textContent=en&&k.title_en||k.title;d.querySelector("p").textContent=en&&k.reason_en||k.reason;const p=d.querySelector(".pbtn");if(p)p.textContent=t.play});paint()}
-$$(".chips[data-k]").forEach(g=>g.onclick=e=>{const b=e.target.closest("button");if(!b)return;const k=g.dataset.k,s=k in c?c:st;s[k]=b.dataset.v;
+$$(".chips[data-k]").forEach(g=>g.onclick=e=>{const b=e.target.closest("button");if(!b)return;const k=g.dataset.k,s=k in c?c:st;s[k]=b.dataset.v;if(k==="wc")lsSet("ac_wc",b.dataset.v);
  if(k==="provider")c.model=MD[c.provider][0]||"";save();ui()});
 $("#th").onclick=e=>{const b=e.target.closest(".thumb");if(b){st.layout=b.dataset.l;ui()}};
 $("#key").oninput=e=>{c.key=e.target.value.trim();save()};$("#cnt").oninput=e=>{c.cnt=e.target.value.replace(/\D/g,"").slice(0,2);save()};$("#cnt").onblur=e=>{const n=Math.min(60,+c.cnt||0);c.cnt=n?String(n):"";e.target.value=c.cnt;save()};$("#model").oninput=e=>{c.model=e.target.value.trim();save()};
@@ -403,6 +403,8 @@ const m=$('#msg');new MutationObserver(()=>document.body.classList.toggle('busy'
 const $=s=>document.querySelector(s),mk=(t,k,h)=>{const e=document.createElement(t);if(k)e.className=k;if(h!=null)e.innerHTML=h;return e};
 Object.assign(T.id,{play:"Putar",pvh:"Pratinjau & pilih bagian",pvS:"⟦ Mulai di sini",pvE:"Akhir di sini ⟧",pvP:"Putar bagian terpilih",pvK:"Pilih klip ini → Layout",pvB:"◂ 30 dtk",pvF:"30 dtk ▸"});
 Object.assign(T.en,{play:"Play",pvh:"Preview & pick a section",pvS:"⟦ Start here",pvE:"End here ⟧",pvP:"Play selected part",pvK:"Use this clip → Layout",pvB:"◂ 30 s",pvF:"30 s ▸"});
+Object.assign(T.id,{r4done:"Render selesai",r4busy:"Render sedang berjalan, tunggu sampai selesai."});
+Object.assign(T.en,{r4done:"Render done",r4busy:"Render is still running, please wait for it to finish."});
 const post=async(u,b)=>{const r=await fetch(u,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(b)}),j=await r.json();if(!r.ok)throw new Error(j.error||"Error");return j};
 const LB=()=>c.lang==="en"?{dl:"Downloading source",rd:"Rendering",pv:"Fetching preview",run:"running",wait:"waiting",stuck:"no activity",el:"elapsed",lost:"Lost connection to server, retrying..."}:{dl:"Mengunduh sumber",rd:"Merender",pv:"Mengambil pratinjau",run:"berjalan",wait:"menunggu",stuck:"tidak ada aktivitas",el:"berjalan",lost:"Koneksi ke server putus, mencoba lagi..."};
 
@@ -416,7 +418,9 @@ function draw(j){const L=LB(),p=Math.max(0,Math.min(100,j.pct||0)),act=j.idle<10
  $("#pge").textContent=L.el+" "+j.el+"s";$("#pgn").textContent=j.line||"";
  const l=$("#pgl"),t=(j.log||[]).join("\n");if(l.textContent!==t){l.textContent=t;l.scrollTop=l.scrollHeight}
  pg.classList.toggle("stuck",act==="stuck"&&j.status==="run")}
-function track(id,put){return new Promise((ok,no)=>{put(pg);pg.hidden=false;pg.classList.remove("stuck");$("#pgl").textContent="";$("#pgf").style.width="0";$("#pgn").textContent="";
+const OKIC='<svg class="lucide" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="width:16px;height:16px;vertical-align:-3px;margin-right:5px"><path d="M20 6 9 17l-5-5"/></svg>';
+function pgDone(){pg.classList.add("done");$("#pgl").hidden=true;$("#pgs").innerHTML=OKIC+(T[c.lang].r4done||"Render selesai");$("#pgd").textContent="";$("#pgn").textContent="";}
+function track(id,put){return new Promise((ok,no)=>{put(pg);pg.hidden=false;pg.classList.remove("stuck");pg.classList.remove("done");$("#pgl").hidden=false;$("#pgl").textContent="";$("#pgf").style.width="0";$("#pgn").textContent="";
  pg.scrollIntoView({behavior:"smooth",block:"center"});let bad=0;
  const tick=async()=>{let j;
   try{j=await(await fetch("/api/jobx/"+id)).json();bad=0}catch(e){if(++bad>30)return no(new Error(LB().lost));$("#pgn").textContent=LB().lost;return setTimeout(tick,2000)}
@@ -431,7 +435,7 @@ $("#go").onclick=async()=>{if(!cur)return;const t=T[c.lang],go=$("#go");$("#vid"
  try{const j=await post("/api/render",{url:url0,start:cur.start,end:cur.end,cfg:{out:st.out,layout:st.layout,size:st.size,top:st.top,wc:st.wc,fit:st.fit,crop:+st.crop,cam:st.cam,game:st.game,...(window.podcfg?podcfg():{})}});
   lsSet("ac_job",{kind:"render",id:j.id,url:url0,start:cur.start,end:cur.end,ts:Date.now()});
   const d=await track(j.id,e=>go.after(e));
-  lsSet("ac_job",null);lsSet("ac_rend",{file:d.file,warn:d.warn||"",ts:Date.now()});
+  lsSet("ac_job",null);lsSet("ac_rend",{file:d.file,warn:d.warn||"",ts:Date.now()});pgDone();
   const vid=$("#vid"),a=$("#dl2");vid.src=d.file;vid.hidden=false;vid.scrollIntoView({behavior:"smooth",block:"center"});a.href=d.file;a.setAttribute("download",d.file.split("/").pop());a.innerHTML='<svg class="lucide" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:16px;height:16px;vertical-align:-3px;margin-right:5px"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>'+' '+t.done;a.hidden=false;window.showCover&&showCover(d);
   msg((c.lang==="en"?"Render done! The video is below, download starts automatically.":"Render selesai! Video hasil ada di bawah, unduhan otomatis dimulai.")+(d.warn?" "+d.warn:""),!!d.warn,d.warn?"warn":"ok");
   setTimeout(()=>a.click(),400)}
@@ -443,16 +447,18 @@ const pv=mk("section",null,'<h2 data-t="pvh"></h2><div id="pvbox"></div><video i
 pv.id="pv";pv.hidden=true;$("#lay").before(pv);
 const pvv=$("#pvv"),pvt=$("#pvt");let pOff=0,pEnd=0;
 const lbl=()=>{if(cur)$("#pvl").textContent=(c.lang==="en"?"Clip: ":"Klip: ")+mm(cur.start)+" – "+mm(cur.end)+" · "+(cur.end-cur.start)+(c.lang==="en"?" s":" dtk")};
-function showPreview(d,ps,pe){pOff=d.ps!=null?d.ps:ps;pEnd=pe;pvv.src=d.file;pvv.hidden=false;pvt.hidden=false;pg.hidden=true;lbl();
+function showPreview(d,ps,pe){pOff=d.ps!=null?d.ps:ps;pEnd=pe;pvv.src=d.file;pvv.hidden=false;pvt.hidden=false;const _rj=lsGet("ac_job");if(!(_rj&&_rj.kind==="render"&&Date.now()-(_rj.ts||0)<55*60*1000))pg.hidden=true;lbl();
  const k=Math.max(0,(cur?cur.start:ps)-pOff);pvv.addEventListener("loadedmetadata",()=>{pvv.currentTime=Math.min(k,pvv.duration||k)},{once:true});
  pv.scrollIntoView({behavior:"smooth",block:"start"})}
 async function loadWin(ps,pe){ps=Math.max(0,Math.floor(ps));pe=Math.max(ps+5,Math.ceil(pe));
+ const _rj=lsGet("ac_job");if(_rj&&_rj.kind==="render"){if(Date.now()-(_rj.ts||0)<55*60*1000)return msg(T[c.lang].r4busy||"Render sedang berjalan, tunggu sampai selesai.",1);lsSet("ac_job",null)}
  pv.hidden=false;pvv.pause();pvv.hidden=true;pvv.removeAttribute("src");pvt.hidden=true;msg("");if(!lsGet("ac_job")){const _v=$("#vid");if(_v){_v.pause();_v.removeAttribute("src");_v.hidden=true}const _a=$("#dl2");if(_a)_a.hidden=true;const _p=$("#pg");if(_p)_p.hidden=true;const _c=$("#covbox");if(_c)_c.hidden=true}
+ let _jid=null;
  try{const j=await post("/api/preview",{url:url0,start:ps,end:pe});
-  lsSet("ac_job",{kind:"preview",id:j.id,url:url0,start:ps,end:pe,ts:Date.now()});
+  _jid=j.id;lsSet("ac_job",{kind:"preview",id:j.id,url:url0,start:ps,end:pe,ts:Date.now()});
   const d=await track(j.id,e=>$("#pvbox").append(e));
-  lsSet("ac_job",null);showPreview(d,ps,pe)}
- catch(x){lsSet("ac_job",null);msg(x.message,1)}}
+  if((lsGet("ac_job")||{}).id===_jid)lsSet("ac_job",null);showPreview(d,ps,pe)}
+ catch(x){if(_jid&&(lsGet("ac_job")||{}).id===_jid)lsSet("ac_job",null);msg(x.message,1)}}
 $("#pvS").onclick=()=>{const t=Math.floor(pOff+pvv.currentTime);cur.start=t;if(cur.end<=t+1)cur.end=t+(c.dur==="auto"?30:+c.dur);saveCur();lbl()};
 $("#pvE").onclick=()=>{const t=Math.ceil(pOff+pvv.currentTime);if(t<=cur.start+1)return msg(c.lang==="en"?"End must be after start.":"Akhir harus setelah awal.",1);msg("");cur.end=t;saveCur();lbl()};
 $("#pvP").onclick=()=>{pvv.currentTime=Math.max(0,cur.start-pOff);pvv.play();pvv.ontimeupdate=()=>{if(pOff+pvv.currentTime>=cur.end){pvv.pause();pvv.ontimeupdate=null}}};
@@ -482,7 +488,7 @@ po.onclick=()=>{const u=$("#url").value.trim();if(!u)return msg(T[c.lang].needur
    const go=$("#go");if(cur==null&&cc){cur={start:cc.start,end:cc.end};url0=cc.url}
    msg("");go.disabled=true;
    try{const d=await track(job.id,e=>go.after(e));
-    lsSet("ac_job",null);lsSet("ac_rend",{file:d.file,warn:d.warn||"",ts:Date.now()});
+    lsSet("ac_job",null);lsSet("ac_rend",{file:d.file,warn:d.warn||"",ts:Date.now()});pgDone();
     const t=T[c.lang],vid=$("#vid"),a=$("#dl2");vid.src=d.file;vid.hidden=false;vid.scrollIntoView({behavior:"smooth",block:"center"});a.href=d.file;a.setAttribute("download",d.file.split("/").pop());a.innerHTML='<svg class="lucide" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:16px;height:16px;vertical-align:-3px;margin-right:5px"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>'+' '+t.done;a.hidden=false;window.showCover&&showCover(d);
     msg((c.lang==="en"?"Render done! The video is below, download starts automatically.":"Render selesai! Video hasil ada di bawah, unduhan otomatis dimulai.")+(d.warn?" "+d.warn:""),!!d.warn,d.warn?"warn":"ok");
     setTimeout(()=>a.click(),400)}
@@ -1833,6 +1839,149 @@ button#freeai{white-space:normal!important;line-height:1.45!important;text-align
 .chips button{overflow:hidden!important}
 </style>
 
+<style id="redesign4">
+/* ===== Redesign 4 (1 Des 2026): Dark Creator Studio + sidebar + stepper.
+   Arah baru: minimalis premium ala Linear/Vercel/Supabase, kartu datar border
+   tipis, accent ungu hemat, tanpa banjir gradient/glow. Sidebar navigasi di
+   atas struktur satu halaman yang sudah ada; builder jadi alur bertahap 6
+   langkah; tombol Render langkah terakhir tepat di bawah Preview/Layout.
+   HANYA tampilan: tidak ada id/handler/fitur/backend yang diubah.
+   Catatan: aturan tema (variabel + gradien hero/go/bar di redesign3) tetap
+   ada di stylesheet dan TIDAK dihapus — redesign4 hanya menimpa presentasi
+   lewat selektor yang lebih spesifik, sesuai arah visual baru. */
+#r4side{position:fixed;top:0;left:0;bottom:0;width:248px;z-index:60;display:flex;flex-direction:column;background:var(--card);border-right:1px solid var(--ln);transform:translateX(-105%);visibility:hidden;transition:transform .25s ease,visibility .25s ease}
+body.r4-drawer #r4side{transform:none;visibility:visible}
+#r4backdrop{position:fixed;inset:0;z-index:55;background:rgba(0,0,0,.55);opacity:0;visibility:hidden;transition:opacity .25s ease,visibility .25s ease}
+body.r4-drawer #r4backdrop{opacity:1;visibility:visible}
+.r4-side-brand{display:flex;align-items:center;gap:10px;padding:18px 16px 14px;border-bottom:1px solid var(--ln)}
+.r4-side-logo{width:40px;height:32px;flex:none;border-radius:9px;background:url(logo.jpg) center/contain no-repeat}
+.r4-side-brand b{display:block;font-size:15px;font-weight:700;line-height:1.2}
+.r4-side-brand span{display:block;font-size:11px;color:var(--mu)}
+.r4-side-tok{margin:14px 16px 0;padding:10px 12px;border:1px solid var(--ln);border-radius:10px;background:var(--card2)}
+.r4-side-tok small{display:block;color:var(--mu);font-size:11px;margin-bottom:2px}
+#r4tok{display:flex;align-items:center;gap:6px;font-weight:600;font-size:12.5px;line-height:1.4}
+#r4tok::before,#r4tok2::before,#r4sticky-tok::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--mu);flex:none}
+#r4tok.ok::before,#r4tok2.ok::before,#r4sticky-tok.ok::before{background:var(--ok)}
+#r4tok.free::before,#r4tok2.free::before,#r4sticky-tok.free::before{background:var(--warn)}
+.r4-side-cta{display:block;margin:12px 16px 0;padding:12px;text-align:center;border-radius:10px;background:var(--ac);color:var(--btntxt);font-weight:700;font-size:14px;text-decoration:none}
+.r4-side-cta:hover{filter:brightness(1.08)}
+.r4-side-nav{display:flex;flex-direction:column;gap:2px;padding:14px 10px;overflow-y:auto;flex:1}
+.r4-side-nav a{display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:9px;color:var(--mu);text-decoration:none;font-size:13.5px;font-weight:600}
+.r4-side-nav a svg{width:17px;height:17px;flex:none}
+.r4-side-nav a:hover{color:var(--ink);background:var(--card2)}
+.r4-side-nav a.active{color:var(--ink);background:var(--card2)}
+.r4-side-nav a.active svg{color:var(--ac)}
+.r4-side-foot{padding:12px 16px;border-top:1px solid var(--ln)}
+.r4-side-foot .chips{margin:0}
+.r4-minibrand{display:none;align-items:center;gap:8px;margin-left:2px;min-width:0}
+.r4-minibrand .r4-minilogo{width:30px;height:24px;flex:none;border-radius:7px;background:url(logo.jpg) center/contain no-repeat}
+.r4-minibrand b{font-size:14px;white-space:nowrap}
+@media(max-width:1023px){
+  .r4-minibrand{display:inline-flex}
+  #navburger{display:inline-flex!important}
+  #ngnav a:not(.cta){display:none!important}
+  #ngnav.open a:not(.cta){display:none!important}
+}
+@media(min-width:1024px){
+  #r4side{transform:none;visibility:visible}
+  #r4backdrop{display:none!important}
+  body{padding-left:248px}
+  .w{margin-left:auto!important;margin-right:auto!important}
+  .w>header{display:none!important}
+  .w>#ngnav{display:none!important}
+}
+/* Urutan visual = urutan DOM (reset order lama redesign2/3) */
+.w>header,.w>#ngnav,.w>.steps,.w>.cols,.w>#qris-box,.w>#tgweb,.w>#faq-box,.w>#donasi-box,.w>#setelan,.w>#r3hero,.w>#r3bar,.w>#r3builder,.w>#r3feats{order:0!important}
+.steps{display:none!important}
+html{scroll-behavior:smooth}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+#r3c1,#r3c2,#r3c3,#lay,#pv,#qris-box,#setelan,#r3hero,#r4hist,#r4plist{scroll-margin-top:76px}
+/* Stepper 6 langkah */
+#r4stepper{display:flex;gap:6px;overflow-x:auto;padding:2px 2px 12px;scrollbar-width:none}
+#r4stepper::-webkit-scrollbar{display:none}
+#r4stepper a{flex:none;display:flex;align-items:center;gap:8px;padding:8px 12px;border:1px solid var(--ln);border-radius:99px;background:var(--card);color:var(--mu);text-decoration:none;font-size:13px;font-weight:600;white-space:nowrap}
+#r4stepper a:hover{color:var(--ink);border-color:var(--ac)}
+#r4stepper a.done{color:var(--ink)}
+#r4stepper a.done .r4-num{background:var(--ok);color:#04120a}
+#r4stepper a.cur{color:var(--ink);border-color:var(--ac);background:var(--card2)}
+#r4stepper a.cur .r4-num{background:var(--ac);color:var(--btntxt)}
+/* Grid alur: 1 kolom di HP, 2 kolom rapih di desktop */
+#r3builder{display:grid!important;gap:16px!important;grid-template-columns:minmax(0,1fr)!important;grid-template-areas:"s1" "res" "s23" "s4" "s5" "s6"!important}
+#r3c1{grid-area:s1!important}
+#r4res{grid-area:res!important}
+#r3c2{grid-area:s23!important}
+#lay{grid-area:s4!important}
+#pv{grid-area:s5!important}
+#r3c3{grid-area:s6!important}
+#r4res{display:flex;flex-direction:column;gap:12px;min-width:0}
+@media(min-width:1024px){
+  #r3builder{grid-template-columns:minmax(0,7fr) minmax(0,5fr)!important;grid-template-areas:"s1 s23" "res res" "s4 s5" "s6 s6"!important}
+}
+/* Kartu datar, tanpa bayangan */
+.r3-card{box-shadow:none!important;padding:18px!important}
+#r3builder section,#r3builder .r3-card{box-shadow:none!important}
+#lay,#pv{box-shadow:none!important}
+.r3-vis{box-shadow:none!important;border-radius:14px!important}
+/* Judul langkah bernomor */
+.r4-stephead{display:flex;gap:12px;align-items:flex-start;margin:0 0 4px}
+.r4-num{width:28px;height:28px;flex:none;border-radius:50%;background:var(--ac);color:var(--btntxt);font-size:13px;font-weight:800;display:inline-flex;align-items:center;justify-content:center;margin-top:1px}
+.r4-num svg{width:14px;height:14px}
+.r4-stephead h3{margin:0!important;font-size:16px!important;font-weight:700!important}
+.r4-stephead h3::before{display:none!important}
+.r4-stephead .r4-sub{display:block;font-size:12.5px;color:var(--mu);line-height:1.45;margin-top:1px}
+#r3c1>h3,#r3c3>h3,#lay>h2,#pv>h2{display:none!important}
+.r2-step>h2::before{display:none!important}
+#r4stepper a .r4-num{width:22px;height:22px;font-size:11px}
+/* Accordion pengaturan lanjutan AI + Histori/Playlist */
+.r4-acc{border:1px solid var(--ln);border-radius:12px;margin-top:12px;overflow:hidden}
+.r4-acc>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:10px;padding:12px 14px;font-weight:700;font-size:14px}
+.r4-acc>summary::-webkit-details-marker{display:none}
+.r4-acc>summary::after{content:"";margin-left:auto;width:0;height:0;border-left:5px solid transparent;border-right:5px solid transparent;border-top:6px solid var(--mu);flex:none;transition:transform .2s ease}
+.r4-acc[open ]>summary::after{transform:rotate(180deg)}
+.r4-acc .r4-acc-tx{display:flex;flex-direction:column;gap:1px;min-width:0}
+.r4-acc .r4-acc-tx span{font-size:12px;color:var(--mu);font-weight:500}
+.r4-acc .r4-accbody{padding:2px 14px 14px}
+#r4hist,#r4plist{border:1px solid var(--ln);border-radius:12px;margin-top:12px;overflow:hidden}
+#r4hist>summary,#r4plist>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:8px;padding:11px 12px;font-weight:700;font-size:14px}
+#r4hist>summary::-webkit-details-marker,#r4plist>summary::-webkit-details-marker{display:none}
+#r4hist>summary::after,#r4plist>summary::after{content:"";margin-left:auto;width:0;height:0;border-left:5px solid transparent;border-right:5px solid transparent;border-top:6px solid var(--mu);flex:none;transition:transform .2s ease}
+#r4hist[open ]>summary::after,#r4plist[open ]>summary::after{transform:rotate(180deg)}
+#r4hist .r4-histbody,#r4plist .r4-plistbody{padding:2px 12px 12px}
+/* Kelompok kamera: Webcam vs Game terpisah jelas */
+.r4-camgroup{border:1px solid var(--ln);border-radius:12px;padding:12px 14px;margin-top:12px}
+.r4-camgroup>h4{display:flex;align-items:center;gap:8px;margin:0 0 4px;font-size:13.5px;font-weight:700}
+.r4-camgroup>h4 svg{width:16px;height:16px;color:var(--ac);flex:none}
+.r4-camgroup .o{margin:10px 0 0!important}
+.r4-thlabel{font-size:12px;font-weight:600;color:var(--mu);margin:0 0 8px}
+.r4-tokline{display:flex;align-items:center;gap:6px;font-size:13px;border:1px solid var(--ln);border-radius:10px;background:var(--card2);padding:10px 12px}
+.r4-tokline small{color:var(--mu);font-size:12px}
+#r4tok2{display:flex;align-items:center;gap:6px;font-weight:600;min-width:0}
+/* Hero dirapikan: pita diagonal + glow diperkecil (latar gradien tetap ada) */
+#r3hero::before{width:320px!important;height:280px!important;top:-40px!important;right:0!important}
+#r3hero::after{width:340px!important;height:52px!important;top:auto!important;bottom:2%!important;right:-60px!important;opacity:.16!important}
+.r3-viswrap::before{width:220px!important;height:52px!important;left:-40px!important;opacity:.2!important}
+.r3-viswrap::after{width:180px!important;height:40px!important;right:-30px!important;opacity:.18!important}
+.r3-star{font-size:11px!important;opacity:.55!important;animation:none!important}
+/* Status bar: ring glow dirapikan */
+html[data-theme] #r3bar{box-shadow:var(--secsh)!important}
+/* Tombol utama solid (tanpa banjir gradient) */
+html[data-theme] #r3builder #r3c3 #go{background:var(--ac)!important;box-shadow:var(--btnsh)!important}
+#find,.big{background:var(--ac)!important;box-shadow:var(--btnsh)!important}
+button.on{background:var(--ac)!important;box-shadow:none!important}
+/* Panel progres jadi status sukses setelah render selesai */
+#pg.done{border-color:var(--ok)!important}
+#pg.done #pgf{background:var(--ok)!important}
+#pg.done #pgs{color:var(--ok)!important}
+#pg.done #pgs svg{width:16px;height:16px;vertical-align:-3px;margin-right:5px}
+/* Sticky action bar HP (pelengkap): Render selalu terjangkau */
+#r4sticky{position:fixed;left:0;right:0;bottom:0;z-index:50;display:none;align-items:center;gap:10px;padding:10px 14px calc(10px + env(safe-area-inset-bottom));background:var(--card);border-top:1px solid var(--ln)}
+body.r4-sticky #r4sticky{display:flex}
+body.r4-sticky .w{padding-bottom:86px}
+#r4sticky-tok{flex:1;min-width:0;display:flex;align-items:center;gap:6px;font-size:12px;color:var(--mu);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#r4sticky-go{flex:none;min-height:46px;padding:0 20px;border-radius:10px;border:0;background:var(--ac);color:var(--btntxt);font-weight:700;font-size:15px}
+#r4sticky-go:disabled{opacity:.55}
+@media(min-width:721px){#r4sticky{display:none!important}}
+</style>
 <script id="redesign3js">(()=>{/* Redesign 3: hero + status bar + builder 3 kolom + strip fitur.
    Hanya rearrange (appendChild) + elemen baru; tidak mengubah id/handler/fitur.
    Semua dibungkus try/catch agar halaman tidak pernah rusak karenanya. */
@@ -1925,6 +2074,269 @@ try{
   /* 6) Terapkan terjemahan ke elemen baru */
   try{if(typeof ui==='function')ui();}catch(e){}
 }catch(e){/* jangan pernah merusak halaman */}
+})();</script>
+<script id="redesign4js">(()=>{/* Redesign 4 (1 Des 2026): Dark Creator Studio + sidebar + stepper.
+   Hanya rearrange (appendChild/insertBefore) + elemen baru; tidak ada id,
+   handler, atau logika fitur yang diubah. Semua dibungkus try/catch agar
+   halaman tidak pernah rusak karenanya. */
+const $=s=>document.querySelector(s);
+const $$=s=>[...document.querySelectorAll(s)];
+try{
+  /* 0) i18n baru + judul ulang kartu 2 */
+  Object.assign(T.id,{r4h1:"Sumber Video",r4s1:"Tempel link atau pilih dari YouTube",r4h2:"Pengaturan Klip",r4s2:"Durasi, layout, dan platform tujuan",r4h3:"Pengaturan AI",r4s3:"Pilih mesin AI, lalu atur kunci di lanjutan",r4h4:"Kamera & Layout",r4s4:"Atur posisi kamera dan pratinjau",r4h5:"Preview",r4s5:"Putar dan pilih bagian klip",r4h6:"Buat Klip",r4s6:"Render dan unduh hasil klip",r4aiacc:"Pengaturan lanjutan",r4aiaccsub:"API key, model, Base URL",r4thl:"Pilihan layout",r4camg:"Kamera (Webcam)",r4gameg:"Game",r4nav1:"Dashboard",r4nav2:"Buat Klip",r4nav3:"Pengaturan AI",r4nav4:"Histori & Playlist",r4nav5:"Kamera & Gaming",r4nav6:"Token & Akun",r4nav7:"Tema",r4tok:"Token Anda",r4cta:"Beli Paket",r3set:"Pengaturan Klip & AI",r3setsub:"Durasi, platform, AI, efek, dan lainnya"});
+  Object.assign(T.en,{r4h1:"Video Source",r4s1:"Paste a link or pick from YouTube",r4h2:"Clip Settings",r4s2:"Duration, layout, and target platform",r4h3:"AI Settings",r4s3:"Pick an AI engine, then set the key in advanced",r4h4:"Camera & Layout",r4s4:"Set the camera position and preview",r4h5:"Preview",r4s5:"Play and pick a clip section",r4h6:"Make Clip",r4s6:"Render and download the clip",r4aiacc:"Advanced settings",r4aiaccsub:"API key, model, Base URL",r4thl:"Layout choice",r4camg:"Camera (Webcam)",r4gameg:"Game",r4nav1:"Dashboard",r4nav2:"Make Clip",r4nav3:"AI Settings",r4nav4:"History & Playlist",r4nav5:"Camera & Gaming",r4nav6:"Token & Account",r4nav7:"Theme",r4tok:"Your Token",r4cta:"Buy Package",r3set:"Clip & AI Settings",r3setsub:"Duration, platform, AI, effects, and more"});
+
+  const w=$('.w');if(!w)return;
+  const lay=$('#lay'),go=$('#go'),builder=$('#r3builder'),c1=$('#r3c1'),c2=$('#r3c2'),c3=$('#r3c3');
+  if(!lay||!go||!builder||!c1||!c2||!c3)return;
+
+  const svg=p=>'<svg class="lucide" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'+p+'</svg>';
+  const IC={
+    dash:'<rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/>',
+    clip:'<circle cx="6" cy="6" r="3"/><path d="M8.12 8.12 12 12"/><path d="M20 4 8.12 15.88"/><circle cx="6" cy="18" r="3"/><path d="M14.8 14.8 20 20"/>',
+    ai:'<path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275Z"/>',
+    hist:'<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/>',
+    cam:'<path d="m22 8-6 4 6 4V8Z"/><rect x="2" y="6" width="14" height="12" rx="2"/>',
+    key:'<circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6"/><path d="m15.5 7.5 3 3L22 7l-3-3"/>',
+    theme:'<circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/>',
+    game:'<line x1="6" x2="10" y1="11" y2="11"/><line x1="8" x2="8" y1="9" y2="13"/><line x1="15" x2="15.01" y1="12" y2="12"/><line x1="18" x2="18.01" y1="10" y2="10"/><path d="M17.32 5H6.68a4 4 0 0 0-3.978 3.59c-.006.052-.01.101-.017.152C2.604 9.416 2 14.456 2 16a3 3 0 0 0 3 3c1 0 1.5-.5 2-1l1.414-1.414A2 2 0 0 1 9.828 16h4.344a2 2 0 0 1 1.414.586L17 18c.5.5 1 1 2 1a3 3 0 0 0 3-3c0-1.545-.604-6.584-.685-7.258-.007-.05-.011-.1-.017-.151A4 4 0 0 0 17.32 5z"/>'};
+  const CHECK='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="width:14px;height:14px"><path d="M20 6 9 17l-5-5"/></svg>';
+  const provOf=()=>{try{return (JSON.parse(localStorage.getItem('cc')||'null')||{}).provider||'';}catch(e){return '';}};
+
+  /* 1) Sidebar + backdrop + pindah chip bahasa + mini-brand + pindah #ngnav */
+  const side=document.createElement('aside');side.id='r4side';
+  side.innerHTML='<div class="r4-side-brand"><span class="r4-side-logo"></span><div><b>Arkael Clipper</b><span>AI Clip Studio</span></div></div>'
+    +'<div class="r4-side-tok"><small data-t="r4tok">Token Anda</small><span id="r4tok"></span></div>'
+    +'<a class="r4-side-cta" href="#qris-box" data-t="r4cta">Beli Paket</a>'
+    +'<nav class="r4-side-nav">'
+    +'<a href="#r3hero" data-nav="nav1">'+svg(IC.dash)+'<span data-t="r4nav1">Dashboard</span></a>'
+    +'<a href="#r3c1" data-nav="nav2">'+svg(IC.clip)+'<span data-t="r4nav2">Buat Klip</span></a>'
+    +'<a href="#r4s3" data-nav="nav3">'+svg(IC.ai)+'<span data-t="r4nav3">Pengaturan AI</span></a>'
+    +'<a href="#r4hist" data-nav="nav4">'+svg(IC.hist)+'<span data-t="r4nav4">Histori &amp; Playlist</span></a>'
+    +'<a href="#lay" data-nav="nav5">'+svg(IC.cam)+'<span data-t="r4nav5">Kamera &amp; Gaming</span></a>'
+    +'<a href="#qris-box" data-nav="nav6">'+svg(IC.key)+'<span data-t="r4nav6">Token &amp; Akun</span></a>'
+    +'<a href="#setelan" data-nav="nav7">'+svg(IC.theme)+'<span data-t="r4nav7">Tema</span></a>'
+    +'</nav><div class="r4-side-foot"></div>';
+  document.body.prepend(side);
+  const bd=document.createElement('div');bd.id='r4backdrop';document.body.prepend(bd);
+  const lang=$('.chips[data-k="lang"]'),foot=side.querySelector('.r4-side-foot');
+  if(lang&&foot)foot.appendChild(lang);
+  const nav=$('#ngnav'),burger=$('#navburger'),header=$('.w>header');
+  if(nav&&burger){const mb=document.createElement('div');mb.className='r4-minibrand';mb.innerHTML='<span class="r4-minilogo"></span><b>Arkael Clipper</b>';burger.after(mb);}
+  if(header&&nav)header.after(nav);
+  const closeDrawer=()=>{document.body.classList.remove('r4-drawer');if(nav){nav.classList.remove('open');if(burger)burger.setAttribute('aria-expanded','false');}};
+  if(burger)burger.addEventListener('click',()=>{if(document.body.classList.contains('r4-drawer'))closeDrawer();else document.body.classList.add('r4-drawer');});
+  bd.addEventListener('click',closeDrawer);
+  document.addEventListener('keydown',e=>{if(e.key==='Escape')closeDrawer();});
+  side.addEventListener('click',e=>{
+    const a=e.target.closest('a[href^="#"]');if(!a)return;
+    const id=a.getAttribute('href');
+    if(id==='#r4hist'){const d=$('#r4hist');if(d)d.open=true;}
+    if(id==='#r4s3'){if(c2)c2.open=true;}
+    closeDrawer();
+    $$('#r4side .r4-side-nav a').forEach(x=>x.classList.toggle('active',x===a));
+  });
+
+  /* 2) Stepper 6 langkah */
+  const stepper=document.createElement('nav');stepper.id='r4stepper';stepper.setAttribute('aria-label','Langkah pembuatan klip');
+  stepper.innerHTML=[['#r3c1','1','r4h1'],['#r4s2','2','r4h2'],['#r4s3','3','r4h3'],['#lay','4','r4h4'],['#pv','5','r4h5'],['#r3c3','6','r4h6']].map(([h,n,k])=>'<a href="'+h+'"><span class="r4-num">'+n+'</span><span data-t="'+k+'"></span></a>').join('');
+  w.insertBefore(stepper,builder);
+  stepper.addEventListener('click',e=>{const a=e.target.closest('a[href^="#"]');if(!a)return;const id=a.getAttribute('href');if((id==='#r4s2'||id==='#r4s3')&&c2)c2.open=true;});
+
+  /* 3) Alur bertahap */
+  const modeSec=document.querySelector('.chips[data-k="mode"]')&&document.querySelector('.chips[data-k="mode"]').closest('section');
+  const aiSec=$('#key')&&$('#key').closest('section');
+  if(modeSec)modeSec.id='r4s2';
+  if(aiSec)aiSec.id='r4s3';
+  /* miripjs menaruh seksi mode SETELAH seksi AI; kembalikan ke urutan alur (langkah 2 lalu 3) */
+  if(modeSec&&aiSec)aiSec.before(modeSec);
+  /* 3a) wadah hasil: #msg + #clips + #tags */
+  const res=document.createElement('div');res.id='r4res';
+  for(const id of ['#msg','#clips','#tags']){const el=$(id);if(el)res.appendChild(el);}
+  builder.insertBefore(res,c2);
+  /* 3b) q (cari momen) pindah ke #buat, setelah baris URL */
+  const qLab=document.querySelector('label[data-t="q"]'),qInp=$('#q');
+  const urlRow=$('#url')&&$('#url').closest('.row');
+  if(qLab&&qInp&&urlRow)urlRow.after(qLab,qInp);
+  /* 3c) dur + cnt pindah ke seksi mode (langkah 2) */
+  if(modeSec){
+    const durLab=document.querySelector('label[data-t="dur"]'),durChips=document.querySelector('.chips[data-k="dur"]');
+    const cntLab=document.querySelector('label[data-t="cnt"]'),cntInp=$('#cnt');
+    if(durLab)modeSec.appendChild(durLab);
+    if(durChips)modeSec.appendChild(durChips);
+    if(cntLab)modeSec.appendChild(cntLab);
+    if(cntInp)modeSec.appendChild(cntInp);
+  }
+  /* 3d) thumbnail layout pindah ke langkah 2, tampil hanya bila #lay tampil */
+  const th=$('#th');
+  if(th&&modeSec){
+    const tw=document.createElement('div');tw.id='r4thwrap';
+    tw.innerHTML='<div class="r4-thlabel"><span data-t="r4thl">Pilihan layout</span></div>';
+    modeSec.after(tw);tw.appendChild(th);
+    const syncTh=()=>{tw.hidden=lay.hidden;};
+    new MutationObserver(syncTh).observe(lay,{attributes:true,attributeFilter:['hidden']});
+    syncTh();
+  }
+  /* 3e) accordion pengaturan lanjutan AI */
+  if(aiSec){
+    const acc=document.createElement('details');acc.className='r4-acc';acc.id='r4aiacc';
+    acc.innerHTML='<summary><span class="r4-acc-tx"><b data-t="r4aiacc">Pengaturan lanjutan</b><span data-t="r4aiaccsub">API key, model, Base URL</span></span></summary><div class="r4-accbody"></div>';
+    const provChips=aiSec.querySelector('.chips[data-k="provider"]');
+    if(provChips)provChips.after(acc);
+    const body=acc.querySelector('.r4-accbody');
+    const mv=el=>{if(el)body.appendChild(el);};
+    mv($('#base'));
+    mv(document.querySelector('label[data-t="key"]'));
+    mv($('#key')&&$('#key').closest('.row'));
+    mv(document.querySelector('label[data-t="model"]'));
+    mv($('#msel'));mv($('#mhint'));mv($('#model'));mv($('#keylink'));mv($('#dl'));
+    const openAcc=()=>{acc.open=window.matchMedia('(min-width: 1024px)').matches||provOf()==='custom';};
+    openAcc();
+    if(provChips)provChips.addEventListener('click',()=>{setTimeout(()=>{if(provOf()==='custom')acc.open=true;},0);});
+  }
+  /* 3f) judul langkah bernomor */
+  const stephead=(n,tk,sk)=>{const d=document.createElement('div');d.className='r4-stephead';d.innerHTML='<span class="r4-num">'+n+'</span><div class="r4-stext"><h3 data-t="'+tk+'"></h3><span class="r4-sub" data-t="'+sk+'"></span></div>';return d;};
+  const buat=$('#buat');
+  if(buat)buat.before(stephead(1,'r4h1','r4s1'));
+  if(modeSec)modeSec.before(stephead(2,'r4h2','r4s2'));
+  if(aiSec)aiSec.before(stephead(3,'r4h3','r4s3'));
+  lay.prepend(stephead(4,'r4h4','r4s4'));
+  const pv=$('#pv');
+  if(pv)pv.prepend(stephead(5,'r4h5','r4s5'));
+  c3.prepend(stephead(6,'r4h6','r4s6'));
+  /* 3g) kelompok kamera: Webcam vs Game */
+  const row=k=>{const e=document.querySelector('.chips[data-k="'+k+'"]');return e&&e.closest('.o');};
+  const g1=document.createElement('div');g1.className='r4-camgroup';
+  g1.innerHTML='<h4>'+svg(IC.cam)+'<span data-t="r4camg">Kamera (Webcam)</span></h4>';
+  const g2=document.createElement('div');g2.className='r4-camgroup';
+  g2.innerHTML='<h4>'+svg(IC.game)+'<span data-t="r4gameg">Game</span></h4>';
+  const sz=$('#sizerow');
+  if(sz){
+    lay.insertBefore(g1,sz);lay.insertBefore(g2,sz);
+    const put=(g,ks)=>{ks.forEach(k=>{const r=row(k);if(r)g.appendChild(r);});};
+    put(g1,['size','top','wc']);put(g2,['fit','crop']);
+  }
+  /* 3h) hasil render pindah ke langkah 6 (#r3c3), di bawah tombol Render */
+  for(const id of ['#vid','#dl2','#covbox']){const el=$(id);if(el)c3.appendChild(el);}
+  /* Panel progres render yang di-resume: progjs jalan SEBELUM redesign3
+     memindah #go ke #r3c3, jadi track() menaruh #pg di #lay (lokasi awal
+     #go). Pindahkan ke langkah 6, tepat setelah #go. */
+  const pg0=$('#pg');
+  if(pg0&&pg0.parentElement===lay)go.after(pg0);
+  const tokline=document.createElement('div');tokline.className='r4-tokline';
+  tokline.innerHTML='<small data-t="r4tok">Token Anda</small><span id="r4tok2"></span>';
+  go.before(tokline);
+  /* 3i) #lay + #pv masuk ke grid alur */
+  builder.insertBefore(lay,c3);
+  builder.insertBefore(pv,c3);
+  /* 3j) .cols (sudah kosong) disembunyikan. #setelan sengaja TIDAK dipindah:
+     themejs (jalan setelah script ini) selalu me-append #setelan ke ujung
+     .w saat load; sidebar "Tema" tetap menjangkaunya lewat anchor. */
+  const cols=$('.cols');
+  if(cols)cols.style.display='none';
+
+  /* 4) Histori & Playlist jadi <details> yang bisa dibuka/tutup */
+  const histWrap=$('#ythistrow')&&$('#ythistrow').parentElement;
+  if(histWrap){
+    const b=histWrap.querySelector('b[data-t="ythisth"]');
+    const head=$('#ytclrh')&&$('#ytclrh').parentElement;
+    const det=document.createElement('details');det.id='r4hist';
+    const sum=document.createElement('summary');
+    if(b)sum.appendChild(b);
+    det.appendChild(sum);
+    const body=document.createElement('div');body.className='r4-histbody';
+    det.appendChild(body);
+    histWrap.before(det);
+    if(head)body.appendChild(head);
+    body.appendChild($('#ythistrow'));
+    const he=$('#ythistempty');if(he)body.appendChild(he);
+    histWrap.remove();
+    if(head)head.style.justifyContent='flex-end';
+  }
+  const plB=document.querySelector('b[data-t="ytplh"]');
+  const plWrap=plB&&plB.parentElement;
+  if(plWrap){
+    const det=document.createElement('details');det.id='r4plist';
+    const sum=document.createElement('summary');
+    sum.appendChild(plB);
+    det.appendChild(sum);
+    const body=document.createElement('div');body.className='r4-plistbody';
+    det.appendChild(body);
+    plWrap.before(det);
+    const cardsRow=plWrap.querySelector('div');
+    if(cardsRow)body.appendChild(cardsRow);
+    plWrap.remove();
+  }
+
+  /* 5) Sticky action bar HP (pelengkap) */
+  const sticky=document.createElement('div');sticky.id='r4sticky';
+  sticky.innerHTML='<span id="r4sticky-tok"></span><button type="button" id="r4sticky-go" data-t="go">Render klip</button>';
+  document.body.appendChild(sticky);
+  const sgo=$('#r4sticky-go');
+  if(sgo)sgo.addEventListener('click',()=>{if(!go.disabled)go.click();});
+  const syncSticky=()=>{
+    document.body.classList.toggle('r4-sticky',!lay.hidden);
+    if(sgo)sgo.disabled=go.disabled;
+  };
+  new MutationObserver(syncSticky).observe(lay,{attributes:true,attributeFilter:['hidden']});
+  new MutationObserver(syncSticky).observe(go,{attributes:true,attributeFilter:['disabled']});
+  syncSticky();
+
+  /* 6) Cermin status token (sidebar + langkah 6 + sticky bar) */
+  const tok=$('#tokstat');
+  const syncTok=()=>{
+    if(!tok)return;
+    const txt=tok.textContent,cls=tok.className;
+    for(const id of ['#r4tok','#r4tok2','#r4sticky-tok']){
+      const el=$(id);if(!el)continue;
+      if(el.textContent!==txt)el.textContent=txt;
+      el.className=cls;
+    }
+  };
+  if(tok){
+    new MutationObserver(syncTok).observe(tok,{childList:true,characterData:true,subtree:true,attributes:true,attributeFilter:['class']});
+    syncTok();
+  }
+
+  /* 7) Stepper: langkah aktif + selesai */
+  const stepLinks=[...stepper.querySelectorAll('a')];
+  const curStep=()=>{
+    const vid=$('#vid'),pvx=$('#pv'),cl=$('#clips');
+    if(vid&&!vid.hidden)return 6;
+    if(pvx&&!pvx.hidden)return 5;
+    if(!lay.hidden)return 4;
+    if(cl&&cl.children.length>0)return 2;
+    return 1;
+  };
+  const paintSteps=()=>{
+    const cur=curStep();
+    stepLinks.forEach((a,i)=>{
+      const n=i+1;
+      a.classList.toggle('cur',n===cur);
+      a.classList.toggle('done',n<cur);
+      const num=a.querySelector('.r4-num');
+      if(num)num.innerHTML=n<cur?CHECK:String(n);
+    });
+  };
+  const clipsEl=$('#clips');
+  if(clipsEl)new MutationObserver(paintSteps).observe(clipsEl,{childList:true});
+  for(const el of [lay,$('#pv'),$('#vid')])if(el)new MutationObserver(paintSteps).observe(el,{attributes:true,attributeFilter:['hidden']});
+  paintSteps();
+
+  /* 8) Scroll-spy sidebar */
+  const spySecs=[['#r3hero','nav1'],['#r3c1','nav2'],['#r4s3','nav3'],['#r4hist','nav4'],['#lay','nav5'],['#qris-box','nav6'],['#setelan','nav7']];
+  const spy=()=>{
+    const y=window.scrollY+120;let cur='nav1';
+    for(const [sel,key] of spySecs){const el=$(sel);if(!el)continue;const r=el.getBoundingClientRect();if(!r.width&&!r.height)continue;if(r.top+window.scrollY<=y)cur=key;}
+    $$('#r4side .r4-side-nav a').forEach(a=>a.classList.toggle('active',a.dataset.nav===cur));
+  };
+  let spyT=null;
+  window.addEventListener('scroll',()=>{if(spyT)return;spyT=requestAnimationFrame(()=>{spyT=null;spy();});},{passive:true});
+  spy();
+
+  /* 9) Terapkan teks i18n baru */
+  try{if(typeof ui==='function')ui();}catch(e){}
+}catch(e){/* redesign4 gagal: halaman tetap jalan dengan struktur lama */}
 })();</script>
 
 <script id="themejs">(()=>{const r=document.documentElement;
