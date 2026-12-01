@@ -3215,4 +3215,56 @@ try{
 }catch(e){/* redesign7 gagal: halaman tetap jalan dengan struktur lama */}
 })();</script>
 
+<style id="ttslayer">
+.chat-msg.a{position:relative}
+.chat-spk{display:inline-flex;align-items:center;gap:5px;margin-top:7px;padding:3px 9px 3px 6px;font-size:12px;line-height:1;border:1px solid var(--ln);border-radius:999px;background:transparent;color:var(--mu);cursor:pointer}
+.chat-spk svg{width:14px;height:14px}
+.chat-spk:hover{color:var(--tx);border-color:var(--ac)}
+.chat-spk.playing{color:var(--ac);border-color:var(--ac)}
+.chat-spk:disabled{opacity:.6;cursor:wait}
+</style>
+<script id="ttslayerjs">(()=>{
+/* Tombol speaker di jawaban Chat AI — membacakan jawaban pakai suara AI
+   Microsoft Edge Neural (id-ID-ArdiNeural), lewat POST /api/tts. */
+const IC_SPK='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>';
+let curAudio=null,curBtn=null;
+function stopCur(){try{if(curAudio){curAudio.pause();curAudio=null}}catch(e){} if(curBtn){curBtn.classList.remove('playing');curBtn.disabled=false;const s=curBtn.querySelector('span');if(s)s.textContent='Dengarkan';curBtn=null}}
+async function speak(text,btn){
+  if(curBtn===btn&&curAudio){stopCur();return}
+  stopCur();
+  btn.disabled=true;btn.classList.add('playing');
+  const lbl=btn.querySelector('span');if(lbl)lbl.textContent='Memuat...';
+  try{
+    const r=await fetch('/api/tts',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:text})});
+    if(!r.ok){const j=await r.json().catch(()=>({}));throw new Error(j.error||'Gagal membuat suara.')}
+    const blob=await r.blob();
+    const url=URL.createObjectURL(blob);
+    const a=new Audio(url);
+    curAudio=a;curBtn=btn;
+    if(lbl)lbl.textContent='Berhenti';
+    a.onended=()=>{URL.revokeObjectURL(url);stopCur()};
+    a.onerror=()=>{URL.revokeObjectURL(url);stopCur()};
+    await a.play();
+    btn.disabled=false;
+  }catch(e){stopCur();btn.disabled=false;if(lbl){lbl.textContent='Gagal, coba lagi';setTimeout(()=>{if(lbl)lbl.textContent='Dengarkan'},2000)}}
+}
+function addBtn(msg){
+  if(!msg||msg.querySelector('.chat-spk'))return;
+  const txt=msg.textContent.trim();
+  if(!txt)return;
+  const b=document.createElement('button');
+  b.type='button';b.className='chat-spk';
+  b.innerHTML=IC_SPK+'<span>Dengarkan</span>';
+  b.onclick=()=>speak(txt,b);
+  msg.appendChild(b);
+}
+function scan(){
+  const m=document.querySelector('#chatm');
+  if(!m)return;
+  m.querySelectorAll('.chat-msg.a').forEach(addBtn);
+}
+const m=document.querySelector('#chatm');
+if(m){scan();new MutationObserver(()=>scan()).observe(m,{childList:true,subtree:true})}
+})();</script>
+
 </body></html>

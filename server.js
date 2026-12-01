@@ -240,6 +240,24 @@ app.post('/api/chat',async(q,r)=>{try{
 }catch(e){DIAG.counts.chatErr=(DIAG.counts.chatErr||0)+1;const m=String(e.message||e);
  console.log('[chat] gagal: '+m.slice(0,120));
  r.status(/habis|Kunci gratis|Terlalu sering/i.test(m)?429:500).json({error:m.slice(0,300)})}});
+/* Suara AI (Microsoft Edge Neural, gratis, tanpa billing): POST /api/tts {text, voice?}
+   Dipakai tombol speaker di Chat AI — membacakan jawaban AI. Bukan untuk render.
+   Rate limit: 20/menit/IP. Teks maks 2000 karakter. Suara hanya id-ID (Ardi cowok / Gadis cewek). */
+const {edgeTTS:edgeSpeak,VOICES:TTS_VOICES}=require('./edge-tts');
+const TTSH={};
+const ttsLim=q=>{const ip=chatIp(q),n=Date.now();TTSH[ip]=(TTSH[ip]||[]).filter(t=>n-t<6e4);if(TTSH[ip].length>=20)return false;TTSH[ip].push(n);return true};
+app.post('/api/tts',async(q,r)=>{try{
+ if(!ttsLim(q))return r.status(429).json({error:'Terlalu sering, tunggu sebentar.'});
+ const b=q.body||{};
+ let text=String(b.text||'').trim().replace(/\s+/g,' ');
+ if(!text)return r.status(400).json({error:'Teks kosong.'});
+ if(text.length>2000)return r.status(400).json({error:'Teks terlalu panjang (maks 2000 karakter).'});
+ // Bersihkan markdown/URL supaya enak didengar, bukan dibaca mentah.
+ text=text.replace(/https?:\/\/\S+/g,' tautan ').replace(/[*_`#>\[\]()]/g,'').replace(/\n+/g,' ').slice(0,2000);
+ const voice=TTS_VOICES[String(b.voice||'').toLowerCase()]||undefined;
+ const mp3=await edgeSpeak(text,voice);
+ r.set('Content-Type','audio/mpeg');r.set('Cache-Control','no-store');r.send(mp3);
+}catch(e){const m=String(e.message||e);console.log('[tts] gagal: '+m.slice(0,120));r.status(/Terlalu sering/i.test(m)?429:502).json({error:m.slice(0,300)})}});
 app.post('/api/analyze',async(q,r)=>{try{
  const{url,provider,key,model,dur,query,lang}=q.body;
  const up=upGet(url);
