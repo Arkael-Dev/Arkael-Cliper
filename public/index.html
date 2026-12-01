@@ -2832,4 +2832,275 @@ try{
 }catch(e){/* redesign5 gagal: halaman tetap jalan dengan struktur lama */}
 })();</script>
 
+<style id="redesign6">
+/* ===== Redesign 6 (1 Des 2026): drawer HP + sidebar desktop yang bisa
+   dibuka-tutup + menu berkelompok + accordion Buat Klip di HP.
+   Lapisan ADDITIVE di akhir file (menimpa di atas layer lama): tidak ada
+   id, handler, API, endpoint, atau fitur lama yang diubah. Semua perubahan
+   JS dibungkus try/catch. Mengikuti variabel tema (--bg/--card/--card2/
+   --ink/--mu/--ln/--ac/--btntxt/--ok/--warn/--navbg) supaya keempat tema
+   (Neon/Terang/Kreator/Emas) tetap benar. */
+
+/* --- 1. Drawer HP: lebih lebar, burger lebih jelas, header lebih ringkas --- */
+@media(max-width:1023px){
+  #r4side{width:300px;max-width:85vw}
+  #navburger{border:1px solid var(--ln)!important;background:var(--card)!important}
+  /* Header asli hanya berisi h1 (bahasa + token sudah pindah ke tempat lain);
+     brand sudah ada di nav sticky (.r4-minibrand), jadi header disembunyikan
+     supaya halaman HP lebih ringkas. Guard :has supaya header tetap tampil
+     kalau sidebar (redesign4) gagal dibuat. */
+  body:has(#r4side) .w>header{display:none!important}
+}
+/* Tombol X di dalam sidebar: tutup drawer (HP) / collapse sidebar (desktop) */
+#r6sidex{margin-left:auto;flex:none;width:36px;height:36px;min-height:36px;display:inline-flex;align-items:center;justify-content:center;border-radius:9px;border:1px solid var(--ln);background:transparent;color:var(--mu);cursor:pointer;padding:0}
+#r6sidex:hover{color:var(--ink);border-color:var(--ac)}
+#r6sidex svg{width:18px;height:18px}
+/* Kelompok menu di sidebar/drawer (judul kecil, huruf kecil, warna muted) */
+.r6-navgroup{display:flex;flex-direction:column;gap:2px}
+.r6-navgroup+.r6-navgroup{margin-top:14px}
+.r6-navhead{display:block;padding:2px 10px 6px;font-size:11px;font-weight:700;letter-spacing:.08em;color:var(--mu)}
+/* Baris tema ringkas di kaki sidebar */
+.r6-theme{display:flex;align-items:center;gap:8px;margin-top:12px}
+.r6-theme>span{font-size:12px;font-weight:700;color:var(--mu)}
+.r6-theme button{width:26px;height:26px;min-height:26px;border-radius:50%;border:2px solid transparent;background:var(--sw,var(--ac));cursor:pointer;padding:0;flex:none}
+.r6-theme button.on{border-color:var(--ink);box-shadow:0 0 0 2px var(--card)}
+
+/* --- 2. Sidebar desktop: kembalikan sebagai sidebar modern, bisa dibuka-tutup.
+   Konten utama bergeser (body padding-left), bukan ditimpa sidebar. --- */
+#r6collapse{display:none}
+@media(min-width:1024px){
+  body{transition:padding-left .25s ease}
+  #r4side{display:flex!important;width:260px;transform:none!important;visibility:visible!important}
+  body{padding-left:260px!important}
+  body.r6-side-closed #r4side{transform:translateX(-105%)!important;visibility:hidden!important}
+  body.r6-side-closed{padding-left:0!important}
+  /* Header atas minimal: link nav + Login YouTube pindah ke sidebar */
+  #r5topnav a.r5-nlink{display:none!important}
+  #r5topnav #r5ytlogin{display:none!important}
+  #r6collapse{display:inline-flex!important}
+  #r6tok{display:inline-flex}
+}
+/* Pill token di nav atas desktop (cermin #tokstat, seperti #r4tok) */
+#r6tok{display:none;align-items:center;gap:6px;font-size:12.5px;font-weight:600;color:var(--mu);white-space:nowrap;max-width:220px;overflow:hidden;text-overflow:ellipsis}
+#r6tok::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--mu);flex:none}
+#r6tok.ok::before{background:var(--ok)}
+#r6tok.free::before{background:var(--warn)}
+
+/* --- 4. Accordion Buat Klip di HP: Potong klip, Kualitas render, Kamera & Layout --- */
+.r6-acc{border:1px solid var(--ln);border-radius:12px;margin-top:12px;overflow:hidden}
+.r6-acc>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:10px;padding:12px 14px;font-weight:700;font-size:14px;min-height:44px}
+.r6-acc>summary::-webkit-details-marker{display:none}
+.r6-acc>summary::after{content:"";margin-left:auto;width:0;height:0;border-left:5px solid transparent;border-right:5px solid transparent;border-top:6px solid var(--mu);flex:none;transition:transform .2s ease}
+.r6-acc[open]>summary::after{transform:rotate(180deg)}
+.r6-acc .r6-accbody{padding:2px 14px 14px}
+/* Accordion Kamera & Layout: summary-nya adalah stephead langkah 4
+   (tanpa kotak tambahan, supaya judul langkah tetap jadi header). */
+#r6layacc{border:0;margin-top:0;overflow:visible}
+#r6layacc>summary.r4-stephead{cursor:pointer;list-style:none}
+#r6layacc>summary.r4-stephead::-webkit-details-marker{display:none}
+#r6layacc>summary.r4-stephead::after{content:"";margin-left:auto;width:0;height:0;border-left:5px solid transparent;border-right:5px solid transparent;border-top:6px solid var(--mu);flex:none;transition:transform .2s ease;margin-top:8px}
+#r6layacc[open]>summary.r4-stephead::after{transform:rotate(180deg)}
+@media (prefers-reduced-motion:reduce){.r6-acc>summary::after,#r6layacc>summary.r4-stephead::after{transition:none}}
+</style>
+
+<script id="redesign6js">(()=>{/* Redesign 6 (1 Des 2026): drawer HP + sidebar desktop
+   yang bisa dibuka-tutup + menu berkelompok + accordion Buat Klip di HP.
+   Hanya rearrange + elemen baru; tidak ada id, handler, API, endpoint,
+   atau fitur lama yang diubah. Semua dibungkus try/catch agar halaman
+   tidak pernah rusak karenanya. */
+const $=s=>document.querySelector(s);
+const $$=s=>[...document.querySelectorAll(s)];
+try{
+  /* 0) i18n baru (label grup menu + Tentang + tombol tutup/collapse) */
+  Object.assign(T.id,{r6g1:"Menu Utama",r6g2:"Produksi Video",r6g3:"Token dan Layanan",r6g4:"Riwayat dan Akun",r6g5:"Bantuan dan Informasi",r6g6:"Pengaturan",r6tentang:"Tentang",r6close:"Tutup menu",r6collapse:"Buka/tutup sidebar"});
+  Object.assign(T.en,{r6g1:"Main Menu",r6g2:"Video Production",r6g3:"Tokens & Services",r6g4:"History & Account",r6g5:"Help & Info",r6g6:"Settings",r6tentang:"About",r6close:"Close menu",r6collapse:"Toggle sidebar"});
+  const isMobile=()=>{try{return window.matchMedia('(max-width:720px)').matches}catch(e){return (window.innerWidth||1024)<=720}};
+  const isDesktop=()=>{try{return window.matchMedia('(min-width:1024px)').matches}catch(e){return (window.innerWidth||0)>=1024}};
+  const svg=p=>'<svg class="lucide" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'+p+'</svg>';
+  const IC={
+    play:'<polygon points="6 3 20 12 6 21 6 3"/>',
+    tag:'<path d="M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42z"/><circle cx="7.5" cy="7.5" r=".5" fill="currentColor"/>',
+    bag:'<path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/>',
+    login:'<path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><polyline points="10 17 15 12 10 7"/><line x1="15" x2="3" y1="12" y2="12"/>',
+    help:'<circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/>',
+    info:'<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>',
+    gear:'<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0 .33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>',
+    panel:'<rect x="3" y="3" width="18" height="18" rx="2"/><line x1="9" x2="9" y1="3" y2="21"/>',
+    x:'<path d="M18 6 6 18"/><path d="m6 6 12 12"/>'};
+
+  const side=$('#r4side'),nav=side&&side.querySelector('.r4-side-nav');
+  const closeDrawer=()=>{document.body.classList.remove('r4-drawer');};
+  const syncCollapse=()=>{const b=$('#r6collapse');if(b)b.setAttribute('aria-expanded',document.body.classList.contains('r6-side-closed')?'false':'true');};
+  const toggleSideDesktop=()=>{const closed=document.body.classList.toggle('r6-side-closed');try{localStorage.setItem('cc.side',closed?'closed':'open')}catch(e){}syncCollapse();};
+
+  /* 1) Tombol X di sidebar (tutup drawer di HP, collapse di desktop) */
+  if(side){
+    const brand=side.querySelector('.r4-side-brand');
+    if(brand&&!brand.querySelector('#r6sidex')){
+      const x=document.createElement('button');x.type='button';x.id='r6sidex';
+      x.setAttribute('aria-label',(T[c.lang]&&T[c.lang].r6close)||T.id.r6close||'Tutup menu');
+      x.innerHTML=svg(IC.x);
+      x.addEventListener('click',()=>{if(isDesktop())toggleSideDesktop();else closeDrawer();});
+      brand.appendChild(x);
+    }
+  }
+  /* Pulihkan pilihan sidebar desktop (default terbuka) */
+  try{if(localStorage.getItem('cc.side')==='closed')document.body.classList.add('r6-side-closed');}catch(e){}
+
+  /* 2) Menu berkelompok di sidebar/drawer. Link lama DIPINDAH utuh
+     (href/data-nav/data-t/handler tetap); link baru hanya memakai anchor
+     yang sudah ada. Label "Kamera & Gaming" dipertahankan dari menu asli. */
+  if(nav&&!nav.querySelector('.r6-navgroup')){
+    const mkLink=(href,icon,tkey,txt,attrs)=>{
+      const a=document.createElement('a');a.href=href;
+      if(attrs)for(const k in attrs)a.setAttribute(k,attrs[k]);
+      a.innerHTML=svg(icon)+'<span data-t="'+tkey+'">'+txt+'</span>';
+      return a;
+    };
+    const grp=tkey=>{
+      const d=document.createElement('div');d.className='r6-navgroup';
+      const h=document.createElement('span');h.className='r6-navhead';h.setAttribute('data-t',tkey);
+      h.textContent=(T[c.lang]&&T[c.lang][tkey])||T.id[tkey]||'';
+      d.appendChild(h);return d;
+    };
+    const put=(gr,el)=>{if(el)gr.appendChild(el);};
+    const g1=grp('r6g1'),g2=grp('r6g2'),g3=grp('r6g3'),g4=grp('r6g4'),g5=grp('r6g5'),g6=grp('r6g6');
+    put(g1,nav.querySelector('[data-nav="nav1"]'));
+    put(g1,nav.querySelector('[data-nav="nav2"]'));
+    put(g1,nav.querySelector('[data-chat-open]'));
+    put(g2,nav.querySelector('[data-nav="nav3"]'));
+    put(g2,nav.querySelector('[data-nav="nav5"]'));
+    put(g2,mkLink('#contoh-box',IC.play,'r5navcontoh','Contoh'));
+    put(g3,nav.querySelector('[data-nav="nav6"]'));
+    put(g3,mkLink('#qris-box',IC.bag,'r4cta','Beli Paket'));
+    put(g3,mkLink('#qris-box',IC.tag,'r5navharga','Harga'));
+    put(g4,nav.querySelector('[data-nav="nav4"]'));
+    put(g4,mkLink('#ytbox',IC.login,'ytlogin','Login YouTube'));
+    put(g5,mkLink('#faq-box',IC.help,'r5navfaq','FAQ'));
+    put(g5,mkLink('#tentang',IC.info,'r6tentang','Tentang'));
+    put(g6,nav.querySelector('[data-nav="nav7"]'));
+    put(g6,mkLink('#setelan',IC.gear,'r5navsetelan','Pengaturan'));
+    nav.innerHTML='';
+    [g1,g2,g3,g4,g5,g6].forEach(gr=>nav.appendChild(gr));
+    /* "Contoh": buka juga panel contoh (seperti tombol hero / nav atas). */
+    nav.addEventListener('click',e=>{
+      const a=e.target.closest('a[href="#contoh-box"]');
+      if(a)setTimeout(()=>{const box=document.querySelector('#contoh-box');const btn=box&&box.querySelector('.cb');if(btn&&btn.getAttribute('aria-expanded')!=='true')btn.click();},50);
+    });
+    /* "Login YouTube": kalau belum login, #ytbox tersembunyi — klik tombol
+       login asli supaya alur OAuth jalan; kalau sudah login, anchor biasa. */
+    const ytA=nav.querySelector('a[href="#ytbox"]');
+    if(ytA)ytA.addEventListener('click',e=>{
+      const box=$('#ytbox');
+      if(box&&box.hidden){e.preventDefault();const yb=$('#ytbtn');if(yb)yb.click();}
+    });
+  }
+
+  /* 3) Baris tema ringkas di kaki sidebar (memakai tombol picker asli). */
+  const foot=side&&side.querySelector('.r4-side-foot');
+  if(foot&&!foot.querySelector('.r6-theme')){
+    const row=document.createElement('div');row.className='r6-theme';
+    row.innerHTML='<span data-t="theme">Tema</span>'+['neon','terang','creator','emas'].map(v=>'<button type="button" data-v="'+v+'" aria-label="'+v+'"></button>').join('');
+    const sw={neon:'linear-gradient(135deg,#8b3dff,#22d3ee)',terang:'linear-gradient(135deg,#4F46E5,#6366f1)',creator:'linear-gradient(135deg,#C8F31D,#FF5C28)',emas:'linear-gradient(135deg,#C9A24B,#e3c878)'};
+    row.querySelectorAll('button').forEach(b=>{
+      b.style.setProperty('--sw',sw[b.dataset.v]||'');
+      b.addEventListener('click',()=>{const real=document.querySelector('#theme-picker button[data-v="'+b.dataset.v+'"]');if(real)real.click();});
+    });
+    foot.appendChild(row);
+    const syncTheme=()=>{const cur=document.documentElement.dataset.theme||'neon';row.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.v===cur));};
+    new MutationObserver(syncTheme).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+    syncTheme();
+  }
+
+  /* 4) Nav atas desktop: tombol collapse + pill token (cermin #tokstat). */
+  const topnav=$('#r5topnav');
+  if(topnav&&!topnav.querySelector('#r6collapse')){
+    const col=document.createElement('button');col.type='button';col.id='r6collapse';col.className='r5-icbtn';
+    col.setAttribute('aria-label',(T[c.lang]&&T[c.lang].r6collapse)||T.id.r6collapse||'Buka/tutup sidebar');
+    col.innerHTML=svg(IC.panel);
+    col.addEventListener('click',()=>{if(isDesktop())toggleSideDesktop();});
+    topnav.prepend(col);
+    const tok=document.createElement('span');tok.id='r6tok';
+    const sp=topnav.querySelector('.r5-sp');
+    if(sp)sp.after(tok);else topnav.appendChild(tok);
+    const syncTok=()=>{const t=$('#tokstat');if(!t)return;if(tok.textContent!==t.textContent)tok.textContent=t.textContent;tok.className=t.className;};
+    const ts=$('#tokstat');
+    if(ts)new MutationObserver(syncTok).observe(ts,{childList:true,characterData:true,subtree:true,attributes:true,attributeFilter:['class']});
+    syncTok();syncCollapse();
+  }
+
+  /* 5) Accordion Buat Klip di HP. Tertutup di HP, terbuka di desktop;
+     saat layar membesar, accordion ikut terbuka (pola yang sama seperti
+     kartu #r3c2 di redesign3). */
+  const openOnDesktop=det=>{
+    if(!det)return;
+    let mq=null;try{mq=window.matchMedia('(max-width:720px)')}catch(e){}
+    det.open=!(mq?mq.matches:((window.innerWidth||1024)<=720));
+    if(mq&&mq.addEventListener)mq.addEventListener('change',()=>{if(!mq.matches)det.open=true;});
+  };
+  /* 5a) Potong klip: bungkus #trim dalam <details>, label pindah ke summary. */
+  const trim=$('#trim');
+  if(trim&&!trim.closest('details.r6-acc')){
+    const d=document.createElement('details');d.className='r6-acc';d.id='r6trimacc';
+    const s=document.createElement('summary');
+    const lab=trim.querySelector('span[data-t="trimh"]');
+    if(lab)s.appendChild(lab);
+    d.appendChild(s);
+    const body=document.createElement('div');body.className='r6-accbody';
+    d.appendChild(body);
+    trim.parentNode.insertBefore(d,trim);
+    body.appendChild(trim);
+    openOnDesktop(d);
+  }
+  /* 5b) Kualitas render: pindah baris kualitas keluar dari #fx ke accordion
+     sendiri (tepat setelah accordion efek). Handler kualitas dipasang ulang
+     di sini (st & ui global; handler lama di #fx tidak lagi menjangkau
+     baris yang sudah pindah, dan handler generik base tidak pernah
+     terpasang pada chips ini karena #fx dibuat setelah base jalan). */
+  const fx=$('#fx');
+  const qRow=fx&&[...fx.querySelectorAll('.o')].find(o=>o.querySelector('.chips[data-k="q"]'));
+  if(qRow&&!document.querySelector('#r6qacc')){
+    const d=document.createElement('details');d.className='r6-acc';d.id='r6qacc';
+    const s=document.createElement('summary');
+    const lab=qRow.querySelector('span[data-t="qh"]');
+    if(lab)s.appendChild(lab);
+    d.appendChild(s);
+    const body=document.createElement('div');body.className='r6-accbody';
+    d.appendChild(body);
+    const fxDet=fx.closest('details.r2-acc')||fx;
+    if(fxDet.parentNode)fxDet.after(d);
+    body.appendChild(qRow);
+    const qc=qRow.querySelector('.chips[data-k="q"]');
+    if(qc)qc.onclick=e=>{const b=e.target.closest('button');if(!b)return;st.q=b.dataset.v;try{ui()}catch(_){}};
+    openOnDesktop(d);
+  }
+  /* 5c) Kamera & Layout: stephead langkah 4 jadi summary accordion.
+     Tertutup di HP saat load; terbuka di desktop; terbuka otomatis saat
+     klip dipilih (langkah 4 muncul) kecuali pengguna sudah menutupnya
+     manual; tautan ke #lay (stepper/sidebar) juga membukanya. */
+  const lay=$('#lay');
+  const layHead=lay&&lay.querySelector(':scope > .r4-stephead');
+  if(lay&&layHead&&!lay.querySelector('#r6layacc')){
+    const kids=[...lay.children];
+    const d=document.createElement('details');d.className='r6-acc';d.id='r6layacc';
+    const s=document.createElement('summary');s.className='r4-stephead';
+    while(layHead.firstChild)s.appendChild(layHead.firstChild);
+    d.appendChild(s);
+    for(const k of kids){if(k!==layHead)d.appendChild(k);}
+    lay.appendChild(d);
+    layHead.remove();
+    let layTouched=false;
+    s.addEventListener('click',()=>{layTouched=true;});
+    d.open=!isMobile();
+    let mq=null;try{mq=window.matchMedia('(max-width:720px)')}catch(e){}
+    if(mq&&mq.addEventListener)mq.addEventListener('change',()=>{if(!mq.matches)d.open=true;});
+    new MutationObserver(()=>{if(!lay.hidden&&!layTouched&&isMobile())d.open=true;}).observe(lay,{attributes:true,attributeFilter:['hidden']});
+    document.addEventListener('click',e=>{const a=e.target.closest('a[href="#lay"]');if(a)d.open=true;});
+  }
+
+  /* 6) Terapkan i18n baru */
+  try{if(typeof ui==='function')ui();}catch(e){}
+}catch(e){/* redesign6 gagal: halaman tetap jalan dengan struktur lama */}
+})();</script>
+
 </body></html>
