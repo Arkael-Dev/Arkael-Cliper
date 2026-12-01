@@ -514,13 +514,13 @@ Object.assign(T.id,{jenis:"Jenis konten",mg:"Gaming (ada cam)",mn:"Tanpa cam (bo
 Object.assign(T.en,{jenis:"Content type",mg:"Gaming (with cam)",mn:"No cam (sports, podcast, etc.)",platf:"Output format",plong:"YouTube long",m7:"7 min",m10:"10 min",lay:"Set up layout"});
 c.mode=c.mode||"gaming";c.plat=c.plat||"tiktok";
 const $=s=>document.querySelector(s),row=k=>{const e=$('.chips[data-k="'+k+'"]');return e&&e.closest(".o")},show=(e,v)=>{if(e)e.style.display=v?"":"none"};
-const oldUi=ui,oldRender=render;let was=st.wc;
+const oldUi=ui,oldRender=render;let was=st.wc,forced=false;
 render=function(x,W,H,l){if(st.out!=="wide")return oldRender(x,W,H,l);x.fillStyle="#000";x.fillRect(0,0,W,H);dr(x,{x:0,y:0,w:1,h:1},0,0,W,H,"contain",.5)};
 ui=function(){const long=c.plat==="long",nocam=c.mode==="nocam"||c.mode==="podcast";
  if(long&&!(+c.dur>=420))c.dur="420";if(!long&&+c.dur>=420)c.dur="30";
  st.out=long?"wide":"";
- if(nocam||long){if(st.wc!=="none")was=st.wc;st.wc="none";if(!["full","blur"].includes(st.layout))st.layout="full"}
- else if(st.wc==="none"&&was!=="none"){st.wc=was;st.layout="circle"}
+ if(nocam||long){if(!forced){was=st.wc;forced=true}st.wc="none";if(!["full","blur"].includes(st.layout))st.layout="full"}
+ else if(forced){st.wc=was;st.layout="circle";forced=false}
  const out=$("#out"),w=long?960:540,hh=long?540:960;if(out.width!==w){out.width=w;out.height=hh}out.style.aspectRatio=long?"16/9":"9/16";
  oldUi();
  document.querySelectorAll('.chips[data-k="dur"] button').forEach(b=>show(b,(+b.dataset.v>=420)===long));
