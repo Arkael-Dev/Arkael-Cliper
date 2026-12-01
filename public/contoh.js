@@ -10,7 +10,7 @@ var b=document.createElement("button");b.type="button";b.className="cb";b.setAtt
 var pn=document.createElement("div");pn.className="cp";pn.hidden=true;
 var p=document.createElement("p"),sl=null,vs=[],ds=[];
 pn.append(p);s.append(b,pn);
-var paint=function(){var t=T[lang()==="en"?"en":"id"];b.textContent="🎬 "+t.b+" "+(pn.hidden?"▾":"▴");p.textContent=t.p};
+var paint=function(){var t=T[lang()==="en"?"en":"id"];b.innerHTML='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.2 6 3 11l-.9-2.4c-.3-1.1.3-2.2 1.3-2.5l13.5-4c1.1-.3 2.2.3 2.5 1.3Z"/><path d="m6.2 5.3 3.1 3.9"/><path d="m12.4 3.4 3.1 3.9"/><path d="M3 11h18v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg> '+t.b+' '+(pn.hidden?'▾':'▴');p.textContent=t.p};
 var cur=function(){return sl?Math.max(0,Math.min(V.length-1,Math.round(sl.scrollLeft/sl.clientWidth))):0};
 var build=function(){
  sl=document.createElement("div");sl.className="cs";
