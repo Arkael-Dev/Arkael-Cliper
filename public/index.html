@@ -3222,15 +3222,13 @@ try{
 .chat-spk:hover{color:var(--tx);border-color:var(--ac)}
 .chat-spk.playing{color:var(--ac);border-color:var(--ac)}
 .chat-spk:disabled{opacity:.6;cursor:wait}
-#chatvoice{flex:0 0 auto;max-width:96px;padding:8px 6px;border-radius:10px;border:1px solid var(--ln);background:var(--card2,#12132a);color:var(--ink);font:inherit;font-size:13px}
 </style>
 <script id="ttslayerjs">(()=>{
-/* Suara AI di Chat AI — tombol "Dengarkan" + pilihan suara (Ardi cowok /
-   Gadis cewek, Microsoft Edge Neural), lewat POST /api/tts. */
+/* Suara AI di Chat AI — tombol "Dengarkan" (suara Ardi cowok, Microsoft
+   Edge Neural), lewat POST /api/tts. */
 const IC_SPK='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>';
-const VKEY='cc.voice';
+const VOICE='ardi';
 let curAudio=null,curBtn=null;
-function getVoice(){try{const v=localStorage.getItem(VKEY);return v==='gadis'?'gadis':'ardi'}catch(e){return 'ardi'}}
 function stopCur(){try{if(curAudio){curAudio.pause();curAudio=null}}catch(e){} if(curBtn){curBtn.classList.remove('playing');curBtn.disabled=false;const s=curBtn.querySelector('span');if(s)s.textContent='Dengarkan';curBtn=null}}
 async function speak(text,btn){
   if(curBtn===btn&&curAudio){stopCur();return}
@@ -3238,7 +3236,7 @@ async function speak(text,btn){
   btn.disabled=true;btn.classList.add('playing');
   const lbl=btn.querySelector('span');if(lbl)lbl.textContent='Memuat...';
   try{
-    const r=await fetch('/api/tts',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:text,voice:getVoice()})});
+    const r=await fetch('/api/tts',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:text,voice:VOICE})});
     if(!r.ok){const j=await r.json().catch(()=>({}));throw new Error(j.error||'Gagal membuat suara.')}
     const blob=await r.blob();
     const url=URL.createObjectURL(blob);
@@ -3266,18 +3264,6 @@ function scan(){
   if(!m)return;
   m.querySelectorAll('.chat-msg.a').forEach(addBtn);
 }
-/* Pilihan suara di footer chat (sebelum kolom ketik). */
-function addVoiceSel(){
-  const f=document.querySelector('#chatf');
-  if(!f||document.querySelector('#chatvoice'))return;
-  const s=document.createElement('select');
-  s.id='chatvoice';
-  s.innerHTML='<option value="ardi">Ardi (cowok)</option><option value="gadis">Gadis (cewek)</option>';
-  s.value=getVoice();
-  s.onchange=()=>{try{localStorage.setItem(VKEY,s.value)}catch(e){}};
-  f.insertBefore(s,f.firstChild);
-}
-addVoiceSel();
 const m=document.querySelector('#chatm');
 if(m){scan();new MutationObserver(()=>scan()).observe(m,{childList:true,subtree:true})}
 })();</script>
