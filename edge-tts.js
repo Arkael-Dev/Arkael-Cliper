@@ -20,6 +20,8 @@ const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML,
 const ORIGIN = 'chrome-extension://jdiccldimpdaibmpdkjnbmckianbfold';
 const VOICES = { ardi: 'id-ID-ArdiNeural', gadis: 'id-ID-GadisNeural' };
 const DEFAULT_VOICE = VOICES.ardi;
+/* Kecepatan bicara (SSML prosody rate). */
+const RATES = { lambat: 'slow', sedang: 'medium', cepat: 'fast' };
 
 function esc(s) {
   return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -42,13 +44,14 @@ function proxyAgent() {
   try { const { HttpsProxyAgent } = require('https-proxy-agent'); return new HttpsProxyAgent(p); } catch (e) { return undefined; }
 }
 
-/* text -> Buffer MP3. Timeout 25 detik. */
-function edgeTTS(text, voiceName) {
+/* text -> Buffer MP3. Timeout 25 detik. rate: lambat/sedang/cepat. */
+function edgeTTS(text, voiceName, rate) {
   return new Promise((resolve, reject) => {
     text = String(text || '').trim().replace(/\s+/g, ' ').slice(0, 2000);
     if (!text) return reject(new Error('Teks kosong.'));
     voiceName = VOICES[voiceName] || voiceName || DEFAULT_VOICE;
     if (!Object.values(VOICES).includes(voiceName)) voiceName = DEFAULT_VOICE;
+    const rateVal = RATES[String(rate || '').toLowerCase()] || 'medium';
     const reqId = crypto.randomUUID();
     const connId = crypto.randomUUID().replace(/-/g, '');
     /* muid: cookie 32-hex yang dikirim Edge tiap koneksi (wajib di endpoint baru). */
@@ -86,7 +89,7 @@ function edgeTTS(text, voiceName) {
       console.log('[tts] ws terbuka, kirim config+ssml');
       const cfg = 'X-Timestamp:' + dateStr() + '\r\nContent-Type:application/json; charset=utf-8\r\nPath:speech.config\r\n\r\n{"context":{"synthesis":{"audio":{"metadataoptions":{"sentenceBoundaryEnabled":"false","wordBoundaryEnabled":"false"},"outputFormat":"audio-24khz-48kbitrate-mono-mp3"}}}}';
       ws.send(cfg);
-      const ssml = "<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' xml:lang='id-ID'><voice name='" + voiceName + "'>" + esc(text) + '</voice></speak>';
+      const ssml = "<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' xml:lang='id-ID'><voice name='" + voiceName + "'><prosody rate='" + rateVal + "'>" + esc(text) + '</prosody></voice></speak>';
       const msg = 'X-RequestId:' + reqId + '\r\nContent-Type:application/ssml+xml\r\nX-Timestamp:' + dateStr() + '\r\nPath:ssml\r\n\r\n' + ssml;
       ws.send(msg);
     });

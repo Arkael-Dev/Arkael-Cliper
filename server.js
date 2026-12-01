@@ -255,7 +255,8 @@ app.post('/api/tts',async(q,r)=>{try{
  // Bersihkan markdown/URL supaya enak didengar, bukan dibaca mentah.
  text=text.replace(/https?:\/\/\S+/g,' tautan ').replace(/[*_`#>\[\]()]/g,'').replace(/\n+/g,' ').slice(0,2000);
  const voice=TTS_VOICES[String(b.voice||'').toLowerCase()]||undefined;
- const mp3=await edgeSpeak(text,voice);
+ const rate=String(b.rate||'').toLowerCase();
+ const mp3=await edgeSpeak(text,voice,rate);
  r.set('Content-Type','audio/mpeg');r.set('Cache-Control','no-store');r.send(mp3);
 }catch(e){const m=String(e.message||e);console.log('[tts] gagal: '+m.slice(0,120));r.status(/Terlalu sering/i.test(m)?429:502).json({error:m.slice(0,300)})}});
 app.post('/api/analyze',async(q,r)=>{try{
@@ -514,7 +515,7 @@ function wmGraph(c,g){const wide=c&&c.out==='wide',w=wide?300:400,mx=c&&isFinite
  return g.replace(/\[v\]$/,'[v0]')+`;[1:v]scale=${w}:-1,format=rgba[wm];[v0][wm]overlay=${p}:format=auto[v]`}
 app.post('/api/render',(q,r)=>{const{url,start,end,cfg}=q.body;if(!upGet(url)&&!okUrl(url))return r.status(400).json({error:'URL tidak valid'});
  const j=id();jobs[j]=mkjob();jobs[j].url=url;r.json({id:j});
- (async()=>{const J=jobs[j],v=path.join(OUT,'v_'+j+'.mp4'),o=path.join(OUT,'clip_'+j+'.mp4');try{
+ (async()=>{const J=jobs[j],v=path.join(OUT,'v_'+j+'.mp4'),o=path.join(OUT,'clip_'+j+'.mp4');let voFile=null;try{
   const s=Math.floor(+start),e=Math.max(s+2,Math.ceil(+end)),T=e-s;
   if(cfg)cfg._dur=T;const q720=!!(cfg&&cfg.q==='720');
   J.stage='download';jlog(j,'Mengunduh bagian video '+mm(s)+' - '+mm(e)+' ...');
@@ -528,20 +529,29 @@ app.post('/api/render',(q,r)=>{const{url,start,end,cfg}=q.body;if(!upGet(url)&&!
     await runp(j,'yt-dlp',['--no-playlist','--newline','--download-sections',`*${s}-${e}`,'-f','bv*+ba/b','-S',q720?'res:720':'res:1080','--merge-output-format','mp4','--force-keyframes-at-cuts','-o',v,'--',url],dlh(j,0,45,T));
     if(!await hasV())throw new Error('Video yang terunduh tidak punya gambar (hanya audio). Update yt-dlp di server: sudo pip install -U yt-dlp --break-system-packages, lalu coba lagi atau pakai video lain.')}}}
   if(cfg){delete cfg._pod;if(cfg.sub||cfg.hook||cfg.cover||(cfg.pod&&cfg.follow&&cfg.out!=='wide'))await podPrep(j,J,url,s,T,v,cfg)}J.stage='render';J.pct=Math.max(J.pct,45);J.line='';jlog(j,'Unduh selesai. Merender ke 9:16 '+(q720?'720p':'1080p')+' (layout: '+((cfg||{}).layout||'-')+') ...');
+  /* Voiceover (suara Ardi): ganti audio asli dengan narasi TTS. */
+  const voText=cfg&&typeof cfg.vo==='string'?cfg.vo.trim().replace(/\s+/g,' ').slice(0,2000):'';
+  if(voText){jlog(j,'Membuat voiceover (suara Ardi)...');
+   try{const mp3=await edgeSpeak(voText,'ardi',cfg.vorate);voFile=path.join(OUT,'vo_'+j+'.mp3');fs.writeFileSync(voFile,mp3)}
+   catch(e){throw new Error('Gagal membuat voiceover: '+String(e.message||e).slice(0,120))}}
   let fc=wmOn(cfg)?wmGraph(cfg,graph(cfg||{})):graph(cfg||{});if(q720)fc=fc.replace(/\[v\]$/,'[vf]')+';[vf]scale=720:1280[v]';if(cfg&&cfg.aud==='cepat')fc=fc.replace(/\[v\]$/,'[vf]')+';[vf]setpts=PTS/1.05[v]';
-  const mute=!!(cfg&&(cfg.mute||cfg.aud==='bisu')),cepat=!!(cfg&&cfg.aud==='cepat'&&!mute),eo=encOpt(cfg||{});if(mute){const bi=eo.indexOf('-b:a');if(bi>=0)eo.splice(bi,2)}
+  const useVo=!!voFile;
+  if(useVo)fc+=';['+(wmOn(cfg)?2:1)+':a]apad=whole_dur='+T+',atrim=0:'+T+'[aout]';
+  const mute=!useVo&&!!(cfg&&(cfg.mute||cfg.aud==='bisu')),cepat=!useVo&&!!(cfg&&cfg.aud==='cepat'&&!mute),eo=encOpt(cfg||{});if(mute){const bi=eo.indexOf('-b:a');if(bi>=0)eo.splice(bi,2)}
+  if(useVo)jlog(j,'Voiceover aktif (suara Ardi), audio asli diganti narasi.');
   if(mute||cepat||(cfg&&cfg.flip))jlog(j,'Mode aman hak cipta: '+[cepat?'audio cepat 1.05x':null,mute?'audio dibisukan':null,cfg&&cfg.flip?'video dicerminkan':null].filter(Boolean).join(' + '));
-  await runp(j,'ffmpeg',['-y','-nostats','-progress','pipe:1','-i',v,...(wmOn(cfg)?['-i',wmFile(cfg)]:[]),'-filter_complex',fc,'-map','[v]',...(!mute?['-map','0:a?']:[]),'-c:v','libx264','-preset','veryfast',...eo,'-pix_fmt','yuv420p',...(mute?['-an']:['-c:a','aac',...(cepat?['-af','atempo=1.05']:[])]),'-movflags','+faststart',o],(l,isErr)=>{
+  await runp(j,'ffmpeg',['-y','-nostats','-progress','pipe:1','-i',v,...(wmOn(cfg)?['-i',wmFile(cfg)]:[]),...(useVo?['-i',voFile]:[]),'-filter_complex',fc,'-map','[v]',...(!mute&&!useVo?['-map','0:a?']:[]),...(useVo?['-map','[aout]']:[]),'-c:v','libx264','-preset','veryfast',...eo,'-pix_fmt','yuv420p',...(mute?['-an']:['-c:a','aac',...(cepat?['-af','atempo=1.05']:[])]),'-movflags','+faststart',o],(l,isErr)=>{
    if(isErr)return;let m;
    if(m=l.match(/^out_time_(?:us|ms)=(\d+)/)){const sec=+m[1]/1e6;J.pct=Math.max(J.pct,Math.min(99,Math.round(45+55*Math.min(1,sec/T))));J.line='Render '+sec.toFixed(1)+'s / '+T+'s'+(J.speed?' - kecepatan '+J.speed:'');J.last=Date.now()}
    else if(m=l.match(/^speed=\s*(\S+)/)){J.speed=m[1];J.last=Date.now()}});
   if(cfg&&cfg.cover)await mkCover(j,J,v,cfg,T);
   try{fs.unlinkSync(v)}catch(x){}
+  if(voFile)try{fs.unlinkSync(voFile)}catch(x){}
   if(J.status==='cancelled')return;
   J.status='done';J.pct=100;J.line='';J.file='/out/clip_'+j+'.mp4';DIAG.counts.renderOk++;
   try{app.locals.notifyRender&&app.locals.notifyRender(q,J.file)}catch(x){}
   jlog(j,J.warn?'Selesai, tapi TANPA subtitle (lihat peringatan).':'Selesai. File siap diunduh.');if(J.warn)errlog.job(j,'render-warn',{url,start:s0(start),end:s0(end),cfg})
- }catch(x){try{fs.unlinkSync(v)}catch(y){}if(J.status!=='cancelled'){J.status='error';J.error=x.message;jlog(j,'GAGAL: '+x.message);DIAG.counts.renderErr++;diagJob('render',J,{start:s0(start),end:s0(end)});errlog.job(j,'render',{url,start:s0(start),end:s0(end),cfg})}}})()});
+ }catch(x){try{fs.unlinkSync(v)}catch(y){}if(voFile)try{fs.unlinkSync(voFile)}catch(y){}if(J.status!=='cancelled'){J.status='error';J.error=x.message;jlog(j,'GAGAL: '+x.message);DIAG.counts.renderErr++;diagJob('render',J,{start:s0(start),end:s0(end)});errlog.job(j,'render',{url,start:s0(start),end:s0(end),cfg})}}})()});
 app.post('/api/preview',(q,r)=>{const{url,start,end}=q.body;if(!upGet(url)&&!okUrl(url))return r.status(400).json({error:'URL tidak valid'});
  const j=id();jobs[j]=mkjob();jobs[j].url=url;r.json({id:j});
  (async()=>{const J=jobs[j],v=path.join(OUT,'p_'+j+'.mp4');try{
