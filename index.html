@@ -358,6 +358,13 @@ $("#ytclrh").onclick=()=>{ytHistSet([]);ytPaintHist()};
 $("#ytpl-liked").onclick=()=>{st.yttab="liked";ui();ytLoad("liked")};
 $("#ytpl-wl-card").onclick=()=>{st.yttab="watchlater";ui();ytLoadWL()};
 document.querySelector('.chips[data-k="lang"]').addEventListener("click",()=>setTimeout(()=>{$("#ytq").placeholder=t().ytsearch},0));
+/* Gambar ulang paksa saat kembali ke halaman: setelah video YouTube
+   fullscreen lalu pindah ke aplikasi YouTube dan kembali, Chrome Android
+   kadang membiarkan tampilan halaman rusak (tile grafis korup). */
+function ytRepaint(){const b=document.body,d=b.style.display;b.style.display='none';void b.offsetHeight;b.style.display=d}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)setTimeout(ytRepaint,60)});
+window.addEventListener('pageshow',()=>setTimeout(ytRepaint,60));
+document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement)setTimeout(ytRepaint,60)});
 ytRefresh();ui();
 })();</script><script id="sharejs">(()=>{
 /* Web Share Target: link YouTube yang dibagikan dari aplikasi YouTube dibuka
