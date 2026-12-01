@@ -3103,4 +3103,116 @@ try{
 }catch(e){/* redesign6 gagal: halaman tetap jalan dengan struktur lama */}
 })();</script>
 
+<style id="redesign7">
+/* ===== Redesign 7 (1 Des 2026): finishing UI/UX — Contoh Video rapi +
+   polish visual ala Linear SaaS + responsif HP.
+   Lapisan ADDITIVE di akhir file (setelah redesign6js): tidak ada id,
+   handler, API, endpoint, atau fitur lama yang diubah. Semua JS di dalam
+   try/catch. Mengikuti variabel tema (--bg/--card/--card2/--ink/--mu/
+   --ln/--ac/--rad/--brad) supaya keempat tema tetap benar. */
+
+/* --- A. Contoh Video: judul per video + kartu seragam --- */
+/* #contoh-box dipindah keluar dari <header> (lihat redesign7js) supaya
+   terlihat; anchor #contoh-box tidak tertutup nav sticky. */
+#contoh-box{scroll-margin-top:76px}
+/* Slide jadi kolom (video di atas, judul di bawah), rata tengah. */
+#contoh-box .ci{flex-direction:column;align-items:center}
+#contoh-box .ci video{width:min(230px,72%)}
+.r7-ctitle{font-size:13px;font-weight:700;color:var(--ink);margin:10px 0 0;text-align:center;line-height:1.4}
+.r7-ctitle small{display:block;font-size:12px;font-weight:400;color:var(--mu);margin-top:2px}
+/* Panel contoh: padding konsisten, tombol Review nyaman disentuh. */
+#contoh-box .cp{padding:16px 12px 14px!important}
+#contoh-box .cd{margin-top:14px}
+#contoh-box .cb{min-height:44px}
+/* Desktop >=1024px: grid 3 kolom — semua video terlihat sekaligus,
+   ukuran seragam, jarak konsisten; dot disembunyikan (tidak ada scroll). */
+@media(min-width:1024px){
+  #contoh-box .cs{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;overflow:visible;scroll-snap-type:none;padding:6px 10px 0}
+  #contoh-box .ci{flex:none;scroll-snap-align:none}
+  #contoh-box .ci video{width:100%;max-width:240px}
+  #contoh-box .cd{display:none!important}
+}
+
+/* --- B. Polish visual ala Linear SaaS --- */
+/* Judul section konsisten: 16px, tebal, jarak bawah seragam. */
+section>h2{font-size:16px!important;font-weight:700!important;letter-spacing:-.01em;margin:0 0 14px!important}
+/* Hero lebih datar: glow radial dan strip diagonal dikurangi. */
+#r3hero::before{opacity:.18!important}
+#r3hero::after{opacity:.10!important}
+/* Tombol pilihan (chips) nyaman disentuh: min 44px (kecuali tombol bahasa). */
+.chips[data-k]:not([data-k="lang"]) button{min-height:44px}
+
+/* --- C. Responsif HP: tegaskan tidak ada overflow horizontal --- */
+html,body{overflow-x:hidden}
+@media (prefers-reduced-motion:reduce){#r3hero::before,#r3hero::after{animation:none}}
+</style>
+
+<script id="redesign7js">(()=>{/* Redesign 7 (1 Des 2026): finishing UI/UX —
+   judul per video di Contoh + polish. Hanya menambah elemen; tidak ada
+   id, handler, API, endpoint, atau fitur lama yang diubah. Semua
+   dibungkus try/catch agar halaman tidak pernah rusak karenanya. */
+const $=s=>document.querySelector(s);
+try{
+  /* 0) i18n judul contoh (ID + EN). */
+  Object.assign(T.id,{r7ex1:"Contoh 1",r7ex2:"Contoh 2",r7ex3:"Contoh 3"});
+  Object.assign(T.en,{r7ex1:"Example 1",r7ex2:"Example 2",r7ex3:"Example 3"});
+  const keys=["r7ex1","r7ex2","r7ex3"];
+  const lang=()=>{try{return c.lang||"id"}catch(e){return "id"}};
+  /* 0) #contoh-box dibuat contoh.js di dalam <header>, padahal header
+     disembunyikan redesign5 (desktop >=1024px) dan redesign6 (HP) —
+     jadi bagian Contoh tidak terlihat sama sekali di mana pun.
+     Pindahkan ke .w, tepat setelah hero (#r3hero), supaya terlihat.
+     ID, tombol Review, dan handler tetap sama (contoh.js memakai
+     closure, bukan parent). */
+  const moveBox=()=>{
+    const b=$('#contoh-box');if(!b)return false;
+    if(b.parentElement&&b.parentElement.tagName==='HEADER'){
+      const hero=$('#r3hero');
+      if(hero&&hero.parentNode){hero.parentNode.insertBefore(b,hero.nextSibling);}
+      else{const w=document.querySelector('.w');if(w)w.appendChild(b);}
+    }
+    return true;
+  };
+  if(!moveBox()){
+    const mo=new MutationObserver(()=>{if(moveBox())mo.disconnect();});
+    mo.observe(document.body,{childList:true,subtree:true});
+  }
+  /* 1) Tambah judul di bawah tiap video contoh. #contoh-box dibuat
+     contoh.js saat load, tapi slide (.ci) baru dibuat saat panel Review
+     pertama dibuka — jadi tunggu lewat MutationObserver. Judul memakai
+     <span data-t> supaya ui() bawaan ikut menerjemahkannya; subjudul
+     di <small> terpisah supaya tidak tertimpa ui(). paint() tidak
+     memanggil ui() (menghindari loop observer). */
+  const paint=box=>{
+    if(!box)return;
+    box.querySelectorAll('.ci').forEach((slide,i)=>{
+      if(slide.querySelector('.r7-ctitle'))return;
+      if(!slide.querySelector('video'))return;
+      const key=keys[i]||keys[0];
+      const d=document.createElement('div');d.className='r7-ctitle';
+      const sp=document.createElement('span');sp.setAttribute('data-t',key);
+      sp.textContent=(T[lang()]&&T[lang()][key])||T.id[key]||('Contoh '+(i+1));
+      const sm=document.createElement('small');sm.textContent='9:16 \u00b7 caption + watermark';
+      d.appendChild(sp);d.appendChild(sm);slide.appendChild(d);
+    });
+  };
+  const observeBox=box=>{
+    if(box.querySelector('.ci'))paint(box);
+    new MutationObserver(()=>{const b=$('#contoh-box');if(b)paint(b);}).observe(box,{childList:true,subtree:true});
+  };
+  const box=$('#contoh-box');
+  if(box){observeBox(box);}
+  else{
+    const mo=new MutationObserver(()=>{
+      const b=$('#contoh-box');
+      if(b){mo.disconnect();observeBox(b);}
+    });
+    mo.observe(document.body,{childList:true,subtree:true});
+  }
+  /* 2) Saat bahasa diganti, judul ikut diterjemahkan lewat ui() bawaan
+     (data-t); panggil paint lagi untuk jaga-jaga. */
+  document.addEventListener('click',e=>{if(e.target.closest&&e.target.closest('.chips[data-k="lang"]'))setTimeout(()=>{const b=$('#contoh-box');if(b)paint(b);},80);});
+}catch(e){/* redesign7 gagal: halaman tetap jalan dengan struktur lama */}
+})();</script>
+
 </body></html>
