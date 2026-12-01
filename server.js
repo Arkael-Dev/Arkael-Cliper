@@ -1,4 +1,4 @@
-const express=require('express'),{execFile}=require('child_process'),fs=require('fs'),path=require('path'),crypto=require('crypto');
+const express=require('express'),{execFile,spawn}=require('child_process'),fs=require('fs'),path=require('path'),crypto=require('crypto');
 try{require('dns').setDefaultResultOrder('ipv4first');require('net').setDefaultAutoSelectFamily&&require('net').setDefaultAutoSelectFamily(false)}catch(e){}
 process.on('uncaughtException',e=>console.log('[uncaught]',String(e&&e.stack||e).slice(0,400)));process.on('unhandledRejection',e=>console.log('[unhandled]',String(e&&e.stack||e).slice(0,400)));
 const app=express(),OUT=path.join(__dirname,'out'),jobs={};
@@ -12,7 +12,19 @@ require('./pay')(app,jobs);require('./trend')(app);const errlog=require('./errlo
 const RC=(()=>{try{return require('child_process').execFileSync('yt-dlp',['--help'],{encoding:'utf8',maxBuffer:1<<26}).includes('--remote-components')}catch(e){return false}})();
 const ytJs=a=>process.env.YTDLP_JS?['--js-runtimes','node',...(RC?['--remote-components','ejs:github']:[]),...a]:a;
 const NICE=(()=>{try{require('child_process').execFileSync('nice',['-n','0','true']);return true}catch(e){return false}})();const nz=(c,a)=>NICE?['nice',['-n','15',c,...a]]:[c,a];
-const sh=(c,a)=>new Promise((ok,no)=>execFile(...nz(c,c==='yt-dlp'?ytJs(a):a),{maxBuffer:1<<28,timeout:600000},(e,o,s)=>e?no(new Error((s||e.message).slice(-400))):ok(o)));
+/*bunuh seluruh pohon proses: yt-dlp membawa anak (runtime JS node, helper remote-component).
+  execFile/spawn biasa hanya membunuh anak langsung, sisanya jadi yatim dan menggantung server.*/
+const killTree=p=>{if(!p||!p.pid)return;try{process.kill(-p.pid,'SIGKILL')}catch(e){try{p.kill('SIGKILL')}catch(_){}}try{p.kill('SIGKILL')}catch(_){}};
+/*execFile mengabaikan detached (Node 24): anak tetap di grup induk sehingga bunuh-grup
+  tak jalan. sh() memakai spawn langsung supaya detached:true benar-benar membuat grup sendiri.*/
+const sh=(c,a,timeout)=>new Promise((ok,no)=>{let done=false;const ms=timeout||600000;let out='',err='';
+ let child;try{child=spawn(...nz(c,c==='yt-dlp'?ytJs(a):a),{detached:true})}catch(e){return no(e)}
+ const finish=e=>{if(done)return;done=true;clearTimeout(t);if(e){killTree(child);no(new Error((err||e.message).slice(-400)))}else ok(out)};
+ child.stdout.on('data',d=>{if(done)return;out+=d;if(out.length>(1<<28)){killTree(child);finish(new Error('maxBuffer exceeded'))}});
+ child.stderr.on('data',d=>{if(done)return;err+=d;if(err.length>(1<<28)){killTree(child);finish(new Error('maxBuffer exceeded'))}});
+ child.on('error',e=>finish(e));
+ child.on('close',code=>finish(code===0?null:new Error('exit '+code)));
+ const t=setTimeout(()=>{if(done)return;done=true;killTree(child);no(new Error('Timeout: '+c+' tidak merespons dalam '+Math.round(ms/1000)+' detik'))},ms)});
 const okUrl=u=>{try{const x=new URL(u);return /^https?:$/.test(x.protocol)&&/(^|\.)(youtube\.com|youtu\.be|twitch\.tv|drive\.google\.com)$/.test(x.hostname)}catch(e){return false}},id=()=>Math.random().toString(36).slice(2,9);
 const mm=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
 const PN={tiktok:'TikTok',reels:'Instagram Reels',shorts:'YouTube Shorts',long:'YouTube'};
@@ -147,7 +159,8 @@ app.post('/api/analyze',async(q,r)=>{try{
   for(const w of words){cur2.push(w);if(cur2.length>=14||/[.!?]$/.test(w.w)){lines.push(cur2);cur2=[]}}
   if(cur2.length)lines.push(cur2);
   tr=lines.map(c=>'['+mm(c[0].t0)+'] '+c.map(x=>x.w).join(' ')).join('\n')}
- else{info=JSON.parse(await sh('yt-dlp',['-J','--no-playlist','--',url]));
+ else{let raw;try{raw=await sh('yt-dlp',['-J','--no-playlist','--',url],120000)}catch(e){throw new Error('Gagal mengambil info video: '+String(e.message||e).slice(0,150))}
+  try{info=JSON.parse(raw)}catch(e){throw new Error('Gagal mengambil info video: format jawaban YouTube tidak dikenal.')}
   const f='s_'+id();
   try{await sh('yt-dlp',['--skip-download','--write-subs','--write-auto-subs','--sub-langs','id.*,en.*','--sub-format','vtt','--no-playlist','-o',path.join(OUT,f),'--',url])}catch(e){}
   const fs_=fs.readdirSync(OUT).filter(x=>x.startsWith(f)),sf=fs_.find(x=>x.endsWith('.vtt'));
@@ -202,7 +215,7 @@ app.post('/api/render_old',(q,r)=>{const{url,start,end,cfg}=q.body;if(!okUrl(url
   await sh('ffmpeg',['-y','-i',v,'-filter_complex',graph(cfg),'-map','[v]','-map','0:a?','-c:v','libx264','-preset','veryfast','-crf','23','-pix_fmt','yuv420p','-c:a','aac','-movflags','+faststart',o]);
   fs.unlinkSync(v);jobs[j]={status:'done',file:'/out/clip_'+j+'.mp4'}}catch(x){jobs[j]={status:'error',error:x.message}}})()});
 app.get('/api/job/:id',(q,r)=>r.json(jobs[q.params.id]||{status:'error',error:'job tidak ada'}));
-/*prog*/const{spawn}=require('child_process');
+/*prog*/
 const s0=x=>Math.floor(+x)||0;
 const mkjob=()=>({status:'run',stage:'',pct:0,log:[],full:[],line:'',last:Date.now(),t0:Date.now()});
 function jlog(j,t){const J=jobs[j];if(!J)return;const t0=String(t);t=String(t).replace(/\s+/g,' ').trim().slice(0,150);if(!t)return;J.log.push(t);if(J.log.length>60)J.log.shift();J.last=Date.now();fl(J,t0.replace(/\s+/g,' ').trim().slice(0,600))}
@@ -210,8 +223,8 @@ function fl(J,t){if(!J||!J.full||!t)return;J.full.push(new Date().toISOString().
 const splitL=cb=>{let b='';return d=>{b+=d;const a=b.split(/[\r\n]+/);b=a.pop();a.forEach(cb)}};
 function runp0(j,cmd,args,onLine){return new Promise((ok,no)=>{
  const A=cmd==='yt-dlp'?ytJs(args):args;
- let err='',p;try{p=spawn(...nz(cmd,A))}catch(x){return no(x)}
- const kill=setTimeout(()=>{jlog(j,'Batas waktu 60 menit, proses dihentikan');p.kill('SIGKILL')},3600000);
+ let err='',p;try{p=spawn(...nz(cmd,A),{detached:true})}catch(x){return no(x)}
+ const kill=setTimeout(()=>{jlog(j,'Batas waktu 60 menit, proses dihentikan');killTree(p)},3600000);
  p.stdout.on('data',splitL(l=>onLine(l,0)));
  p.stderr.on('data',splitL(l=>{if(!/^\s*(frame|size)=|\d+(\.\d+)?%/.test(l)){err=(err+'\n'+l).slice(-500);fl(jobs[j],'['+cmd+'] '+String(l).replace(/\s+/g,' ').trim().slice(0,600))}onLine(l,1)}));
  p.on('error',x=>{clearTimeout(kill);no(x)});
