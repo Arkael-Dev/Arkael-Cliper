@@ -111,28 +111,33 @@ function vtt(t){const o=[];let last='';for(const blk of t.split(/\n\n+/)){const 
   if((FU[ip]||0)>=(+process.env.FREE_PER_IP||3))throw new Error('Jatah kunci gratis kamu hari ini habis ('+(+process.env.FREE_PER_IP||3)+'x). Coba besok atau pakai API key sendiri.');
   FU[ip]=(FU[ip]||0)+1;FT.n++},
 /*router-pribadi: gabung semua key gratis jadi 1 jalur fallback.
- Urutan: Gemini (terjemahan ID terbaik) -> Pollinations -> OpenAI (berbayar, pakai saldo OpenAI).
+ Urutan: Gemini (terjemahan ID terbaik) -> OpenRouter (model gratis $0) -> Pollinations -> OpenAI (berbayar, pakai saldo OpenAI).
  Semua OpenAI-compatible, tanpa Docker / tanpa service baru, supaya VPS murah tetap ringan.
  Env: GEMINI_KEYS / GEMINI_KEY (sudah ada), POLLINATIONS_KEY (WAJIB key — anonim dites 1 Des 2026:
  cuma 'hi' yang lolos, prompt asli 401 'A valid API key is required'; kalau ada key, pakai
  POLLINATIONS_MODEL default z-ai/glm-5.3-flash),
  OPENAI_API_KEY (berbayar - OpenAI tidak ada tier gratis untuk API, perlu saldo di platform.openai.com),
  OPENAI_MODEL default gpt-4o-mini (paling hemat), POLLINATIONS_MODEL, ROUTER_TIMEOUT_MS (default 20000).
+ OPENROUTER_API_KEY (gratis - buat di openrouter.ai/keys; model gratis $0, ada batas harian),
+ OPENROUTER_MODEL default nvidia/nemotron-3-ultra-550b-a55b:free, OPENROUTER_MODEL_2 default
+ baidu/ernie-5.5-flash-preview:free (fallback gratis).
  Key JANGAN dikirim lewat chat — isi langsung di VPS lewat .env / systemd Environment. */
  pollKey=()=>String(process.env.POLLINATIONS_KEY||process.env.POLLINATIONS_API_KEY||'').trim(),
+ openrouterKey=()=>String(process.env.OPENROUTER_API_KEY||process.env.OPENROUTER_KEY||'').trim(),
  openaiKeys=()=>{const e=process.env;return[...String(e.OPENAI_KEYS||'').split(','),e.OPENAI_API_KEY,e.OPENAI_KEY].map(x=>String(x||'').trim()).filter((x,i,a)=>x&&a.indexOf(x)===i)},
- routerStatus=()=>({gemini:freeKeys().length,pollinations:!!pollKey(),openai:openaiKeys().length,models:{gemini:freeModel(),pollinations:process.env.POLLINATIONS_MODEL||'z-ai/glm-5.3-flash',openai:process.env.OPENAI_MODEL||'gpt-4o-mini'}}),
+ routerStatus=()=>({gemini:freeKeys().length,pollinations:!!pollKey(),openrouter:!!openrouterKey(),openai:openaiKeys().length,models:{gemini:freeModel(),pollinations:process.env.POLLINATIONS_MODEL||'z-ai/glm-5.3-flash',openrouter:process.env.OPENROUTER_MODEL||'nvidia/nemotron-3-ultra-550b-a55b:free',openai:process.env.OPENAI_MODEL||'gpt-4o-mini'}}),
  aiOA=async(base,key,model,prompt)=>{const u=String(base).replace(/\/+$/,'')+'/chat/completions',h={'Content-Type':'application/json'};if(key)h.Authorization='Bearer '+key;const r=await fetch(u,{method:'POST',headers:h,body:JSON.stringify({model,messages:[{role:'user',content:prompt}]}),signal:AbortSignal.timeout(+(process.env.ROUTER_TIMEOUT_MS||20000))}),j=await r.json().catch(()=>({}));if(!r.ok)throw new Error('HTTP '+r.status+' '+JSON.stringify(j.error||j).slice(0,200));const t=j&&j.choices&&j.choices[0]&&j.choices[0].message&&j.choices[0].message.content;if(!t)throw new Error('Router: jawaban kosong dari '+base);return t},
  aiRouter=async (prompt,json=true)=>{let last=null;const retryable=/429|403|401|quota|RESOURCE_EXHAUSTED|API key|UNAVAILABLE|503|500|502|504|timeout|kosong/i;
   for(let i=0;i<freeKeys().length;i++){try{return{via:'gemini',text:await ai('gemini',freeKeys()[i],freeModel(),prompt,undefined,json)}}catch(e){last=e;console.log('[router] gemini #'+(i+1)+' gagal: '+String(e.message).slice(0,100));if(!retryable.test(String(e.message)))break}}
+  if(openrouterKey()){const orModels=[process.env.OPENROUTER_MODEL||'nvidia/nemotron-3-ultra-550b-a55b:free',process.env.OPENROUTER_MODEL_2||'baidu/ernie-5.5-flash-preview:free'].filter((m,i,a)=>m&&a.indexOf(m)===i);for(const m of orModels){try{return{via:'openrouter',text:await aiOA('https://openrouter.ai/api/v1',openrouterKey(),m,prompt)}}catch(e){last=e;console.log('[router] openrouter '+m+' gagal: '+String(e.message).slice(0,100));if(!retryable.test(String(e.message)))break}}}
   if(pollKey()){try{return{via:'pollinations',text:await aiOA('https://gen.pollinations.ai/v1',pollKey(),process.env.POLLINATIONS_MODEL||'z-ai/glm-5.3-flash',prompt)}}catch(e){last=e;console.log('[router] pollinations gagal: '+String(e.message).slice(0,100))}}
   for(let i=0;i<openaiKeys().length;i++){try{return{via:'openai',text:await aiOA('https://api.openai.com/v1',openaiKeys()[i],process.env.OPENAI_MODEL||'gpt-4o-mini',prompt)}}catch(e){last=e;console.log('[router] openai #'+(i+1)+' gagal: '+String(e.message).slice(0,100));if(!retryable.test(String(e.message)))break}}
   throw last||new Error('Router: tidak ada provider gratis yang tersedia')},
  aiX=async(p,key,model,prompt,base,json=true)=>{if(!isFree(key))return ai(p==='arkael'?'custom':p,key,model,prompt,p==='arkael'?'https://arkaelcliper.us.ci/v1':base,json);try{return(await aiRouter(prompt,json)).text}catch(e){throw new Error('Kunci gratis sedang sibuk. Coba lagi sebentar atau pakai API key sendiri.')}};
-app.get('/api/free-ai',(q,r)=>r.json({on:freeKeys().length>0||!!pollKey()||openaiKeys().length>0,per:+process.env.FREE_PER_IP||3,router:routerStatus()}));
+app.get('/api/free-ai',(q,r)=>r.json({on:freeKeys().length>0||!!pollKey()||!!openrouterKey()||openaiKeys().length>0,per:+process.env.FREE_PER_IP||3,router:routerStatus()}));
 app.get('/api/router-status',(q,r)=>r.json(routerStatus()));
 /*ArkaelRouter: endpoint OpenAI-compatible di https://arkaelcliper.us.ci/v1
- Nama di luar: Arkael AI / ArkaelRouter. Di dalam: aiRouter() (Gemini -> Pollinations -> OpenAI).
+ Nama di luar: Arkael AI / ArkaelRouter. Di dalam: aiRouter() (Gemini -> OpenRouter gratis -> Pollinations -> OpenAI).
  Pakai di Cursor / Cline / OpenCode: base_url https://arkaelcliper.us.ci/v1, model arkael-ai.
  Keamanan: urutan cek key — 1) ARKAEL_ROUTER_KEY (dev, tanpa batas), 2) API Key Pro pembeli
  (arkael-..., dicek ke data/orders.json via app.locals.proKey, masa berlaku = paket, paket 1 klip
