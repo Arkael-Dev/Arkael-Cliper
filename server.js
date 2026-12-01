@@ -435,8 +435,13 @@ app.post('/api/preview',(q,r)=>{const{url,start,end}=q.body;if(!upGet(url)&&!okU
   const s=Math.max(0,Math.floor(+start)),e=Math.max(s+3,Math.ceil(+end)),T=e-s;J.ps=s;
   J.stage='preview';jlog(j,'Mengambil pratinjau '+mm(s)+' - '+mm(e)+' (kualitas rendah) ...');
   const up0=upGet(url);
-  if(up0)await runp(j,'ffmpeg',['-y','-v','error','-i',up0.file,'-ss',String(s),'-t',String(T),'-vf','scale=-2:480','-c:v','libx264','-preset','veryfast','-crf','28','-c:a','aac',v],()=>{J.last=Date.now()});
-  else await runp(j,'yt-dlp',['--no-playlist','--newline','--download-sections',`*${s}-${e}`,'-f','b[height<=480]/bv*[height<=480]+ba/b','--merge-output-format','mp4','--force-keyframes-at-cuts','-o',v,'--',url],dlh(j,0,99,T));
+  if(up0)await runp(j,'ffmpeg',['-y','-v','error','-i',up0.file,'-ss',String(s),'-t',String(T),'-vf','scale=-2:480','-c:v','libx264','-preset','veryfast','-crf','28','-c:a','aac','-movflags','+faststart',v],()=>{J.last=Date.now()});
+  else{await runp(j,'yt-dlp',['--no-playlist','--newline','--download-sections',`*${s}-${e}`,'-f','b[height<=480]/bv*[height<=480]+ba/b','--merge-output-format','mp4','--force-keyframes-at-cuts','-o',v,'--',url],dlh(j,0,99,T));
+   /* faststart: tanpa ini moov ada di akhir file — browser tahu durasi tapi
+      frame pertama lama muncul di koneksi lambat (pratinjau hitam 0:00).
+      Pindah moov ke depan dengan remux cepat tanpa re-encode; kalau remux
+      gagal, pakai file asli (tidak ada regresi). */
+   try{const vf=v+'.fast.mp4';await runp(j,'ffmpeg',['-y','-v','error','-i',v,'-c','copy','-movflags','+faststart',vf],()=>{J.last=Date.now()});fs.renameSync(vf,v);}catch(x){try{fs.unlinkSync(v+'.fast.mp4')}catch(y){}}}
   J.status='done';J.pct=100;J.file='/out/p_'+j+'.mp4';jlog(j,'Pratinjau siap.')
  }catch(x){J.status='error';J.error=x.message;jlog(j,'GAGAL: '+x.message);DIAG.counts.previewErr++;diagJob('preview',J,{start:s0(start),end:s0(end)});errlog.job(j,'preview',{url,start:s0(start),end:s0(end)})}})()});
 /*fitur 2: kata caption untuk pratinjau (tanpa terjemahan — pratinjau tampilkan teks asli, render yang menerjemahkan)*/
