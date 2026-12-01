@@ -122,7 +122,7 @@ const ingatkan=id=>setTimeout(()=>{const o=O[id];if(!o||o.st!=='pending')return;
 const mkOrder=(k,ct,chat,m0)=>{const m=okM(m0)?m0:'gopay';const P=PLANS[k],used=new Set(live().map(o=>o.amt)),free=[];for(let n=1;n<=99;n++)if(!used.has(P.p+n))free.push(P.p+n);if(!free.length)return null;
  const amt=free[crypto.randomInt(free.length)],id='ac'+Date.now().toString(36)+crypto.randomBytes(4).toString('hex');
  O[id]={st:'pending',t:Date.now(),amt,plan:k,ct,chat,m,qr:dyn(amt,m)};save();ingatkan(id);return{id,amt}};
-const KB=()=>({inline_keyboard:Object.entries(PLANS).map(([k,v])=>[{text:'🛒 '+v.n+' · '+rp(v.p),callback_data:'p:'+k}])});
+const KB=()=>({inline_keyboard:[...Object.entries(PLANS).map(([k,v])=>[{text:'🛒 '+v.n+' · '+rp(v.p),callback_data:'p:'+k}]),[{text:'Beli AI murah (KamiHub)',url:'https://kamihub.us.ci/kamihub/index.html'}]]});
 /*grup*/const PF=path.join(DIR,'promo.json');let PM={chats:{}};try{PM=JSON.parse(fs.readFileSync(PF,'utf8'));PM.chats=PM.chats||{}}catch(e){}
 const savePM=()=>{try{fs.mkdirSync(DIR,{recursive:true});fs.writeFileSync(PF,JSON.stringify(PM))}catch(e){}};
 const botU=()=>BOTU||E.TG_BOT||'arkaelcliper_bot',PJ=()=>Math.max(1,+E.PROMO_JAM||12)*36e5;
@@ -323,7 +323,7 @@ module.exports=function(app,jobs){
  /* jatah gratis hangus kalau render macet/restart: pemakaian gratis terakhir tercatat dengan job-nya; kalau job itu sudah tidak ada (server restart) atau gagal, kembalikan jatahnya saat dicek */
  const freeLive=(q,id)=>{if(freeLeft(q,id))return true;const rec=FR.d[id];
   if(rec&&typeof rec==='object'&&rec.job){const J=jobs[rec.job];
-   if(!J||J.status==='error'){unFree(id,iph(q));PD.freeRefund++;return freeLeft(q,id)}}
+   if(!J||J.status==='error'||J.status==='cancelled'){unFree(id,iph(q));PD.freeRefund++;return freeLeft(q,id)}}
   return false};
  app.get('/api/me',(q,r)=>{r.setHeader('Cache-Control','no-store');site(q);const o=ON&&access(q),dv=isDev(q),id=ON&&!dv?devId(q,r):'';
   r.json({pay:ON,dev:dv,free:!!(ON&&!dv&&!o&&freeLive(q,id)),tg:E.TG_USER||'arqzey',access:o?{plan:PLANS[o.plan].n,exp:o.exp,left:PLANS[o.plan].clips?o.left:null}:null,
@@ -331,6 +331,8 @@ module.exports=function(app,jobs){
  /*Akses Pro: API key berbayar untuk ArkaelRouter (/v1). Key dibuat di settle(), masa berlaku = paket.
   Paket 1 klip: maks 20 panggilan API. Paket lain: tanpa batas jumlah selama masa aktif, maks 30/menit per key.*/
  app.locals.proKey=k=>{const o=byApiKey(k);if(!o)return null;if(!lim('pro:'+k,30))return{limited:'rate'};if(PLANS[o.plan].clips&&(o.apiUsed||0)>=20)return{limited:'quota'};o.apiUsed=(o.apiUsed||0)+1;save();return{order:o}};
+ /*chat agent: token berbayar boleh chat 20x/hari, developer tanpa batas (server.js /api/chat)*/
+ app.locals.chatAuth=q=>{const o=access(q);return{dev:isDev(q),paid:!!o}};
  /*fitur 5: helper notifikasi Telegram render selesai untuk server.js*/
  app.locals.notifyRender=(q,file)=>{try{
   let o=q._order||null;
@@ -429,7 +431,7 @@ module.exports=function(app,jobs){
  const refund=(o,j)=>{let k=0;const iv=setInterval(()=>{const J=jobs[j];
   if(!J){o.left++;save();PD.tokenRefund++;return clearInterval(iv)}
   if(++k>360){o.left++;save();PD.tokenRefund++;return clearInterval(iv)}
-  if(J.status==='error'){o.left++;save();PD.tokenRefund++;clearInterval(iv)}else if(J.status==='done')clearInterval(iv)},5000)};
+  if(J.status==='error'||J.status==='cancelled'){o.left++;save();PD.tokenRefund++;clearInterval(iv)}else if(J.status==='done')clearInterval(iv)},5000)};
  app.use(['/api/render','/api/render_old'],(q,r,n)=>{
   if(q.method!=='POST'||isDev(q))return n();
   const o=access(q);
@@ -441,7 +443,7 @@ module.exports=function(app,jobs){
    r.json=b=>{if(r.statusCode>=400||!b||!b.id)unFree(id,h);else{FR.d[id]={t:Date.now(),job:b.id};saveF();let k=0;const iv=setInterval(()=>{const J=jobs[b.id];
      if(!J){unFree(id,h);PD.freeRefund++;return clearInterval(iv)}
      if(++k>360){unFree(id,h);PD.freeRefund++;return clearInterval(iv)}
-     if(J.status==='error'){unFree(id,h);PD.freeRefund++;clearInterval(iv)}else if(J.status==='done')clearInterval(iv)},5000)}return oj(b)};
+     if(J.status==='error'||J.status==='cancelled'){unFree(id,h);PD.freeRefund++;clearInterval(iv)}else if(J.status==='done')clearInterval(iv)},5000)}return oj(b)};
    return n()}
   if(PLANS[o.plan].clips){o.left--;save();const oj=r.json.bind(r);r.json=b=>{if(b&&b.id)refund(o,b.id);return oj(b)}}
   n()});

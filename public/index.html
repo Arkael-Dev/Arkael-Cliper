@@ -75,6 +75,7 @@ input:focus{outline:0;border-color:var(--ac2);box-shadow:0 0 0 3px #22d3ee33}
 #pg .pgt{display:flex;justify-content:space-between;gap:8px;align-items:center;font-size:13px}
 #pg em{font-style:normal;font-size:12px}
 #pg em.run{color:#34e89e}#pg em.wait{color:#fbbf24}#pg em.stuck{color:#ff5e8a}
+#pgx{flex:none;padding:6px 12px;border-radius:8px;border:1px solid var(--ln,#292c52);background:transparent;color:var(--ink);font:inherit;font-size:12px;font-weight:700;cursor:pointer}
 .pgb{height:14px;margin:8px 0 4px;border-radius:99px;background:#ffffff14;overflow:hidden}
 #pgf{display:block;height:100%;width:0;border-radius:99px;transition:width .6s;background:repeating-linear-gradient(135deg,#ffffff33 0 10px,transparent 10px 20px),linear-gradient(90deg,var(--ac,#a855f7),var(--hot,#ff5e8a),var(--ac2,#22d3ee));background-size:28px 28px,100% 100%;animation:pgmove .8s linear infinite}
 @keyframes pgmove{to{background-position:28px 0,0 0}}
@@ -165,7 +166,7 @@ header{flex-wrap:wrap!important;gap:8px 10px!important}
 <div class="msg"><svg class="lucide" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:16px;height:16px;vertical-align:-3px;margin-right:5px"><path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/></svg> Tips: bagikan video dari aplikasi YouTube ke Arkael Clipper, pencarian klip langsung jalan otomatis.</div>
 <div class="row" style="margin-top:8px"><input id="mt" type="number" min="0" placeholder="Detik / sec (mis. 120)"><button id="lo">Layout ▸</button></div></section>
 <section><h2 data-t="jenis"></h2><div class="chips" data-k="mode"><button data-v="gaming" data-t="mg"></button><button data-v="nocam" data-t="mn"></button><button data-v="podcast" data-t="mp"></button></div><h2 data-t="platf"></h2><div class="chips" data-k="plat"><button data-v="tiktok">TikTok</button><button data-v="reels">Instagram Reels</button><button data-v="shorts">YouTube Shorts</button><button data-v="long" data-t="plong"></button></div></section>
-<section><h2 data-t="ai"></h2><div class="chips" data-k="provider"><button data-v="arkael">Arkael AI</button><button data-v="gemini">Gemini</button><button data-v="openai">ChatGPT</button><button data-v="anthropic">Claude</button><button data-v="openrouter">OpenRouter</button><button data-v="deepseek">DeepSeek</button><button data-v="custom">Custom AI</button></div>
+<section><h2 data-t="ai"></h2><div class="chips" data-k="provider"><button data-v="arkael">Arkael AI</button><button data-v="gemini">Gemini</button><button data-v="openai">ChatGPT</button><button data-v="anthropic">Claude</button><button data-v="openrouter">OpenRouter</button><button data-v="deepseek">DeepSeek</button><button data-v="custom">Custom AI</button></div><div style="margin-top:10px"><a id="kamihub" class="khbtn" href="https://kamihub.us.ci/kamihub/index.html" target="_blank" rel="noopener" data-t="kamihub">Beli AI murah (KamiHub)<svg class="lucide" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:14px;height:14px"><path d="M7 7h10v10"/><path d="M7 17 17 7"/></svg></a></div>
 <input id="base" placeholder="Base URL, contoh https://arkaelcliper.us.ci/v1" hidden>
 <label data-t="key"></label><div class="row"><input id="key" type="password" autocomplete="off"><button id="rev"><svg class="lucide" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:18px;height:18px"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/></svg></button></div>
 <label data-t="model"></label><input id="model" list="dl"><datalist id="dl"></datalist>
@@ -198,7 +199,7 @@ const lsGet=k=>{try{return JSON.parse(localStorage.getItem(k)||"null")}catch(e){
 const saveCur=()=>{if(cur&&url0)lsSet("ac_cur",{url:url0,start:cur.start,end:cur.end})};
 const mm=s=>Math.floor(s/60)+":"+String(Math.floor(s%60)).padStart(2,"0"),esc=s=>String(s??"").replace(/[&<>"]/g,m=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[m]));
 const MSG_OK='<svg class="lucide" viewBox="0 0 24 24" fill="none" stroke="#22c55e" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="width:16px;height:16px;vertical-align:-3px;margin-right:5px"><path d="M20 6 9 17l-5-5"/></svg>';const MSG_WARN='<svg class="lucide" viewBox="0 0 24 24" fill="none" stroke="#f59e0b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:16px;height:16px;vertical-align:-3px;margin-right:5px"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>';const msg=(t,e,ic)=>{const m=$("#msg");m.textContent="";if(ic){const sp=document.createElement("span");sp.innerHTML=ic==="warn"?MSG_WARN:MSG_OK;m.appendChild(sp)}m.appendChild(document.createTextNode(t));m.className="msg"+(e?" err":"")};
-async function api(u,b){const r=await fetch(u,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(b)}),j=await r.json();if(!r.ok)throw new Error(j.error||"Error");if(j.id&&u!=="/api/render"){const isAn=u==="/api/analyze";if(isAn)lsSet("ac_job",{kind:"analyze",id:j.id,url:b.url,ts:Date.now()});const t0=Date.now();for(;;){await new Promise(s=>setTimeout(s,2000));let q;try{q=await(await fetch("/api/job/"+j.id)).json()}catch(e){continue}if(q.status==="done"){if(isAn)lsSet("ac_job",null);return q.result}if(q.status==="error"){if(isAn)lsSet("ac_job",null);throw new Error(q.error)}msg((T[c.lang].busy||"")+" "+Math.round((Date.now()-t0)/1000)+"s")}}return j}
+async function api(u,b){const r=await fetch(u,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(b)}),j=await r.json();if(!r.ok)throw new Error(j.error||"Error");if(j.id&&u!=="/api/render"){const isAn=u==="/api/analyze";if(isAn)lsSet("ac_job",{kind:"analyze",id:j.id,url:b.url,ts:Date.now()});const t0=Date.now();for(;;){await new Promise(s=>setTimeout(s,2000));let q;try{q=await(await fetch("/api/job/"+j.id)).json()}catch(e){continue}if(q.status==="done"){if(isAn)lsSet("ac_job",null);return q.result}if(q.status==="error"){if(isAn)lsSet("ac_job",null);throw new Error(q.error)}if(q.status==="cancelled"){if(isAn)lsSet("ac_job",null);throw new Error(T[c.lang].pgxdone||"Dibatalkan")}msg((T[c.lang].busy||"")+" "+Math.round((Date.now()-t0)/1000)+"s")}}return j}
 const LAY=["circle","split","half","basecam","full","blur","small"],S=$("#src"),sx=S.getContext("2d"),img=new Image();let clips=[],url0="",cur=null;
 $("#th").innerHTML=LAY.map(l=>`<button class="thumb" data-l="${l}"><canvas width="54" height="96" data-l="${l}"></canvas><span></span></button>`).join("");
 function ui(){const t=T[c.lang];document.documentElement.lang=c.lang;
@@ -403,13 +404,13 @@ const m=$('#msg');new MutationObserver(()=>document.body.classList.toggle('busy'
 const $=s=>document.querySelector(s),mk=(t,k,h)=>{const e=document.createElement(t);if(k)e.className=k;if(h!=null)e.innerHTML=h;return e};
 Object.assign(T.id,{play:"Putar",pvh:"Pratinjau & pilih bagian",pvS:"⟦ Mulai di sini",pvE:"Akhir di sini ⟧",pvP:"Putar bagian terpilih",pvK:"Pilih klip ini → Layout",pvB:"◂ 30 dtk",pvF:"30 dtk ▸"});
 Object.assign(T.en,{play:"Play",pvh:"Preview & pick a section",pvS:"⟦ Start here",pvE:"End here ⟧",pvP:"Play selected part",pvK:"Use this clip → Layout",pvB:"◂ 30 s",pvF:"30 s ▸"});
-Object.assign(T.id,{r4done:"Render selesai",r4busy:"Render sedang berjalan, tunggu sampai selesai."});
-Object.assign(T.en,{r4done:"Render done",r4busy:"Render is still running, please wait for it to finish."});
+Object.assign(T.id,{r4done:"Render selesai",r4busy:"Render sedang berjalan, tunggu sampai selesai.",pgx:"Batalkan",pgxdone:"Render dibatalkan."});
+Object.assign(T.en,{r4done:"Render done",r4busy:"Render is still running, please wait for it to finish.",pgx:"Cancel",pgxdone:"Render cancelled."});
 const post=async(u,b)=>{const r=await fetch(u,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(b)}),j=await r.json();if(!r.ok)throw new Error(j.error||"Error");return j};
 const LB=()=>c.lang==="en"?{dl:"Downloading source",rd:"Rendering",pv:"Fetching preview",run:"running",wait:"waiting",stuck:"no activity",el:"elapsed",lost:"Lost connection to server, retrying..."}:{dl:"Mengunduh sumber",rd:"Merender",pv:"Mengambil pratinjau",run:"berjalan",wait:"menunggu",stuck:"tidak ada aktivitas",el:"berjalan",lost:"Koneksi ke server putus, mencoba lagi..."};
 
 /* ---- panel progres ---- */
-const pg=mk("div",null,'<div class="pgt"><b id="pgs"></b><em id="pgd"></em></div><div class="pgb"><i id="pgf"></i></div><div class="pgi"><span id="pgp">0%</span><span id="pge"></span></div><div id="pgn"></div><pre id="pgl"></pre>');
+const pg=mk("div",null,'<div class="pgt"><b id="pgs"></b><em id="pgd"></em><button id="pgx" type="button" hidden></button></div><div class="pgb"><i id="pgf"></i></div><div class="pgi"><span id="pgp">0%</span><span id="pge"></span></div><div id="pgn"></div><pre id="pgl"></pre>');
 pg.id="pg";pg.hidden=true;
 function draw(j){const L=LB(),p=Math.max(0,Math.min(100,j.pct||0)),act=j.idle<10?"run":j.idle<45?"wait":"stuck";
  $("#pgf").style.width=p+"%";$("#pgp").textContent=p+"%";
@@ -419,16 +420,25 @@ function draw(j){const L=LB(),p=Math.max(0,Math.min(100,j.pct||0)),act=j.idle<10
  const l=$("#pgl"),t=(j.log||[]).join("\n");if(l.textContent!==t){l.textContent=t;l.scrollTop=l.scrollHeight}
  pg.classList.toggle("stuck",act==="stuck"&&j.status==="run")}
 const OKIC='<svg class="lucide" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="width:16px;height:16px;vertical-align:-3px;margin-right:5px"><path d="M20 6 9 17l-5-5"/></svg>';
-function pgDone(){pg.classList.add("done");$("#pgl").hidden=true;$("#pgs").innerHTML=OKIC+(T[c.lang].r4done||"Render selesai");$("#pgd").textContent="";$("#pgn").textContent="";}
-function track(id,put){return new Promise((ok,no)=>{put(pg);pg.hidden=false;pg.classList.remove("stuck");pg.classList.remove("done");$("#pgl").hidden=false;$("#pgl").textContent="";$("#pgf").style.width="0";$("#pgn").textContent="";
+function pgDone(){const bx=$("#pgx");if(bx)bx.hidden=true;pg.classList.add("done");$("#pgl").hidden=true;$("#pgs").innerHTML=OKIC+(T[c.lang].r4done||"Render selesai");$("#pgd").textContent="";$("#pgn").textContent="";}
+let pgJob=null,pgSeq=0;
+function track(id,put){const my=++pgSeq;pgJob=id;const bx=$("#pgx");if(bx){bx.hidden=false;bx.textContent=T[c.lang].pgx||"Batalkan"}
+ return new Promise((ok,no)=>{put(pg);pg.hidden=false;pg.classList.remove("stuck");pg.classList.remove("done");$("#pgl").hidden=false;$("#pgl").textContent="";$("#pgf").style.width="0";$("#pgn").textContent="";
  pg.scrollIntoView({behavior:"smooth",block:"center"});let bad=0;
- const tick=async()=>{let j;
-  try{j=await(await fetch("/api/jobx/"+id)).json();bad=0}catch(e){if(++bad>30)return no(new Error(LB().lost));$("#pgn").textContent=LB().lost;return setTimeout(tick,2000)}
+ const tick=async()=>{if(my!==pgSeq)return;let j;
+  try{j=await(await fetch("/api/jobx/"+id)).json();bad=0}catch(e){if(my!==pgSeq)return;if(++bad>30)return no(new Error(LB().lost));$("#pgn").textContent=LB().lost;return setTimeout(tick,2000)}
   draw(j);
-  if(j.status==="done")return ok(j);
-  if(j.status==="error"){pg.classList.add("stuck");$("#pgn").textContent=j.error;return no(new Error(j.error))}
+  if(j.status==="done"){if(bx)bx.hidden=true;return ok(j)}
+  if(j.status==="error"||j.status==="cancelled"){if(bx)bx.hidden=true;pg.classList.add("stuck");$("#pgn").textContent=j.error;return no(new Error(j.error||(T[c.lang].pgxdone||"Dibatalkan")))}
   setTimeout(tick,1000)};
  tick()})}
+/* batalkan render/pratinjau: hentikan polling, minta server membunuh job,
+   hapus ac_job supaya resume tidak memulai ulang, aktifkan lagi tombol Render */
+$("#pgx")&&($("#pgx").onclick=async()=>{const id=pgJob;pgSeq++;const bx=$("#pgx");if(bx){bx.hidden=true;bx.disabled=true}
+ if(id){try{await fetch("/api/cancel",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id})})}catch(e){}}
+ const aj=lsGet("ac_job");if(aj&&aj.id===id)lsSet("ac_job",null);
+ const go=$("#go");if(go)go.disabled=false;
+ pg.hidden=true;msg(T[c.lang].pgxdone||"Render dibatalkan.");if(bx)bx.disabled=false});
 
 /* ---- render + unduh otomatis ---- */
 $("#go").onclick=async()=>{if(!cur)return;const t=T[c.lang],go=$("#go");$("#vid").hidden=true;$("#dl2").hidden=true;msg("");go.disabled=true;saveCur();
@@ -482,6 +492,7 @@ po.onclick=()=>{const u=$("#url").value.trim();if(!u)return msg(T[c.lang].needur
    try{let q;for(;;){await new Promise(s=>setTimeout(s,2000));try{q=await(await fetch("/api/job/"+job.id)).json()}catch(e){continue}
     if(q.status==="done"){lsSet("ac_job",null);showClips(q.result,job.url);break}
     if(q.status==="error")throw new Error(q.error==="job tidak ada"?gone:q.error);
+    if(q.status==="cancelled")throw new Error(T[c.lang].pgxdone||"Dibatalkan");
     msg((T[c.lang].busy||"")+" "+Math.round((Date.now()-t0)/1000)+"s")}}
    catch(e){lsSet("ac_job",null);msg(e.message,1)}
   }else if(job.kind==="render"){
@@ -514,6 +525,60 @@ po.onclick=()=>{const u=$("#url").value.trim();if(!u)return msg(T[c.lang].needur
  }
 })();
 ui();
+})();</script>
+<script id="batch2js">(()=>{
+/* Chat agent Arkael AI (khusus clipper) + teks tombol KamiHub (via data-t).
+   Riwayat di localStorage cc_chathist (maks 50), kunci sendiri di cc_chatkey.
+   Kunci TIDAK PERNAH dikirim kecuali ke /api/chat (server meneruskannya ke
+   provider yang dipilih); kunci server tidak pernah sampai ke client. */
+Object.assign(T.id,{kamihub:"Beli AI murah (KamiHub)",chatt:"Arkael AI",chatsub:"Bantuan seputar clipper",chathello:"Halo! Tanya apa saja seputar Arkael Clipper — cara pakai, paket, token, atau masalah render.",chatph:"Tulis pertanyaan seputar clipper…",chatkey:"Pakai kunci sendiri (opsional)",chatkeyph:"Tempel API key…",chatmodelph:"Model (kosongkan = bawaan)",chatbaseph:"Base URL (khusus Custom AI)",chatksave:"Simpan kunci",chatksaved:"Kunci tersimpan di browser ini.",chatkclear:"Kunci dihapus.",chatclear:"Hapus riwayat chat",chaterr:"Maaf, chat gagal: "});
+Object.assign(T.en,{kamihub:"Buy cheap AI (KamiHub)",chatt:"Arkael AI",chatsub:"Clipper help",chathello:"Hi! Ask anything about Arkael Clipper — how to use it, plans, tokens, or render issues.",chatph:"Ask about the clipper…",chatkey:"Use your own key (optional)",chatkeyph:"Paste API key…",chatmodelph:"Model (leave empty for default)",chatbaseph:"Base URL (Custom AI only)",chatksave:"Save key",chatksaved:"Key saved in this browser.",chatkclear:"Key removed.",chatclear:"Clear chat history",chaterr:"Sorry, chat failed: "});
+const $=s=>document.querySelector(s),mk=(t,k,h)=>{const e=document.createElement(t);if(k)e.className=k;if(h!=null)e.innerHTML=h;return e};
+const IC_MSG='<svg class="lucide" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></svg>';
+const IC_SEND='<svg class="lucide" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:20px;height:20px"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg>';
+const IC_X='<svg class="lucide" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:18px;height:18px"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>';
+const IC_TRASH='<svg class="lucide" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:18px;height:18px"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>';
+const fab=mk("button",null,IC_MSG);fab.id="chatfab";fab.type="button";fab.setAttribute("aria-label","Arkael AI");
+const p=mk("div",null,'<div id="chath"><div><b data-t="chatt">Arkael AI</b><small data-t="chatsub">Bantuan seputar clipper</small></div><span class="sp"></span><button id="chatclear" type="button" title="Hapus riwayat">'+IC_TRASH+'</button><button id="chatx" type="button" title="Tutup">'+IC_X+'</button></div><div id="chatm"></div><div id="chatf"><input id="chati" autocomplete="off"><button id="chatgo" type="button" title="Kirim">'+IC_SEND+'</button></div><details id="chatk"><summary data-t="chatkey">Pakai kunci sendiri (opsional)</summary><select id="chatprov"><option value="arkael">Arkael Pro (arkael-...)</option><option value="gemini">Gemini</option><option value="openai">OpenAI (ChatGPT)</option><option value="anthropic">Claude</option><option value="deepseek">DeepSeek</option><option value="custom">Custom AI</option></select><input id="chatkey" type="password" autocomplete="off"><input id="chatmodel" autocomplete="off"><input id="chatbase" autocomplete="off" hidden><button id="chatksave" type="button" data-t="chatksave">Simpan kunci</button> <span id="chatkstat"></span></details>');
+p.id="chatp";p.hidden=true;document.body.append(fab,p);
+const CHAT_H="cc_chathist",CHAT_K="cc_chatkey";
+let chHist=lsGet(CHAT_H)||[],chKey=lsGet(CHAT_K)||null,chBusy=false;
+if(!Array.isArray(chHist))chHist=[];
+const chT=k=>(T[c.lang]&&T[c.lang][k])||T.id[k]||"";
+function chLang(){const i=$("#chati");if(i)i.placeholder=chT("chatph");const k=$("#chatkey");if(k)k.placeholder=chT("chatkeyph");const m=$("#chatmodel");if(m)m.placeholder=chT("chatmodelph");const b=$("#chatbase");if(b)b.placeholder=chT("chatbaseph");const cl=$("#chatclear");if(cl)cl.title=chT("chatclear")}
+function chRender(){const m=$("#chatm");if(!m)return;m.innerHTML="";
+ if(!chHist.length){const d=document.createElement("div");d.className="chat-msg s";d.textContent=chT("chathello");m.appendChild(d)}
+ for(const h of chHist.slice(-50)){const d=document.createElement("div");d.className="chat-msg "+(h.r==="u"?"u":h.r==="s"?"s":"a");d.textContent=h.t;m.appendChild(d)}
+ m.scrollTop=m.scrollHeight}
+async function chSend(){const inp=$("#chati");if(!inp)return;const txt=inp.value.trim();if(!txt||chBusy)return;
+ chHist.push({r:"u",t:txt});if(chHist.length>50)chHist=chHist.slice(-50);lsSet(CHAT_H,chHist);inp.value="";chRender();
+ chBusy=true;const go=$("#chatgo");if(go)go.disabled=true;
+ const tp=document.createElement("div");tp.className="chat-msg s";tp.textContent="…";const mm=$("#chatm");mm.appendChild(tp);mm.scrollTop=mm.scrollHeight;
+ try{
+  const body={message:txt,lang:c.lang,history:chHist.slice(0,-1).filter(h=>h.r!=="s").slice(-10).map(h=>({role:h.r==="u"?"user":"assistant",content:h.t}))};
+  if(chKey&&chKey.key){body.key=chKey.key;body.provider=chKey.provider||"arkael";if(chKey.model)body.model=chKey.model;if(chKey.base)body.base=chKey.base}
+  const r=await fetch("/api/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok)throw new Error(j.error||"Error");
+  chHist.push({r:"a",t:String(j.reply||"").slice(0,8000)});
+ }catch(e){chHist.push({r:"s",t:chT("chaterr")+e.message})}
+ if(chHist.length>50)chHist=chHist.slice(-50);lsSet(CHAT_H,chHist);
+ chBusy=false;if(go)go.disabled=false;chRender()}
+fab.onclick=()=>{p.hidden=!p.hidden;if(!p.hidden){chRender();const i=$("#chati");if(i)i.focus()}};
+$("#chatx").onclick=()=>{p.hidden=true};
+$("#chatclear").onclick=()=>{chHist=[];lsSet(CHAT_H,[]);chRender()};
+$("#chatgo").onclick=chSend;
+$("#chati").addEventListener("keydown",e=>{if(e.key==="Enter")chSend()});
+const prov=$("#chatprov"),base=$("#chatbase");
+if(chKey){if(prov)prov.value=chKey.provider||"arkael";const k=$("#chatkey");if(k)k.value=chKey.key||"";const m=$("#chatmodel");if(m)m.value=chKey.model||"";if(base)base.value=chKey.base||""}
+const syncBase=()=>{if(base)base.hidden=!prov||prov.value!=="custom"};
+if(prov)prov.onchange=syncBase;syncBase();
+$("#chatksave").onclick=()=>{const k=$("#chatkey").value.trim(),st=$("#chatkstat");
+ if(!k){chKey=null;lsSet(CHAT_K,null);if(st)st.textContent=chT("chatkclear");return}
+ chKey={provider:prov.value,key:k,model:$("#chatmodel").value.trim(),base:$("#chatbase").value.trim()};lsSet(CHAT_K,chKey);
+ if(st)st.textContent=chT("chatksaved")};
+document.querySelector('.chips[data-k="lang"]').addEventListener("click",()=>setTimeout(()=>{chLang();chRender()},0));
+chLang();chRender();
 })();</script>
 <script id="fitur2">(()=>{
 Object.assign(T.id,{jenis:"Jenis konten",mg:"Gaming (ada cam)",mn:"Tanpa cam (bola, podcast, dll)",platf:"Format tujuan",plong:"YouTube panjang",m7:"7 menit",m10:"10 menit",lay:"Atur layout"});
@@ -1073,7 +1138,7 @@ async function tok(){const b=$('#tokstat');if(!b)return;
   if(m.dev){b.textContent='\u25CF Mode developer';b.className='ok';return}
   if(m.access){const d=new Date(m.access.exp).toLocaleDateString('id-ID',{day:'numeric',month:'short',year:'numeric'});
    b.textContent='\u25CF Token aktif \u00B7 '+m.access.plan+' \u00B7 s.d. '+d;b.className='ok';return}
-  if(m.free){b.textContent='\uD83C\uDF81 1 klip gratis \u00B7 Beli Paket';b.className='free';return}
+  if(m.free){b.textContent='\uD83C\uDF81 1 klip gratis ';const s=document.createElement('span');s.className='tok-buy';s.textContent='\u00B7 Beli Paket';b.append(s);b.className='free';return}
   b.textContent='Beli Paket';b.className='free'}
  catch(e){b.textContent='Token: cek di Beli Paket'}}
 function markBest(){const box=$('#qris-box');if(!box)return;
@@ -1740,7 +1805,7 @@ try{
 #pgd.stuck::before{background:#ef4444}
 #wminfo:not(:empty)::before,#upinfo:not(:empty)::before{content:"";display:inline-block;width:15px;height:15px;margin-right:5px;vertical-align:-2px;background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%2322c55e%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%2210%22%2F%3E%3Cpath%20d%3D%22m9%2012%202%202%204-4%22%2F%3E%3C%2Fsvg%3E") center/contain no-repeat}
 #pgn:not(:empty)::before{content:"";display:inline-block;width:13px;height:13px;margin-right:5px;vertical-align:-2px;background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23ef4444%22%20stroke-width%3D%222.5%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cline%20x1%3D%2218%22%20x2%3D%226%22%20y1%3D%226%22%20y2%3D%2218%22%2F%3E%3Cline%20x1%3D%226%22%20x2%3D%2218%22%20y1%3D%226%22%20y2%3D%2218%22%2F%3E%3C%2Fsvg%3E") center/contain no-repeat}
-#r3bar #tokstat{align-self:flex-start;margin:0!important;order:0!important;max-width:100%}
+#r3bar #tokstat{align-self:flex-start;margin:0!important;order:0!important;max-width:100%;flex:none!important}
 
 /* --- 3. Builder 3 kolom --- */
 #r3builder{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;align-items:stretch}
@@ -1996,8 +2061,8 @@ body.r4-sticky .w{padding-bottom:86px}
    7) #contoh-box: jarak aman dari bar atas saat di-scroll ke sana. */
 #contoh-box{scroll-margin-top:76px}
 #r3bar .r3-cell{overflow:hidden}
-#r3bar #tokstat{white-space:normal!important;text-align:left;line-height:1.4}
-@media(min-width:721px){#r3bar .r3-cell:first-child{flex:1.35 1 0}}
+#r3bar #tokstat{white-space:nowrap!important;text-align:left;line-height:1.4}
+@media(min-width:721px){#r3bar .r3-cell:first-child{flex:1.7 1 0}}
 .r3-viscap{padding:28px 200px 12px 12px}
 #trim .r4-trimgrid{flex:1;min-width:0;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
 #trim .r4-trimgrid label{display:block;min-width:0}
@@ -2022,7 +2087,21 @@ body.r4-sticky .w{padding-bottom:86px}
    4) Ticker tulisan berjalan: strip tipis TERPISAH di bawah #r3bar
       (bukan di dalam bar) supaya pill token tidak terganggu.
    5) Hero visual jadi video: <video> di .r3-vis, cover di frame 16:9. */
-@media(max-width:480px){#r3bar .r3-cell{flex:0 0 31%;min-width:0;padding:10px 12px}}
+/* ===== r4fix-3 (1 Des 2026, pill token HP masih rusak di live).
+   r4fix2 membuat #tokstat white-space:normal sehingga "1 klip gratis -
+   Beli Paket" melipat 4 baris di sel sempit; "Multi-Provider" terpotong.
+   Perbaikan: pill SATU BARIS (nowrap+ellipsis), "Beli Paket" disembunyikan
+   di HP (tombol Beli Paket sudah ada di nav tepat di atas), sel mengikuti
+   lebar isi (flex auto) supaya nilai terbaca penuh, font nilai 15px +
+   padding 8px di <=480px agar 3 sel pertama muat penuh. */
+@media(max-width:720px){#r3bar .r3-cell{flex:0 0 auto;min-width:0;padding:10px 12px}}
+@media(max-width:720px){#r3bar .r3-cell small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}}
+@media(max-width:480px){#r3bar #tokstat .tok-buy{display:none}}
+@media(max-width:480px){#r3bar .r3-cell{padding:10px 8px}#r3bar .r3-cell b{font-size:15px}}
+#r3bar .r3-cell .r3-short{display:none}
+@media(max-width:480px){#r3bar .r3-cell .r3-long{display:none}#r3bar .r3-cell .r3-short{display:inline}}
+@media(max-width:480px){#r3bar .r3-cell .r3-sub{display:none}}
+@media(max-width:480px){#r3bar #tokstat::before{display:none}}
 @media(max-width:720px){#r3bar{-webkit-mask-image:linear-gradient(90deg,#000 88%,transparent 99%);mask-image:linear-gradient(90deg,#000 88%,transparent 99%)}}
 @media(max-width:720px){#r4stepper{flex-wrap:wrap;overflow-x:visible;padding-bottom:12px}}
 body.r4-sticky .w{padding-bottom:calc(96px + env(safe-area-inset-bottom,0px))}
@@ -2035,6 +2114,33 @@ body.r4-sticky .w{padding-bottom:calc(96px + env(safe-area-inset-bottom,0px))}
 #r4ticker:hover .r4-tick-track{animation-play-state:paused}
 @keyframes r4tick{to{transform:translateX(-50%)}}
 @media (prefers-reduced-motion:reduce){.r4-tick-track{animation:none}}
+</style>
+<style id="b2css">
+/* ===== batch2 (1 Des 2026): tombol KamiHub + chat agent Arkael AI ===== */
+.khbtn{display:inline-flex;align-items:center;gap:6px;padding:9px 14px;border-radius:10px;border:1px solid var(--ln);background:transparent;color:var(--ink);font:inherit;font-size:13px;font-weight:600;text-decoration:none;cursor:pointer}
+.khbtn:hover{border-color:var(--ac)}
+#chatfab{position:fixed;right:16px;bottom:16px;z-index:70;width:56px;height:56px;border-radius:50%;border:0;background:var(--ac,#a855f7);color:var(--btntxt,#fff);cursor:pointer;box-shadow:0 8px 24px rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center}
+#chatfab svg{width:26px;height:26px}
+#chatp{position:fixed;right:16px;bottom:84px;z-index:70;width:min(380px,calc(100vw - 24px));max-height:min(70vh,560px);display:flex;flex-direction:column;background:var(--card);border:1px solid var(--ln);border-radius:16px;box-shadow:0 16px 48px rgba(0,0,0,.5);overflow:hidden}
+#chatp[hidden]{display:none}
+#chath{display:flex;align-items:center;gap:8px;padding:12px 14px;border-bottom:1px solid var(--ln);font-weight:700}
+#chath small{display:block;font-weight:400;font-size:12px;color:var(--mu)}
+#chath .sp{flex:1}
+#chath button{background:none;border:0;color:var(--ink);cursor:pointer;padding:6px;border-radius:8px;display:flex;align-items:center}
+#chatm{flex:1;overflow:auto;padding:12px 14px;display:flex;flex-direction:column;gap:8px;min-height:120px}
+.chat-msg{max-width:88%;padding:9px 12px;border-radius:12px;font-size:14px;line-height:1.5;white-space:pre-wrap;word-break:break-word}
+.chat-msg.u{align-self:flex-end;background:var(--ac);color:var(--btntxt)}
+.chat-msg.a{align-self:flex-start;background:var(--card2,#1b1f3d);border:1px solid var(--ln)}
+.chat-msg.s{align-self:center;background:none;color:var(--mu);font-size:12px;text-align:center}
+#chatf{display:flex;gap:8px;padding:10px 12px;border-top:1px solid var(--ln)}
+#chati{flex:1;min-width:0;padding:11px 12px;border-radius:10px;border:1px solid var(--ln);background:var(--card2,#12132a);color:var(--ink);font:inherit;font-size:14px}
+#chatgo{flex:none;width:44px;border:0;border-radius:10px;background:var(--ac);color:var(--btntxt);cursor:pointer;display:flex;align-items:center;justify-content:center}
+#chatgo:disabled{opacity:.55}
+#chatk{border-top:1px solid var(--ln);padding:10px 12px;font-size:12px;color:var(--mu)}
+#chatk summary{cursor:pointer;font-weight:700;color:var(--ink)}
+#chatk input,#chatk select{width:100%;box-sizing:border-box;padding:9px 10px;border-radius:8px;border:1px solid var(--ln);background:var(--card2,#12132a);color:var(--ink);font:inherit;font-size:13px;margin-top:6px}
+#chatk button{margin-top:8px;padding:8px 12px;border-radius:8px;border:1px solid var(--ln);background:var(--card2);color:var(--ink);font:inherit;font-weight:700;cursor:pointer}
+@media(max-width:720px){#chatfab{right:12px;bottom:calc(108px + env(safe-area-inset-bottom,0px))}#chatp{right:12px;left:12px;width:auto;bottom:calc(172px + env(safe-area-inset-bottom,0px));max-height:52vh}}
 </style>
 <script id="redesign3js">(()=>{/* Redesign 3: hero + status bar + builder 3 kolom + strip fitur.
    Hanya rearrange (appendChild) + elemen baru; tidak mengubah id/handler/fitur.
@@ -2067,7 +2173,7 @@ try{
   const bar=document.createElement('div');bar.id='r3bar';
   bar.innerHTML='<div class="r3-cell"><small data-t="r3tok"></small><span class="r3-tokslot"></span></div>'
     +'<div class="r3-cell"><small data-t="r3ai"></small><b><span class="r3-dot"></span> Arkael AI</b></div>'
-    +'<div class="r3-cell"><small data-t="r3router"></small><b>Multi-Provider</b><span class="r3-sub">Gemini → OpenAI</span></div>'
+    +'<div class="r3-cell"><small data-t="r3router"></small><b><span class="r3-long">Multi-Provider</span><span class="r3-short">Multi</span></b><span class="r3-sub">Gemini → OpenAI</span></div>'
     +'<div class="r3-cell"><small data-t="r3srv"></small><b><span class="r3-dot"></span> <span data-t="r3srvv"></span></b></div>'
     +'<div class="r3-cell"><small data-t="r3plan"></small><b data-t="r3planv"></b></div>';
   const ts=$('#tokstat'),slot=bar.querySelector('.r3-tokslot');
