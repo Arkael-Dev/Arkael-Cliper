@@ -542,11 +542,24 @@ const IC_SEND='<svg class="lucide" viewBox="0 0 24 24" fill="none" stroke="curre
 const IC_X='<svg class="lucide" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:18px;height:18px"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>';
 const IC_TRASH='<svg class="lucide" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:18px;height:18px"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>';
 const fab=mk("button",null,IC_MSG);fab.id="chatfab";fab.type="button";fab.setAttribute("aria-label","Arkael AI");
-const p=mk("div",null,'<div class="r5-chatcol"><div id="chath"><img id="chatbot-img" src="icon.svg" alt="Arkael AI"><div><b data-t="chatt">Arkael AI</b><small data-t="chatsub">Bantuan seputar clipper</small><span class="chatstat"><i></i><em data-t="chatstat">Online · khusus clipper</em></span></div><span class="sp"></span><button id="chatclear" type="button" title="Hapus riwayat">'+IC_TRASH+'</button><button id="chatx" type="button" title="Tutup">'+IC_X+'</button></div><div id="chatm"></div><details id="chatk"><summary data-t="chatkey">Pakai kunci sendiri (opsional)</summary><select id="chatprov"><option value="arkael">Arkael Pro (arkael-...)</option><option value="gemini">Gemini</option><option value="openai">OpenAI (ChatGPT)</option><option value="anthropic">Claude</option><option value="deepseek">DeepSeek</option><option value="custom">Custom AI</option></select><input id="chatkey" type="password" autocomplete="off"><input id="chatmodel" autocomplete="off"><input id="chatbase" autocomplete="off" hidden><button id="chatksave" type="button" data-t="chatksave">Simpan kunci</button> <span id="chatkstat"></span></details><div id="chatf"><input id="chati" autocomplete="off"><button id="chatgo" type="button" title="Kirim">'+IC_SEND+'</button></div></div>');
+const p=mk("div",null,'<div class="r5-chatcol"><div id="chath"><span class="r5-chatwrap"><img id="chatbot-img" src="icon.svg" alt="Arkael AI"><span class="r5-blink l"></span><span class="r5-blink r"></span></span><div><b data-t="chatt">Arkael AI</b><small data-t="chatsub">Bantuan seputar clipper</small><span class="chatstat"><i></i><em data-t="chatstat">Online · khusus clipper</em></span></div><span class="sp"></span><button id="chatclear" type="button" title="Hapus riwayat">'+IC_TRASH+'</button><button id="chatx" type="button" title="Tutup">'+IC_X+'</button></div><div id="chatm"></div><details id="chatk"><summary data-t="chatkey">Pakai kunci sendiri (opsional)</summary><select id="chatprov"><option value="arkael">Arkael Pro (arkael-...)</option><option value="gemini">Gemini</option><option value="openai">OpenAI (ChatGPT)</option><option value="anthropic">Claude</option><option value="deepseek">DeepSeek</option><option value="custom">Custom AI</option></select><input id="chatkey" type="password" autocomplete="off"><input id="chatmodel" autocomplete="off"><input id="chatbase" autocomplete="off" hidden><button id="chatksave" type="button" data-t="chatksave">Simpan kunci</button> <span id="chatkstat"></span></details><div id="chatf"><input id="chati" autocomplete="off"><button id="chatgo" type="button" title="Kirim">'+IC_SEND+'</button></div></div>');
 p.id="chatmenu";p.hidden=true;document.body.append(fab,p);
 const CHAT_H="cc_chathist",CHAT_K="cc_chatkey";
+/* Pertahanan lapis terakhir (batch 4): balasan AI yang masih berupa JSON
+   (mis. {"pesan":"..."} atau fence ```json) dibersihkan sebelum ditampilkan
+   dan sebelum disimpan ke riwayat — supaya model tidak meniru format JSON. */
+function chUnwrap(t){let s=String(t==null?"":t).trim();if(!s)return s;
+ s=s.replace(/^```(?:json)?\s*/i,"").replace(/```\s*$/,"").trim();
+ const K=["response","reply","pesan","message","text","content","jawaban","answer"];
+ const pick=o=>{if(!o||typeof o!=="object")return null;for(const k of K)if(typeof o[k]==="string"&&o[k].trim())return o[k];let b=null;for(const k in o)if(typeof o[k]==="string"&&o[k].trim()&&(!b||o[k].length>b.length))b=o[k];return b};
+ try{const o=JSON.parse(s);if(typeof o==="string"&&o.trim())return o;const v=pick(o);if(v)return v}catch(e){}
+ const m=s.match(/\{[\s\S]*\}/);if(m){try{const o=JSON.parse(m[0]);if(typeof o==="string"&&o.trim())return o;const v=pick(o);if(v)return v}catch(e){}}
+ const f=s.match(/"(?:response|reply|pesan|message|text|content|jawaban|answer)"\s*:\s*"((?:[^"\\]|\\.)*)"/);
+ if(f){try{const v=JSON.parse('"'+f[1]+'"');if(v&&String(v).trim())return v}catch(e){if(f[1].trim())return f[1]}}
+ return s}
 let chHist=lsGet(CHAT_H)||[],chKey=lsGet(CHAT_K)||null,chBusy=false;
 if(!Array.isArray(chHist))chHist=[];
+chHist=chHist.map(h=>h&&h.r==="a"?{r:"a",t:chUnwrap(h.t||"")}:h);lsSet(CHAT_H,chHist);
 const chT=k=>(T[c.lang]&&T[c.lang][k])||T.id[k]||"";
 function chLang(){const i=$("#chati");if(i)i.placeholder=chT("chatph");const k=$("#chatkey");if(k)k.placeholder=chT("chatkeyph");const m=$("#chatmodel");if(m)m.placeholder=chT("chatmodelph");const b=$("#chatbase");if(b)b.placeholder=chT("chatbaseph");const cl=$("#chatclear");if(cl)cl.title=chT("chatclear")}
 function chRender(){const m=$("#chatm");if(!m)return;m.innerHTML="";
@@ -563,7 +576,7 @@ async function chSend(){const inp=$("#chati");if(!inp)return;const txt=inp.value
   const r=await fetch("/api/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
   const j=await r.json().catch(()=>({}));
   if(!r.ok)throw new Error(j.error||"Error");
-  chHist.push({r:"a",t:String(j.reply||"").slice(0,8000)});
+  chHist.push({r:"a",t:chUnwrap(j.reply||"").slice(0,8000)});
  }catch(e){chHist.push({r:"s",t:chT("chaterr")+e.message})}
  if(chHist.length>50)chHist=chHist.slice(-50);lsSet(CHAT_H,chHist);
  chBusy=false;if(go)go.disabled=false;chRender()}
@@ -1034,6 +1047,9 @@ const FQ=()=>{const id=c.lang!=="en",L=(a,b)=>id?a:b,who=(bot?lnk(bot)+L(" atau 
  [L("Cara pakai","How to use"),'<ol><li>'+L('Pilih sumber (YouTube, Twitch, Google Drive, atau <b>Upload</b>), lalu tempel link videonya atau pilih file video dari HP/komputer.','Pick a source (YouTube, Twitch, Google Drive, or <b>Upload</b>), then paste the video link or pick a video file from your phone/computer.')+'</li><li>'+L('Pilih jenis konten dan format tujuan (TikTok, Reels, Shorts).','Pick the content type and output format (TikTok, Reels, Shorts).')+'</li><li>'+L('Mesin AI bawaan adalah <b>Arkael AI</b> (sudah terpilih). Tidak punya API key? Ketuk tombol <b>Pakai Arkael AI gratis</b> (3x per hari per perangkat). Kalau punya key sendiri, isi di kolom API key, lalu pilih model. Keterangan model ada di bawah pilihannya.','The built-in engine is <b>Arkael AI</b> (already selected). No API key? Tap <b>Use Arkael AI free</b> (3 times per day per device). If you have your own key, enter it in the API key field, then choose a model. A short note appears under the model picker.')+'</li><li>'+L('Pilih durasi klip. Kalau perlu, isi <b>Jumlah klip</b> (kosongkan untuk Auto), lalu tekan <b>Cari klip</b>.','Choose the clip length. If needed, set <b>Number of clips</b> (leave empty for Auto), then press <b>Find clips</b>.')+'</li><li>'+L('Pilih salah satu klip hasil AI, atur layout 9:16, tekan <b>Render klip</b>, lalu unduh.','Pick one of the AI clips, set up the 9:16 layout, press <b>Render clip</b>, then download.')+'</li></ol>'],
  [L("Apa itu Arkael AI?","What is Arkael AI?"),'<ul><li>'+L('Arkael AI adalah mesin AI bawaan web ini. Kamu tidak perlu punya API key sendiri untuk memakainya: gratis <b>3x per hari per perangkat</b>, cukup ketuk tombol <b>Pakai Arkael AI gratis</b>.','Arkael AI is the built-in AI engine of this site. You do not need your own API key to use it: it is free <b>3 times per day per device</b>, just tap <b>Use Arkael AI free</b>.')+'</li><li>'+L('Di belakang layar, Arkael AI otomatis memilih penyedia yang tersedia (Gemini, lalu OpenAI). Kamu tidak perlu mengatur apa pun.','Behind the scenes, Arkael AI automatically picks an available provider (Gemini, then OpenAI). You do not need to set anything up.')+'</li><li>'+L('Kalau jatah gratis habis atau kamu mau pakai lebih banyak, beli paket: setiap paket sudah termasuk <b>API Key Pro</b> yang muncul di web setelah token diaktifkan, dan bisa dipakai di Arkael AI maupun di aplikasi lain (OpenCode, Cursor) lewat Base URL https://arkaelcliper.us.ci/v1, model arkael-ai.','If the free quota runs out or you want to use it more, buy a package: every package includes a <b>Pro API key</b> that appears on the site after you activate your token, and it works in Arkael AI as well as in other apps (OpenCode, Cursor) via Base URL https://arkaelcliper.us.ci/v1, model arkael-ai.')+'</li></ul>'],
  [L("Bagaimana cara pakai Arkael AI dan API Key Pro?","How do I use Arkael AI and the Pro API key?"),'<ol><li>'+L('<b>Gratis:</b> pastikan mesin AI yang terpilih adalah <b>Arkael AI</b> (bawaan, sudah terpilih saat pertama buka web), lalu ketuk tombol <b>Pakai Arkael AI gratis</b>. Jatah 3x per hari per perangkat, reset tiap hari.','<b>Free:</b> make sure the selected AI engine is <b>Arkael AI</b> (built in, already selected when you first open the site), then tap <b>Use Arkael AI free</b>. Quota is 3 times per day per device, resetting daily.')+'</li><li>'+L('<b>Pembeli paket:</b> setelah token web diaktifkan, di bawah tombol Arkael AI muncul kotak <b>Akses Pro</b> berisi API key kamu. Tekan <b>Salin</b>, tempel di kolom API key, dan Arkael AI bisa dipakai selama paket aktif (paket 1 klip: maks 20 panggilan API, paket lain: tanpa batas jumlah selama masa aktif).','<b>Package buyers:</b> after you activate your web token, a <b>Pro Access</b> box with your API key appears under the Arkael AI button. Press <b>Copy</b>, paste it in the API key field, and Arkael AI works while your package is active (1-clip package: max 20 API calls, other packages: unlimited calls while active).')+'</li><li>'+L('<b>Custom AI</b> itu menu terpisah untuk router AI kamu sendiri: isi API key, Base URL, dan model secara manual. Kalau hanya mau pakai Arkael AI, tidak perlu menyentuh menu ini.','<b>Custom AI</b> is a separate menu for your own AI router: enter the API key, Base URL and model manually. If you only want Arkael AI, you do not need to touch this menu.')+'</li></ol>'],
+ [L("Apa itu Chat AI?","What is Chat AI?"),'<ul><li>'+L('Chat AI adalah menu chat khusus dengan Arkael AI. Buka lewat tombol bulat di pojok kanan bawah, menu <b>Chat AI</b> di navigasi, atau tombol robot di bawah hero.','Chat AI is a dedicated chat menu with Arkael AI. Open it from the round button at the bottom-right corner, the <b>Chat AI</b> menu in the navigation, or the robot button under the hero.')+'</li><li>'+L('Kamu bisa bertanya apa saja seputar Arkael Clipper — cara pakai, paket, token, atau masalah render. Di luar topik clipper, Arkael AI akan menolak dengan sopan.','You can ask anything about Arkael Clipper — how to use it, plans, tokens, or render issues. Outside clipper topics, Arkael AI politely declines.')+'</li><li>'+L('Jatah: gratis <b>3x per hari</b>, token berbayar <b>20x per hari</b>. Kamu juga boleh memakai kunci API sendiri (Arkael Pro, Gemini, OpenAI, dan lainnya) lewat bagian <b>Pakai kunci sendiri</b> di dalam menu chat.','Quota: free <b>3 times per day</b>, paid token <b>20 times per day</b>. You can also use your own API key (Arkael Pro, Gemini, OpenAI and others) from the <b>Use your own key</b> section inside the chat menu.')+'</li></ul>'],
+ [L("Bagaimana cara membatalkan render?","How do I cancel a render?"),'<ul><li>'+L('Saat render sedang berjalan, di bawah bilah progres muncul tombol <b>Batalkan render</b>. Tekan tombol itu untuk menghentikan render.','While a render is running, a <b>Cancel render</b> button appears below the progress bar. Press it to stop the render.')+'</li><li>'+L('Tombol ini berguna kalau kamu tidak sengaja menekan Render — tidak perlu menunggu sampai selesai.','This button is useful if you tap Render by accident — you do not have to wait for it to finish.')+'</li><li>'+L('Kalau render dibatalkan, jatah gratis atau token yang terpakai dikembalikan.','If a render is cancelled, the free quota or token that was used is refunded.')+'</li></ul>'],
+ [L("Beli akses AI lewat KamiHub?","Buy AI access via KamiHub?"),'<ul><li>'+L('Tombol <b>KamiHub</b> ada di menu Mesin AI dan di bot Telegram. KamiHub adalah layanan AI terpisah milik teman developer — harganya mengikuti KamiHub, bukan Arkael Clipper.','The <b>KamiHub</b> button is in the AI Engine menu and in the Telegram bot. KamiHub is a separate AI service run by a developer friend — its prices follow KamiHub, not Arkael Clipper.')+'</li><li>'+L('Kunci yang kamu beli di KamiHub bisa dimasukkan di menu <b>Custom AI</b> atau <b>Arkael AI</b> sebagai kunci sendiri, lalu dipakai untuk mencari momen dan membuat klip.','The key you buy from KamiHub can be entered in the <b>Custom AI</b> or <b>Arkael AI</b> menu as your own key, then used to find moments and make clips.')+'</li></ul>'],
  [L("Bisa upload video dari HP?","Can I upload a video from my phone?"),'<ul><li>'+L('Bisa. Tekan tombol <b>Upload</b> di bagian Sumber video, lalu pilih file video (MP4, MOV, MKV, WebM, atau AVI, maksimal 500 MB).','Yes. Tap the <b>Upload</b> button under Video source, then pick a video file (MP4, MOV, MKV, WebM or AVI, up to 500 MB).')+'</li><li>'+L('Tunggu sampai unggahan selesai (ada bilah progres), lalu tekan <b>Cari klip</b> seperti biasa. Analisis, layout, dan render sama persis seperti video dari link.','Wait for the upload to finish (there is a progress bar), then press <b>Find clips</b> as usual. Analysis, layout and rendering work exactly like a linked video.')+'</li><li>'+L('Video yang diunggah disimpan di server selama 24 jam, lalu dihapus otomatis.','Uploaded videos are kept on the server for 24 hours, then deleted automatically.')+'</li><li>'+L('Transkrip dibuat dengan Whisper di server. Untuk video di atas sekitar 15 menit, transkrip bisa tidak lengkap dan pilihan momen AI jadi kurang tepat.','The transcript is made with Whisper on the server. For videos longer than about 15 minutes the transcript may be incomplete and the AI picks less accurate.')+'</li></ul>'],
  [L("Apa yang dilakukan AI?","What does the AI do?"),L('AI membaca transkrip video dan data bagian yang paling sering diputar ulang, lalu memilih momen yang paling berpotensi menarik dan menulis hashtag (juga menulis hook dan teks unggahan per platform). AI tidak merender video: pemotongan, layout, dan subtitle dikerjakan server kami. API key disimpan di browser ini, dan biaya pemakaian AI mengikuti penyedia yang kamu pilih.','The AI reads the video transcript and the most-replayed sections, picks the moments most likely to land, and writes hashtags (also writes a hook and a ready-to-post text per platform). It does not render the video: cutting, layout and subtitles are done by our server. Your API key is stored in this browser, and AI usage costs follow the provider you choose.')],
  [L("Bagaimana caption diterjemahkan?","How are captions translated?"),'<ul><li>'+L('Caption diterjemahkan ke Bahasa Indonesia oleh AI (Gemini) dengan konteks kalimat utuh, jadi hasilnya lebih natural daripada terjemahan kata per kata. Kalau AI tidak tersedia, sistem memakai Google Translate.','Captions are translated to Indonesian by AI (Gemini) using full-sentence context, so the result reads more naturally than word-by-word translation. If AI is unavailable, the system falls back to Google Translate.')+'</li><li>'+L('Kalau videonya sudah berbahasa Indonesia, caption dibiarkan apa adanya.','If the video is already in Indonesian, the captions are left as they are.')+'</li><li>'+L('Kualitas terjemahan mengikuti kualitas transkrip: kalau ada kata yang salah didengar Whisper, terjemahannya bisa ikut meleset.','Translation quality follows the transcript: if Whisper mishears a word, the translation can miss too.')+'</li></ul>'],
@@ -1143,7 +1159,8 @@ document.addEventListener('click',e=>{const a=e.target.closest('#ngnav a[data-tg
 async function tok(){const b=$('#tokstat');if(!b)return;
  try{const m=await(await fetch('/api/me',{cache:'no-store'})).json();
   if(m.dev){b.textContent='\u25CF Mode developer';b.className='ok';return}
-  if(m.access){const d=new Date(m.access.exp).toLocaleDateString('id-ID',{day:'numeric',month:'short',year:'numeric'});
+  if(m.access){if(typeof m.who==='string'&&(/^@/.test(m.who)||m.who==='User')){b.textContent='\u25CF '+m.who;b.className='ok';return}
+   const d=new Date(m.access.exp).toLocaleDateString('id-ID',{day:'numeric',month:'short',year:'numeric'});
    b.textContent='\u25CF Token aktif \u00B7 '+m.access.plan+' \u00B7 s.d. '+d;b.className='ok';return}
   if(m.free){b.textContent='\uD83C\uDF81 1 klip gratis ';const s=document.createElement('span');s.className='tok-buy';s.textContent='\u00B7 Beli Paket';b.append(s);b.className='free';return}
   b.textContent='Beli Paket';b.className='free'}
@@ -2131,7 +2148,8 @@ body.r4-sticky .w{padding-bottom:calc(96px + env(safe-area-inset-bottom,0px))}
 #chatmenu{position:fixed;inset:0;z-index:90;display:flex;background:var(--bg,#0b0b14)}
 #chatmenu[hidden]{display:none}
 #chatmenu .r5-chatcol{width:min(760px,100%);margin:0 auto;min-height:0;flex:1;display:flex;flex-direction:column;background:var(--card);border-left:1px solid var(--ln);border-right:1px solid var(--ln)}
-#chatbot-img{width:52px;height:52px;flex:none;border-radius:50%;object-fit:cover;border:2px solid var(--ac);background:#1a0b2e;animation:r5-float 3.2s ease-in-out infinite alternate}
+#chatbot-img{width:52px;height:52px;display:block;border-radius:50%;object-fit:cover;border:2px solid var(--ac);background:#1a0b2e}
+#chath .r5-chatwrap{position:relative;flex:none;animation:r5-float 3.2s ease-in-out infinite alternate}
 .chatstat{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--mu);font-weight:400;margin-top:1px}
 .chatstat i{width:8px;height:8px;border-radius:50%;background:var(--ok,#22c55e);flex:none}
 .chatstat em{font-style:normal}
@@ -2218,7 +2236,8 @@ body.r4-sticky .w{padding-bottom:calc(96px + env(safe-area-inset-bottom,0px))}
 
 /* --- 3. Robot AI hidup di bawah hero (PC + HP). --- */
 #r5robot{display:flex;gap:18px;align-items:center;background:var(--card);border:1px solid var(--ln);border-radius:var(--rad);box-shadow:var(--secsh);padding:18px 20px;margin:14px 0}
-#r5robot .r5-robimg{width:172px;height:172px;flex:none;border-radius:18px;object-fit:cover;border:1px solid var(--ln);box-shadow:0 0 32px rgba(139,61,255,.35);animation:r5-float 3.2s ease-in-out infinite alternate}
+#r5robot .r5-robimg{width:172px;height:172px;display:block;border-radius:18px;object-fit:cover;border:1px solid var(--ln);box-shadow:0 0 32px rgba(139,61,255,.35)}
+#r5robot .r5-robwrap{position:relative;flex:none;animation:r5-float 3.2s ease-in-out infinite alternate}
 #r5robot .r5-robtx{min-width:0}
 #r5robot h3{margin:0 0 6px;font-size:18px;font-weight:800}
 #r5robot p{margin:0 0 12px;color:var(--mu);font-size:14px;line-height:1.55}
@@ -2234,12 +2253,23 @@ body.r4-sticky .w{padding-bottom:calc(96px + env(safe-area-inset-bottom,0px))}
    Logo statis logo.jpg di bar HP disembunyikan di <=720px; desktop tetap. --- */
 @media(max-width:720px){
   .r4-minilogo{background:none!important;width:34px;height:34px;border-radius:50%;overflow:visible;position:relative}
-  .r4-minilogo .r5-minirobot{width:34px;height:34px;object-fit:cover;border-radius:50%;display:block;animation:r5-minibob 2.6s ease-in-out infinite alternate}
+  .r4-minilogo .r5-minirobot{width:34px;height:34px;object-fit:cover;border-radius:50%;display:block}
+  .r4-minilogo .r5-miniwarp{position:relative;flex:none;animation:r5-minibob 2.6s ease-in-out infinite alternate}
   .r4-minilogo::after{content:"";position:absolute;inset:-3px;border-radius:50%;border:2px solid var(--ac);opacity:.5;animation:r5-ring 2.6s ease-in-out infinite alternate;pointer-events:none}
 }
 @keyframes r5-minibob{from{transform:translateY(0) scale(1)}to{transform:translateY(-3px) scale(1.06)}}
 @keyframes r5-ring{from{opacity:.3;transform:scale(.94)}to{opacity:.7;transform:scale(1.05)}}
-@media (prefers-reduced-motion:reduce){#r5robot .r5-robimg,#chatbot-img,.r5-minirobot,.r4-minilogo::after{animation:none}}
+
+/* --- 4b. Robot berkedip (batch 4): dua bar gelap di atas area mata.
+   Bar ikut wrapper (yang beranimasi float/bob) supaya kedipan selalu
+   sejajar mata; mata tertutup ~0.14 dtk tiap siklus 4.6 dtk.
+   Posisi diukur dari JPEG robot (tengah mata x ~36%/56%, y ~30%;
+   berlaku untuk ketiga ekspresi happy/sad/joy). --- */
+.r5-blink{position:absolute;width:13%;height:10%;background:#050505;border-radius:99px;opacity:0;pointer-events:none;animation:r5blink 4.6s ease-in-out infinite}
+.r5-blink.l{left:30%;top:26%}
+.r5-blink.r{left:50%;top:26%}
+@keyframes r5blink{0%,90%,100%{opacity:0}92%,95%{opacity:1}}
+@media (prefers-reduced-motion:reduce){#r5robot .r5-robwrap,#r5robot .r5-robimg,#chath .r5-chatwrap,#chatbot-img,.r5-miniwarp,.r5-minirobot,.r5-blink,.r4-minilogo::after{animation:none}}
 
 /* --- 5. Builder desktop 3 kolom ala mockup (sumber | pengaturan | render).
    Alur 6 langkah tetap utuh: s6 jadi rel kanan, s4/s5 tetap di bawah. --- */
@@ -2702,13 +2732,17 @@ try{
      senang, jatah gratis habis / token kedaluwarsa -> sedih, default senang. */
   function r5expr(me){if(!me)return 'happy';if(me.dev)return 'joy';if(me.access)return 'happy';if(me.free===false)return 'sad';return 'happy'}
   window.__r5robotExpr=r5expr;
+  window.__r5robotApply=r5applyExpr; /* diekspos untuk tes: sinkron gambar+teks */
   function r5applyExpr(ex){
     const u=R5_ROBOT[ex]||R5_ROBOT.happy;
     const im=document.querySelector('#r5robot .r5-robimg');if(im)im.src=u;
     const cb=document.querySelector('#chatbot-img');if(cb)cb.src=u;
     const mn=document.querySelector('.r5-minirobot');if(mn)mn.src=u;
     const st=document.querySelector('#r5robot .r5-robstat');
-    if(st){const k=ex==='sad'?'r5robotsad':ex==='joy'?'r5robotjoy':'r5robothappy';const L=(T[c.lang]&&T[c.lang][k])||T.id[k]||'';if(L)st.textContent=L;}
+    /* batch 4E: data-t ikut ekspresi — ui() menerapkan ulang SEMUA [data-t]
+       di tiap interaksi; kalau data-t tetap 'r5robothappy', teks kembali
+       senang sementara gambar tetap gembira/sedih (bug live 1 Des 2026). */
+    if(st){const k=ex==='sad'?'r5robotsad':ex==='joy'?'r5robotjoy':'r5robothappy';st.dataset.t=k;const L=(T[c.lang]&&T[c.lang][k])||T.id[k]||'';if(L)st.textContent=L;}
   }
   async function r5loadExpr(){try{const m=await(await fetch('/api/me',{cache:'no-store'})).json();r5applyExpr(r5expr(m))}catch(e){}}
 
@@ -2716,13 +2750,13 @@ try{
   const hero=$('#r3hero');
   if(hero&&!document.querySelector('#r5robot')){
     const sec=document.createElement('section');sec.id='r5robot';sec.setAttribute('aria-label','Arkael AI');
-    sec.innerHTML='<img class="r5-robimg" src="'+R5_ROBOT.happy+'" alt="Robot Arkael AI"><div class="r5-robtx"><h3 data-t="r5robott">Arkael AI</h3><p class="r5-robstat" data-t="r5robothappy"></p><button type="button" class="r5-robcta" data-chat-open>'+svg(IC_MSG)+'<span data-t="r5robotcta">Chat dengan Arkael AI</span></button></div>';
+    sec.innerHTML='<span class="r5-robwrap"><img class="r5-robimg" src="'+R5_ROBOT.happy+'" alt="Robot Arkael AI"><span class="r5-blink l"></span><span class="r5-blink r"></span></span><div class="r5-robtx"><h3 data-t="r5robott">Arkael AI</h3><p class="r5-robstat" data-t="r5robothappy"></p><button type="button" class="r5-robcta" data-chat-open>'+svg(IC_MSG)+'<span data-t="r5robotcta">Chat dengan Arkael AI</span></button></div>';
     hero.after(sec);
   }
 
   /* 3) Logo kedua HP jadi animasi: robot kecil di bar atas (<=720px). */
   const ml=document.querySelector('.r4-minilogo');
-  if(ml&&!ml.querySelector('.r5-minirobot')){const im=document.createElement('img');im.className='r5-minirobot';im.src=R5_ROBOT.happy;im.alt='Arkael AI';ml.appendChild(im);}
+  if(ml&&!ml.querySelector('.r5-minirobot')){const w=document.createElement('span');w.className='r5-miniwarp';w.innerHTML='<img class="r5-minirobot" src="'+R5_ROBOT.happy+'" alt="Arkael AI"><span class="r5-blink l"></span><span class="r5-blink r"></span>';ml.appendChild(w);}
 
   /* 4) Hero jadi player: progress + play/pause + mute + waktu.
      Bar player di dalam <a class="r3-vis">; klik di bar tidak boleh
