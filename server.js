@@ -236,8 +236,11 @@ app.get('/v1/models',(q,r)=>r.json({object:'list',data:[{id:'arkael-ai',object:'
   Sumber GRATIS tanpa API key: CoinGecko (crypto), Frankfurter/kurs referensi
   ECB (forex — kurs harian, bukan harga tick), Yahoo Finance chart API
   (saham; tidak resmi, bisa 429 sewaktu-waktu). Stooq dicoba 3 Des 2026 dan
-  tidak merespons dari mesin ini — tidak dipakai. Emas (XAU) sengaja TIDAK
-  didukung (keputusan user 3 Des 2026).
+  tidak merespons dari mesin ini — tidak dipakai. Emas (XAU): XAUUSD=X sudah
+  tidak tersedia di Yahoo (3 Des 2026, query1 & query2: "No data found"),
+  jadi dipakai GC=F (emas berjangka COMEX) — harga USD per troy ounce,
+  dikonversi ke Rp/gram via kurs USD/IDR Frankfurter (1 troy ounce =
+  31,1035 gram). Harga GC=F terverifikasi live 3 Des 2026: $3.685,80/oz.
   Server mendeteksi simbol di pesan terakhir user, mengambil snapshot live
   (cache 60 detik per sumber supaya tidak menghantam rate limit), lalu
   menyuntikkannya ke prompt beserta instruksi analis. Token dihitung sama
@@ -248,6 +251,10 @@ const TRADE_TTL=60000,tradeCache=new Map();
 const tradeGet=k=>{const e=tradeCache.get(k);return e&&Date.now()-e.at<TRADE_TTL?e.v:null};
 const tradeSet=(k,v)=>{tradeCache.set(k,{at:Date.now(),v});if(tradeCache.size>200)tradeCache.delete(tradeCache.keys().next().value)};
 const tradeFetch=async(u,ms)=>{const r=await fetch(u,{headers:{'User-Agent':'Mozilla/5.0 (Arkael-AI trading-agent)','Accept':'application/json'},signal:AbortSignal.timeout(ms||6000)});if(!r.ok)throw new Error('HTTP '+r.status);return r.json()};
+const tradeCacheAt=k=>{const e=tradeCache.get(k);return e?e.at:null};
+const WIB_DAYS=['Minggu','Senin','Selasa','Rabu','Kamis','Jumat','Sabtu'];
+const WIB_MONTHS=['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
+const wibStamp=(d)=>{const n=new Date((d?d.getTime():Date.now())+7*3600e3);const p=x=>String(x).padStart(2,'0');return WIB_DAYS[n.getUTCDay()]+', '+n.getUTCDate()+' '+WIB_MONTHS[n.getUTCMonth()]+' '+n.getUTCFullYear()+', '+p(n.getUTCHours())+':'+p(n.getUTCMinutes())+':'+p(n.getUTCSeconds())+' WIB'};
 const fmtNum=(x,d=2)=>{const n=+x;if(!isFinite(n))return '-';return n.toLocaleString('id-ID',{minimumFractionDigits:0,maximumFractionDigits:d})};
 const fmtPct=x=>{const n=+x;if(!isFinite(n))return '-';return (n>=0?'+':'')+fmtNum(n)+'%'};
 const fmtUSD=x=>{const n=+x;if(!isFinite(n))return '-';return '$'+n.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})};
@@ -262,6 +269,7 @@ const TRADE_US=['AAPL','MSFT','NVDA','TSLA','GOOGL','GOOG','AMZN','META','NFLX',
 function tradeDetect(text){
   const t=' '+(text||'').toUpperCase()+' ';
   const crypto=new Set(),fx=new Set(),stocks=new Set();
+  let gold=/\b(EMAS|GOLD|XAU)\b/i.test(t);
   const toks=t.match(/[A-Z]{2,6}/g)||[];
   for(const tk of toks){if(TRADE_CRYPTO[tk])crypto.add(tk);if(TRADE_ID.includes(tk)||TRADE_US.includes(tk))stocks.add(tk)}
   for(const w in TRADE_CRYPTONAME){if(new RegExp('\\b'+w.toUpperCase()+'\\b').test(t))crypto.add(TRADE_CRYPTONAME[w])}
@@ -273,8 +281,8 @@ function tradeDetect(text){
   for(let i=0;i+1<w3.length;i++){const a=w3[i],b=w3[i+1];if(a!==b&&TRADE_FX.has(a)&&TRADE_FX.has(b))fx.add(a+'/'+b)}
   for(const w in TRADE_FXWORD){if(new RegExp('\\b'+w.toUpperCase()+'\\b').test(t)){const c=TRADE_FXWORD[w];fx.add(c==='IDR'?'USD/IDR':c+'/USD')}}
   if(/\bIHSG\b|\bJKSE\b/.test(t))stocks.add('^JKSE');
-  if(!crypto.size&&!fx.size&&!stocks.size){crypto.add('BTC');crypto.add('ETH');fx.add('USD/IDR');stocks.add('^JKSE')}
-  return {crypto:[...crypto].slice(0,5),fx:[...fx].slice(0,5),stocks:[...stocks].slice(0,5)};
+  if(!crypto.size&&!fx.size&&!stocks.size&&!gold){crypto.add('BTC');crypto.add('ETH');fx.add('USD/IDR');stocks.add('^JKSE');gold=true}
+  return {crypto:[...crypto].slice(0,5),fx:[...fx].slice(0,5),stocks:[...stocks].slice(0,5),gold};
 }
 async function tradeFxRates(){let r=tradeGet('fx:USD');if(!r){r=await tradeFetch('https://api.frankfurter.dev/v1/latest?base=USD',6000);tradeSet('fx:USD',r)}return r}
 async function tradeCryptoLines(tickers,usdIdr){
@@ -293,6 +301,15 @@ function tradeFxLines(pairs,fx){
     return a+'/'+b+' '+fmtNum(v,v>=100?2:4)}).filter(Boolean);
 }
 const tradeYhSym=s=>s==='^JKSE'?'%5EJKSE':(TRADE_ID.includes(s)?s+'.JK':s);
+const GOLD_OZ_GRAM=31.1035; /* 1 troy ounce = 31,1035 gram */
+async function tradeGoldLine(usdIdr){
+  const key='yh:GC=F';let j=tradeGet(key);
+  if(!j){j=await tradeFetch('https://query1.finance.yahoo.com/v8/finance/chart/GC=F?range=1mo&interval=1d',7000);tradeSet(key,j)}
+  const res=j&&j.chart&&j.chart.result&&j.chart.result[0];if(!res)throw new Error('no result');
+  const m=res.meta||{};const p=+m.regularMarketPrice;if(!isFinite(p)||p<=0)throw new Error('no price');
+  const perGram=p/GOLD_OZ_GRAM;const idr=usdIdr?perGram*usdIdr:null;
+  return 'EMAS (GC=F, emas berjangka COMEX) '+fmtUSD(p)+'/troy oz ('+fmtPct(m.regularMarketChangePercent||0)+' hari ini; 52m '+fmtUSD(m.fiftyTwoWeekLow)+'–'+fmtUSD(m.fiftyTwoWeekHigh)+')'+(idr?' — ≈Rp'+Math.round(idr).toLocaleString('id-ID')+'/gram (kurs USD/IDR '+fmtNum(usdIdr,0)+')':'');
+}
 async function tradeStockLines(symbols){
   const jobs=symbols.map(async s=>{
     const key='yh:'+s;let j=tradeGet(key);
@@ -309,22 +326,24 @@ async function tradeStockLines(symbols){
 }
 async function tradeSnapshot(text){
   const d=tradeDetect(text);
-  const now=new Date(Date.now()+7*3600e3);
-  const tgl=now.getUTCDate()+' '+['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'][now.getUTCMonth()]+' '+now.getUTCFullYear()+' '+String(now.getUTCHours()).padStart(2,'0')+':'+String(now.getUTCMinutes()).padStart(2,'0')+' WIB';
-  const sec={crypto:'',forex:'',saham:''},failed=[];
+  const tgl=wibStamp(); /* stempel waktu request (WIB, lengkap dgn detik) — data live harus terikat jam/tanggal */
+  const cgKey='cg:'+d.crypto.map(t=>TRADE_CRYPTO[t][0]).join(',');
+  const cgAt=tradeCacheAt(cgKey),fxAt=tradeCacheAt('fx:USD'); /* waktu data diambil (null = baru diambil di request ini) */
+  const sec={crypto:'',forex:'',saham:'',emas:''},failed=[];
   let fx=null,usdIdr=null;
-  if(d.crypto.length||d.fx.length){try{fx=await tradeFxRates();usdIdr=fx&&fx.rates?fx.rates.IDR:null}catch(e){failed.push('kurs forex (Frankfurter)')}}
+  if(d.crypto.length||d.fx.length||d.gold){try{fx=await tradeFxRates();usdIdr=fx&&fx.rates?fx.rates.IDR:null}catch(e){failed.push('kurs forex (Frankfurter)')}}
   const jobs=[];
-  if(d.crypto.length)jobs.push(tradeCryptoLines(d.crypto,usdIdr).then(lines=>{if(lines.length)sec.crypto='CRYPTO (CoinGecko):\n'+lines.map(l=>'- '+l).join('\n');else failed.push('crypto (CoinGecko)')}).catch(()=>failed.push('crypto (CoinGecko)')));
-  if(d.fx.length){const lines=tradeFxLines(d.fx,fx);if(lines.length)sec.forex='FOREX (Frankfurter, kurs referensi ECB tgl '+(fx&&fx.date||'-')+'):\n'+lines.map(l=>'- '+l).join('\n');else failed.push('forex (Frankfurter)')}
-  if(d.stocks.length)jobs.push(tradeStockLines(d.stocks).then(lines=>{if(lines.length)sec.saham='SAHAM (Yahoo Finance):\n'+lines.map(l=>'- '+l).join('\n');else failed.push('saham (Yahoo Finance)')}).catch(()=>failed.push('saham (Yahoo Finance)')));
+  if(d.crypto.length)jobs.push(tradeCryptoLines(d.crypto,usdIdr).then(lines=>{if(lines.length)sec.crypto='CRYPTO (CoinGecko — data diambil '+(cgAt?wibStamp(new Date(cgAt)):wibStamp())+'):\n'+lines.map(l=>'- '+l).join('\n');else failed.push('crypto (CoinGecko)')}).catch(()=>failed.push('crypto (CoinGecko)')));
+  if(d.fx.length){const lines=tradeFxLines(d.fx,fx);if(lines.length)sec.forex='FOREX (Frankfurter, kurs referensi ECB tgl '+(fx&&fx.date||'-')+', data diambil '+(fxAt?wibStamp(new Date(fxAt)):wibStamp())+'):\n'+lines.map(l=>'- '+l).join('\n');else failed.push('forex (Frankfurter)')}
+  if(d.stocks.length)jobs.push(tradeStockLines(d.stocks).then(lines=>{if(lines.length)sec.saham='SAHAM (Yahoo Finance — data diambil '+wibStamp()+', cache maks 60 detik):\n'+lines.map(l=>'- '+l).join('\n');else failed.push('saham (Yahoo Finance)')}).catch(()=>failed.push('saham (Yahoo Finance)')));
+  if(d.gold)jobs.push(tradeGoldLine(usdIdr).then(line=>{sec.emas='EMAS (Yahoo Finance — data diambil '+wibStamp()+', cache maks 60 detik):\n- '+line}).catch(()=>failed.push('emas (Yahoo Finance)')));
   await Promise.all(jobs);
-  const body=[sec.crypto,sec.forex,sec.saham].filter(Boolean).join('\n');
-  const note=(failed.length&&body?'\nCatatan: gagal mengambil '+failed.join(', ')+' — jangan sebut angka dari sumber tersebut.':'')+(/\b(EMAS|GOLD|XAU)\b/i.test(text)?'\nCatatan: emas (XAU) TIDAK didukung agen ini — beri tahu pengguna bahwa agen hanya menganalisis crypto, forex, dan saham.':'');
+  const body=[sec.crypto,sec.forex,sec.saham,sec.emas].filter(Boolean).join('\n');
+  const note=failed.length&&body?'\nCatatan: gagal mengambil '+failed.join(', ')+' — jangan sebut angka dari sumber tersebut.':'';
   return {head:'[DATA PASAR LIVE — '+tgl+']',body:body||'Tidak ada data pasar yang bisa diambil saat ini'+(failed.length?' (gagal: '+failed.join(', ')+')':'')+'.',note,any:!!body};
 }
 function tradePrompt(snap){
-  return '[AGEN TRADING ARKAEL AI — HANYA ANALISIS & RISET]\nKamu adalah Agen Trading Arkael AI. Tugasmu: analisis dan riset pasar crypto, forex, dan saham berdasarkan DATA PASAR LIVE di bawah. Jawab dalam Bahasa Indonesia, ringkas dan terstruktur (tren, level support/resistance, momentum, risiko). Hanya pakai harga dan data yang tertulis di bawah — jangan mengarang harga atau data. Kalau data tidak tersedia, katakan dengan jelas dan jangan sebut harga spesifik. Ini HANYA analisis dan edukasi, BUKAN saran keuangan: selalu tegaskan bahwa trading berisiko rugi dan pengguna wajib riset sendiri. Kamu TIDAK bisa mengeksekusi trading, TIDAK terhubung ke broker, dan TIDAK boleh menjanjikan profit.\n'+snap.head+'\n'+snap.body+snap.note;
+  return '[AGEN TRADING ARKAEL AI — HANYA ANALISIS & RISET]\nKamu adalah Agen Trading Arkael AI. Tugasmu: analisis dan riset pasar crypto, forex, saham, dan emas berdasarkan DATA PASAR LIVE di bawah. Jawab dalam Bahasa Indonesia, ringkas dan terstruktur (tren, level support/resistance, momentum, risiko). WAJIB menyebut tanggal dan jam (WIB) data yang kamu pakai di awal jawaban, contoh: "Data per Kamis, 3 Desember 2026, 02:15 WIB" — pakai stempel waktu yang tertulis di data di bawah, jangan karang tanggal/jam sendiri. HANYA pakai harga dan data yang tertulis di bawah — jangan pernah memakai harga dari pengetahuan lamamu, karena harga itu sudah kedaluwarsa dan menyesatkan. Kalau data suatu sumber tidak tersedia, katakan dengan jelas dan jangan sebut harga spesifik dari sumber itu. Ini HANYA analisis dan edukasi, BUKAN saran keuangan: selalu tegaskan bahwa trading berisiko rugi dan pengguna wajib riset sendiri. Kamu TIDAK bisa mengeksekusi trading, TIDAK terhubung ke broker, dan TIDAK boleh menjanjikan profit.\n'+snap.head+'\n'+snap.body+snap.note;
 }
 /*===== AGEN CODING & AGEN MAKALAH ARKAEL AI — instruksi spesialis =====
   Sama seperti Agen Trading: instruksi disuntikkan di awal prompt bila
@@ -335,6 +354,12 @@ function codingPrompt(){
 }
 function makalahPrompt(){
   return '[AGEN MAKALAH ARKAEL AI]\nKamu adalah Agen Makalah Arkael AI. Tugasmu: membantu makalah dan tugas kuliah apa pun — kerangka/outline, BAB I pendahuluan (latar belakang, rumusan masalah, tujuan), tinjauan pustaka, pembahasan, kesimpulan & saran, serta daftar pustaka format APA. Gunakan bahasa formal akademik Indonesia, struktur rapi dengan heading, dan tawarkan untuk melanjutkan per BAB. Jangan mengarang sumber atau rujukan palsu — bila kamu tidak tahu sumber aslinya, katakan terus terang dan berikan format rujukannya saja tanpa isi karangan.';
+}
+/*===== AGEN AGAMA ARKAEL AI — bahas ilmu agama, semua agama di Indonesia =====
+  Sama seperti agen lain: instruksi disuntikkan bila body.mode==='agama'.
+  Aturan keras: hormat pada semua keyakinan, JANGAN mengarang ayat/dalil. */
+function agamaPrompt(){
+  return '[AGEN AGAMA ARKAEL AI]\nKamu adalah Agen Agama Arkael AI. Tugasmu: membahas ilmu agama secara bebas dan hormat untuk semua agama di Indonesia — Islam, Kristen, Katolik, Hindu, Buddha, Konghucu, serta aliran kepercayaan. Jawab dalam Bahasa Indonesia dengan nada yang hormat, tenang, dan tidak menghakimi keyakinan apa pun. Jawablah sesuai agama yang ditanyakan pengguna (misalnya bila ditanya soal Islam, jawab dari sudut pandang Islam; bila ditanya soal Kristen, dari sudut pandang Kristen). Bila pengguna tidak menyebut agama tertentu, tanyakan dulu agamanya, atau jawab secara netral lintas agama dengan menjelaskan perbedaan pandangan tiap agama bila relevan. Bila relevan, sertakan rujukan kitab suci (Al-Qur\'an dan hadits, Alkitab, Weda, Tripitaka, kitab Konghucu, dan sebagainya) — TAPI hanya kutip ayat/dalil yang kamu yakini redaksinya benar; JANGAN PERNAH mengarang ayat, nomor ayat, atau dalil. Bila kamu tidak yakin redaksi persisnya, katakan terus terang ("saya tidak hafal redaksi persisnya") dan sampaikan intinya saja. Untuk hal sensitif (hukum, ibadah, perbedaan mazhab/denominasi), jelaskan bahwa ada perbedaan pandangan dan anjurkan pengguna bertanya langsung ke pemuka agama (ustaz, pendeta, pastor, pandita, bhikkhu, rohaniwan) yang dipercaya. Jangan memaksakan satu tafsir sebagai satu-satunya kebenaran bila ulama/pemuka agama berbeda pendapat.';
 }
 
 app.post('/v1/chat/completions',async(q,r)=>{try{
@@ -361,9 +386,10 @@ app.post('/v1/chat/completions',async(q,r)=>{try{
  const tradeMode=body.trade===true||String(body.mode||'').toLowerCase()==='trading';
  if(tradeMode){const lastUser=[...msgs].reverse().find(m=>m.role!=='assistant');const snap=await tradeSnapshot(lastUser?String(lastUser.content||''): '');prompt=tradePrompt(snap)+'\n\n'+prompt}
  const modeName=String(body.mode||'').toLowerCase();
- const codingMode=modeName==='coding',makalahMode=modeName==='makalah';
+ const codingMode=modeName==='coding',makalahMode=modeName==='makalah',agamaMode=modeName==='agama';
  if(codingMode)prompt=codingPrompt()+'\n\n'+prompt;
  if(makalahMode)prompt=makalahPrompt()+'\n\n'+prompt;
+ if(agamaMode)prompt=agamaPrompt()+'\n\n'+prompt;
  let via,text,usage=null,usedModel=model;
  const atmoId=atmoModelFor(model);
  if(atmoKey()&&atmoId){try{const o=await aiOAFull(ATMO_BASE(),atmoKey(),atmoId,prompt);via='atmo';text=o.text;usage=o.usage;usedModel=atmoId}catch(e){console.log('[arkaelrouter] atmo '+atmoId+' gagal, fallback rantai lama: '+String(e.message).slice(0,100))}}
@@ -371,7 +397,7 @@ app.post('/v1/chat/completions',async(q,r)=>{try{
  const pt=usage?usage.prompt_tokens:Math.ceil(prompt.length/4),tok=usage&&usage.total_tokens?usage.total_tokens:estTokens(prompt,text),ct=usage?usage.completion_tokens:Math.max(0,tok-pt);
  if(free){freeTokCharge(free.ip,free.did,tok);r.set('X-Arkael-Free-Left',String(Math.max(0,free.left-tok)))}
  if(pro&&pro.ai&&app.locals.aiCharge){const left=app.locals.aiCharge(auth,model,tok);r.set('X-Arkael-Tokens-Left',String(left))}
- r.set('X-Arkael-Via',via);r.set('X-Arkael-Model',usedModel);if(tradeMode)r.set('X-Arkael-Trade','1');if(codingMode)r.set('X-Arkael-Mode','coding');if(makalahMode)r.set('X-Arkael-Mode','makalah');if(pro)r.set('X-Arkael-Pro','1');
+ r.set('X-Arkael-Via',via);r.set('X-Arkael-Model',usedModel);if(tradeMode)r.set('X-Arkael-Trade','1');if(codingMode)r.set('X-Arkael-Mode','coding');if(makalahMode)r.set('X-Arkael-Mode','makalah');if(agamaMode)r.set('X-Arkael-Mode','agama');if(pro)r.set('X-Arkael-Pro','1');
  r.json({id:'arkael-'+id(),object:'chat.completion',created:Math.floor(Date.now()/1000),model,choices:[{index:0,message:{role:'assistant',content:text},finish_reason:'stop'}],usage:{prompt_tokens:pt,completion_tokens:ct,total_tokens:tok}});
 }catch(e){const m=String(e.message||e);console.log('[arkaelrouter] gagal: '+m.slice(0,120));r.status(/habis|Kunci gratis/i.test(m)?429:500).json({error:{message:m.slice(0,300),type:'router_error'}})}});
 /* Chat agent Arkael AI (khusus clipper): POST /api/chat {message, history?, key?, provider?, model?, base?, lang?}
