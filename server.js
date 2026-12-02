@@ -171,6 +171,15 @@ function vtt(t){const o=[];let last='';for(const blk of t.split(/\n\n+/)){const 
   if(pollKey()){try{const o=await aiOAFull('https://gen.pollinations.ai/v1',pollKey(),process.env.POLLINATIONS_MODEL||'z-ai/glm-5.3-flash',prompt);return{via:'pollinations',text:o.text,usage:o.usage}}catch(e){last=e;console.log('[router] pollinations gagal: '+String(e.message).slice(0,100))}}
   for(let i=0;i<openaiKeys().length;i++){try{const o=await aiOAFull('https://api.openai.com/v1',openaiKeys()[i],process.env.OPENAI_MODEL||'gpt-4o-mini',prompt);return{via:'openai',text:o.text,usage:o.usage}}catch(e){last=e;console.log('[router] openai #'+(i+1)+' gagal: '+String(e.message).slice(0,100));if(!retryable.test(String(e.message)))break}}
   throw last||new Error('Router: tidak ada provider gratis yang tersedia')},
+ /*Rantai GRATIS (khusus /v1 tanpa kunci Pro): OpenRouter (model gratis $0) ->
+  Gemini (free keys) -> Pollinations (bila ada key). SENGAJA tanpa AtmoRouter dan
+  tanpa OpenAI — keduanya berbayar dari saldo/kredit user. Kalau semua opsi gratis
+  gagal, lempar error yang jelas; JANGAN diam-diam memakai jalur berbayar.*/
+ aiRouterFree=async (prompt,json=true)=>{let last=null;const retryable=/429|403|401|quota|RESOURCE_EXHAUSTED|API key|UNAVAILABLE|503|500|502|504|timeout|kosong/i;
+  if(openrouterKey()){const orModels=[process.env.OPENROUTER_MODEL||'nvidia/nemotron-3-ultra-550b-a55b:free',process.env.OPENROUTER_MODEL_2||'baidu/ernie-5.5-flash-preview:free'].filter((m,i,a)=>m&&a.indexOf(m)===i);for(const m of orModels){try{const o=await aiOAFull('https://openrouter.ai/api/v1',openrouterKey(),m,prompt);return{via:'openrouter',model:m,text:o.text,usage:o.usage}}catch(e){last=e;console.log('[router-free] openrouter '+m+' gagal: '+String(e.message).slice(0,100));if(!retryable.test(String(e.message)))break}}}
+  for(let i=0;i<freeKeys().length;i++){try{const g=await aiGeminiFull(freeKeys()[i],freeModel(),prompt,json);return{via:'gemini',model:freeModel(),text:g.text,usage:g.usage}}catch(e){last=e;console.log('[router-free] gemini #'+(i+1)+' gagal: '+String(e.message).slice(0,100));if(!retryable.test(String(e.message)))break}}
+  if(pollKey()){try{const o=await aiOAFull('https://gen.pollinations.ai/v1',pollKey(),process.env.POLLINATIONS_MODEL||'z-ai/glm-5.3-flash',prompt);return{via:'pollinations',model:process.env.POLLINATIONS_MODEL||'z-ai/glm-5.3-flash',text:o.text,usage:o.usage}}catch(e){last=e;console.log('[router-free] pollinations gagal: '+String(e.message).slice(0,100))}}
+  throw new Error('Semua provider gratis sedang sibuk. Coba lagi sebentar atau pakai API key Pro.'+(last?' (terakhir: '+String(last.message||last).slice(0,120)+')':''))},
  aiX=async(p,key,model,prompt,base,json=true)=>{if(!isFree(key))return ai(p==='arkael'?'custom':p,key,model,prompt,p==='arkael'?'https://arkaelcliper.us.ci/v1':base,json);try{return(await aiRouter(prompt,json)).text}catch(e){throw new Error('Kunci gratis sedang sibuk. Coba lagi sebentar atau pakai API key sendiri.')}};
 /*jatah gratis Arkael AI — KHUSUS /v1 (web Arkael AI): 100rb token TOTAL tanpa
   kedaluwarsa (token tidak hangus — ASUMSI, PERLU dikonfirmasi user: total vs per hari).
@@ -220,8 +229,10 @@ app.get('/api/router-status',(q,r)=>r.json(routerStatus()));
 const V1_ORIGINS=new Set([...String(process.env.V1_CORS_ORIGINS||'').split(',').map(s=>s.trim()).filter(Boolean),'https://arkaelai.us.ci','https://arkaelcliper.us.ci']);
 app.use('/v1',(q,r,next)=>{const o=String(q.headers.origin||'');if(o&&V1_ORIGINS.has(o)){r.set('Access-Control-Allow-Origin',o);r.set('Vary','Origin');r.set('Access-Control-Allow-Credentials','true');r.set('Access-Control-Allow-Methods','GET, POST, OPTIONS');r.set('Access-Control-Allow-Headers','Authorization, Content-Type, X-Arkael-DID');r.set('Access-Control-Expose-Headers','X-Arkael-DID, X-Arkael-Free-Left, X-Arkael-Tokens-Left');r.set('Access-Control-Max-Age','86400')}if(q.method==='OPTIONS')return r.sendStatus(204);next()});
 /*ArkaelRouter: endpoint OpenAI-compatible di https://arkaelcliper.us.ci/v1
- Nama di luar: Arkael AI / ArkaelRouter. Di dalam: AtmoRouter (kalau key terpasang dan
- model terpetakan) -> aiRouter() (Gemini -> OpenRouter gratis -> Pollinations -> OpenAI).
+ Nama di luar: Arkael AI / ArkaelRouter. Di dalam: kunci Pro/dev = AtmoRouter (kalau key
+ terpasang dan model terpetakan) -> aiRouter() (Gemini -> OpenRouter gratis -> Pollinations
+ -> OpenAI); GRATIS (tanpa kunci / ARKAEL-GRATIS) = aiRouterFree() (OpenRouter gratis ->
+ Gemini -> Pollinations) — tanpa AtmoRouter/OpenAI supaya saldo/kredit user tidak terpakai.
  Pakai di Cursor / Cline / OpenCode: base_url https://arkaelcliper.us.ci/v1, model arkael-ai.
  Keamanan: urutan cek key — 1) ARKAEL_ROUTER_KEY (dev, tanpa batas), 2) API Key Pro pembeli
  (arkael-..., dicek ke data/orders.json via app.locals.proKey, masa berlaku = paket, paket 1 klip
@@ -392,7 +403,9 @@ app.post('/v1/chat/completions',async(q,r)=>{try{
  if(agamaMode)prompt=agamaPrompt()+'\n\n'+prompt;
  let via,text,usage=null,usedModel=model;
  const atmoId=atmoModelFor(model);
- if(atmoKey()&&atmoId){try{const o=await aiOAFull(ATMO_BASE(),atmoKey(),atmoId,prompt);via='atmo';text=o.text;usage=o.usage;usedModel=atmoId}catch(e){console.log('[arkaelrouter] atmo '+atmoId+' gagal, fallback rantai lama: '+String(e.message).slice(0,100))}}
+ if(free){/*GRATIS (tanpa kunci / ARKAEL-GRATIS): OpenRouter gratis dulu — jangan sentuh saldo AtmoRouter / kredit OpenAI user*/
+  const resF=await aiRouterFree(prompt,false);via=resF.via;text=resF.text;usage=resF.usage;usedModel=resF.model}
+ else if(atmoKey()&&atmoId){try{const o=await aiOAFull(ATMO_BASE(),atmoKey(),atmoId,prompt);via='atmo';text=o.text;usage=o.usage;usedModel=atmoId}catch(e){console.log('[arkaelrouter] atmo '+atmoId+' gagal, fallback rantai lama: '+String(e.message).slice(0,100))}}
  if(text===undefined){const res2=await aiRouter(prompt,false);via=res2.via;text=res2.text;usage=res2.usage}
  const pt=usage?usage.prompt_tokens:Math.ceil(prompt.length/4),tok=usage&&usage.total_tokens?usage.total_tokens:estTokens(prompt,text),ct=usage?usage.completion_tokens:Math.max(0,tok-pt);
  if(free){freeTokCharge(free.ip,free.did,tok);r.set('X-Arkael-Free-Left',String(Math.max(0,free.left-tok)))}
