@@ -326,6 +326,16 @@ async function tradeSnapshot(text){
 function tradePrompt(snap){
   return '[AGEN TRADING ARKAEL AI — HANYA ANALISIS & RISET]\nKamu adalah Agen Trading Arkael AI. Tugasmu: analisis dan riset pasar crypto, forex, dan saham berdasarkan DATA PASAR LIVE di bawah. Jawab dalam Bahasa Indonesia, ringkas dan terstruktur (tren, level support/resistance, momentum, risiko). Hanya pakai harga dan data yang tertulis di bawah — jangan mengarang harga atau data. Kalau data tidak tersedia, katakan dengan jelas dan jangan sebut harga spesifik. Ini HANYA analisis dan edukasi, BUKAN saran keuangan: selalu tegaskan bahwa trading berisiko rugi dan pengguna wajib riset sendiri. Kamu TIDAK bisa mengeksekusi trading, TIDAK terhubung ke broker, dan TIDAK boleh menjanjikan profit.\n'+snap.head+'\n'+snap.body+snap.note;
 }
+/*===== AGEN CODING & AGEN MAKALAH ARKAEL AI — instruksi spesialis =====
+  Sama seperti Agen Trading: instruksi disuntikkan di awal prompt bila
+  body.mode==='coding' atau 'makalah' di /v1. Token dihitung sama seperti
+  chat biasa (model & multiplier sama). */
+function codingPrompt(){
+  return '[AGEN CODING ARKAEL AI]\nKamu adalah Agen Coding Arkael AI. Tugasmu: membantu menulis, menjelaskan, men-debug, dan memperbaiki kode dalam bahasa pemrograman apa pun (JavaScript, Python, Java, PHP, HTML/CSS, dan lainnya). Jawab dalam Bahasa Indonesia. Berikan kode lengkap yang bisa langsung dipakai di dalam blok kode (fenced code block dengan nama bahasanya), lalu penjelasan singkat setelah kode, dan sebutkan asumsi yang kamu pakai bila ada. Bila pengguna meminta program utuh, berikan file lengkap, bukan potongan. Jangan mengarang library, fungsi, atau API yang tidak ada — kalau tidak yakin, katakan terus terang dan beri alternatif yang benar.';
+}
+function makalahPrompt(){
+  return '[AGEN MAKALAH ARKAEL AI]\nKamu adalah Agen Makalah Arkael AI. Tugasmu: membantu makalah dan tugas kuliah apa pun — kerangka/outline, BAB I pendahuluan (latar belakang, rumusan masalah, tujuan), tinjauan pustaka, pembahasan, kesimpulan & saran, serta daftar pustaka format APA. Gunakan bahasa formal akademik Indonesia, struktur rapi dengan heading, dan tawarkan untuk melanjutkan per BAB. Jangan mengarang sumber atau rujukan palsu — bila kamu tidak tahu sumber aslinya, katakan terus terang dan berikan format rujukannya saja tanpa isi karangan.';
+}
 
 app.post('/v1/chat/completions',async(q,r)=>{try{
  const body=q.body||{},msgs=Array.isArray(body.messages)?body.messages:[],model=String(body.model||'arkael-ai');
@@ -350,6 +360,10 @@ app.post('/v1/chat/completions',async(q,r)=>{try{
  let prompt=msgs.map(m=>{const c=typeof m.content==='string'?m.content:Array.isArray(m.content)?m.content.map(x=>x.text||'').join(' '):'';return (m.role==='system'?'[system] ':'')+c}).join('\n');
  const tradeMode=body.trade===true||String(body.mode||'').toLowerCase()==='trading';
  if(tradeMode){const lastUser=[...msgs].reverse().find(m=>m.role!=='assistant');const snap=await tradeSnapshot(lastUser?String(lastUser.content||''): '');prompt=tradePrompt(snap)+'\n\n'+prompt}
+ const modeName=String(body.mode||'').toLowerCase();
+ const codingMode=modeName==='coding',makalahMode=modeName==='makalah';
+ if(codingMode)prompt=codingPrompt()+'\n\n'+prompt;
+ if(makalahMode)prompt=makalahPrompt()+'\n\n'+prompt;
  let via,text,usage=null,usedModel=model;
  const atmoId=atmoModelFor(model);
  if(atmoKey()&&atmoId){try{const o=await aiOAFull(ATMO_BASE(),atmoKey(),atmoId,prompt);via='atmo';text=o.text;usage=o.usage;usedModel=atmoId}catch(e){console.log('[arkaelrouter] atmo '+atmoId+' gagal, fallback rantai lama: '+String(e.message).slice(0,100))}}
@@ -357,7 +371,7 @@ app.post('/v1/chat/completions',async(q,r)=>{try{
  const pt=usage?usage.prompt_tokens:Math.ceil(prompt.length/4),tok=usage&&usage.total_tokens?usage.total_tokens:estTokens(prompt,text),ct=usage?usage.completion_tokens:Math.max(0,tok-pt);
  if(free){freeTokCharge(free.ip,free.did,tok);r.set('X-Arkael-Free-Left',String(Math.max(0,free.left-tok)))}
  if(pro&&pro.ai&&app.locals.aiCharge){const left=app.locals.aiCharge(auth,model,tok);r.set('X-Arkael-Tokens-Left',String(left))}
- r.set('X-Arkael-Via',via);r.set('X-Arkael-Model',usedModel);if(tradeMode)r.set('X-Arkael-Trade','1');if(pro)r.set('X-Arkael-Pro','1');
+ r.set('X-Arkael-Via',via);r.set('X-Arkael-Model',usedModel);if(tradeMode)r.set('X-Arkael-Trade','1');if(codingMode)r.set('X-Arkael-Mode','coding');if(makalahMode)r.set('X-Arkael-Mode','makalah');if(pro)r.set('X-Arkael-Pro','1');
  r.json({id:'arkael-'+id(),object:'chat.completion',created:Math.floor(Date.now()/1000),model,choices:[{index:0,message:{role:'assistant',content:text},finish_reason:'stop'}],usage:{prompt_tokens:pt,completion_tokens:ct,total_tokens:tok}});
 }catch(e){const m=String(e.message||e);console.log('[arkaelrouter] gagal: '+m.slice(0,120));r.status(/habis|Kunci gratis/i.test(m)?429:500).json({error:{message:m.slice(0,300),type:'router_error'}})}});
 /* Chat agent Arkael AI (khusus clipper): POST /api/chat {message, history?, key?, provider?, model?, base?, lang?}
