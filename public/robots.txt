@@ -1,3 +1,5 @@
 User-agent: *
 Allow: /
+Disallow: /out/
+Disallow: /api/
 Sitemap: https://arkaelcliper.us.ci/sitemap.xml
