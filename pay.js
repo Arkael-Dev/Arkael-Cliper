@@ -360,6 +360,13 @@ const tgProof=async m=>{const c=m.chat.id,f=m.from||{},say=x=>api('sendMessage',
 
 module.exports=function(app,jobs){
  app.locals.payDiag=PD;
+ /* CORS untuk /api/pay: web Arkael AI (arkaelai.us.ci) memanggil endpoint bayar
+    dari browser. Sama seperti CORS /v1 di server.js: hanya origin yang
+    diizinkan yang dipantulkan, preflight OPTIONS dijawab 204. Middleware ini
+    HARUS terdaftar sebelum rute /api/pay di bawah supaya header CORS ikut
+    di respons POST (bukan hanya preflight). */
+ const PAY_ORIGINS=new Set([...String(process.env.V1_CORS_ORIGINS||'').split(',').map(x=>x.trim()).filter(Boolean),'https://arkaelai.us.ci','https://arkaelcliper.us.ci']);
+ app.use('/api/pay',(q,r,next)=>{const o=String(q.headers.origin||'');if(o&&PAY_ORIGINS.has(o)){r.set('Access-Control-Allow-Origin',o);r.set('Vary','Origin');r.set('Access-Control-Allow-Methods','GET, POST, OPTIONS');r.set('Access-Control-Allow-Headers','Content-Type');r.set('Access-Control-Max-Age','86400')}if(q.method==='OPTIONS')return r.sendStatus(204);next()});
  /* jatah gratis hangus kalau render macet/restart: pemakaian gratis terakhir tercatat dengan job-nya; kalau job itu sudah tidak ada (server restart) atau gagal, kembalikan jatahnya saat dicek */
  const freeLive=(q,id)=>{if(freeLeft(q,id))return true;const rec=FR.d[id];
   if(rec&&typeof rec==='object'&&rec.job){const J=jobs[rec.job];
@@ -438,15 +445,16 @@ module.exports=function(app,jobs){
  // ---- beli paket: QRIS dinamis (nominal unik), lunas otomatis dari notifikasi HP ----
  app.post('/api/pay/create',(q,r)=>{
   if(!lim(ipOf(q)+'c',5))return r.status(429).json({error:'Terlalu sering, tunggu sebentar.'});
-  const k=q.body&&q.body.plan;if(typeof k!=='string'||!Object.hasOwn(PLANS,k))return r.status(400).json({error:'Paket tidak dikenal.'});
+  const k=q.body&&q.body.plan;if(typeof k!=='string'||!(Object.hasOwn(PLANS,k)||Object.hasOwn(AIPLANS,k)))return r.status(400).json({error:'Paket tidak dikenal.'});
   const ct=String((q.body&&q.body.contact)||'').trim().slice(0,80);if(!okCt(ct))return r.status(400).json({error:'Isi email, nomor WhatsApp, atau username Telegram yang benar.'});
-  const m=okM(q.body&&q.body.method)?q.body.method:'gopay',P=PLANS[k],used=new Set(live().map(o=>o.amt)),free=[];for(let n=1;n<=99;n++)if(!used.has(P.p+n))free.push(P.p+n);
+  const m=okM(q.body&&q.body.method)?q.body.method:'gopay',P=PLANS[k]||AIPLANS[k],used=new Set(live().map(o=>o.amt)),free=[];for(let n=1;n<=99;n++)if(!used.has(P.p+n))free.push(P.p+n);
   if(!free.length)return r.status(503).json({error:'Antrean pembayaran penuh, coba lagi sebentar.'});
   const amt=free[crypto.randomInt(free.length)],id='ac'+Date.now().toString(36)+crypto.randomBytes(4).toString('hex');
   O[id]={st:'pending',t:Date.now(),amt,plan:k,ct,m,qr:dyn(amt,m)};save();r.json({order:id,qr:O[id].qr,price:amt,method:m})});
  app.get('/api/pay/status/:id',(q,r)=>{const o=O[q.params.id];if(!o)return r.status(404).json({st:'none'});
   if(o.st==='pending'&&Date.now()-o.t>=TTL){o.st='expired';save()}
-  r.json({st:o.st,qr:o.qr,price:o.amt,method:o.m||'gopay',late:o.st==='expired'&&Date.now()-o.t<GRACE,tok:o.st==='paid'?o.tok:undefined})});
+  const ai=!!AIPLANS[o.plan],paid=o.st==='paid';
+  r.json({st:o.st,qr:o.qr,price:o.amt,method:o.m||'gopay',plan:o.plan,planName:planName(o),late:o.st==='expired'&&Date.now()-o.t<GRACE,tok:paid?o.tok:undefined,apiKey:paid&&ai?o.apiKey:undefined,aiLeft:paid&&ai?o.aiLeft:undefined,aiTotal:paid&&ai?o.aiTotal:undefined,aiHemat:paid&&ai?!!o.aiHemat:undefined,exp:paid?o.exp:undefined})});
  // dipanggil notif_watcher.py di HP penerima notifikasi uang masuk (header x-pay-key wajib)
  app.post('/api/pay/hook',(q,r)=>{
   // kunci boleh lewat header x-pay-key, ?k= di alamat, atau field "key" di isi JSON (supaya mudah di aplikasi forwarder)
