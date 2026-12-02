@@ -172,11 +172,14 @@ function vtt(t){const o=[];let last='';for(const blk of t.split(/\n\n+/)){const 
   for(let i=0;i<openaiKeys().length;i++){try{const o=await aiOAFull('https://api.openai.com/v1',openaiKeys()[i],process.env.OPENAI_MODEL||'gpt-4o-mini',prompt);return{via:'openai',text:o.text,usage:o.usage}}catch(e){last=e;console.log('[router] openai #'+(i+1)+' gagal: '+String(e.message).slice(0,100));if(!retryable.test(String(e.message)))break}}
   throw last||new Error('Router: tidak ada provider gratis yang tersedia')},
  aiX=async(p,key,model,prompt,base,json=true)=>{if(!isFree(key))return ai(p==='arkael'?'custom':p,key,model,prompt,p==='arkael'?'https://arkaelcliper.us.ci/v1':base,json);try{return(await aiRouter(prompt,json)).text}catch(e){throw new Error('Kunci gratis sedang sibuk. Coba lagi sebentar atau pakai API key sendiri.')}};
-/*jatah gratis Arkael AI — KHUSUS /v1 (web Arkael AI): 100rb token per IP, TOTAL tanpa
+/*jatah gratis Arkael AI — KHUSUS /v1 (web Arkael AI): 100rb token TOTAL tanpa
   kedaluwarsa (token tidak hangus — ASUMSI, PERLU dikonfirmasi user: total vs per hari).
   SENGAJA dipisah dari freeGate lama (3x/hari/IP) yang dipakai chat Clipper (/api/chat)
   dan /api/analyze — copy "3x/hari" di website Clipper dan /api/free-ai (field `per`)
   tidak boleh rusak. Kalau nanti user mau chat Clipper ikut 100rb token, baru satukan.
+  Anti-curang: jatah dihitung per IP DAN per perangkat (cookie arkael-did / header
+  X-Arkael-DID, ledger data/free-device.json) - ganti IP saja (VPN) atau hapus cookie
+  saja tidak mereset jatah. Ledger IP lama (data/free-usage.json) tidak direset.
   Pemakaian disimpan di data/free-usage.json (pola sama seperti orders.json di pay.js)
   supaya TIDAK ikut ter-reset saat server restart; file hilang/rusak = mulai dari 0.
   Pemakaian dihitung dari usage upstream (prompt+completion); kalau provider tidak
@@ -190,14 +193,22 @@ const FUF=path.join(__dirname,'data','free-usage.json'),
  FU2=(()=>{try{return JSON.parse(fs.readFileSync(FUF,'utf8'))||{}}catch(e){return{}}})(),
  FT2={d:'',n:0},
  freeUsageSave=()=>{try{fs.mkdirSync(path.join(__dirname,'data'),{recursive:true});fs.writeFileSync(FUF,JSON.stringify(FU2))}catch(e){}},
- freeTokCheck=q=>{if(!freeKeys().length&&!pollKey()&&!openrouterKey()&&!openaiKeys().length&&!atmoKey())throw new Error('Kunci gratis belum tersedia. Pakai API key sendiri.');
+ /*Anti-curang jatah gratis: ledger perangkat (cookie arkael-did / header X-Arkael-DID).
+  Jatah 100rb token berlaku per IP DAN per perangkat: ganti IP saja (VPN) atau hapus
+  cookie saja tidak mereset jatah. Ledger IP lama (data/free-usage.json) tidak direset. */
+ FDF=path.join(__dirname,'data','free-device.json'),
+ FD2=(()=>{try{return JSON.parse(fs.readFileSync(FDF,'utf8'))||{}}catch(e){return{}}})(),
+ freeDeviceSave=()=>{try{fs.mkdirSync(path.join(__dirname,'data'),{recursive:true});fs.writeFileSync(FDF,JSON.stringify(FD2))}catch(e){}},
+ didOf=q=>{const c=String(q.headers.cookie||'');for(const p of c.split(';')){const t=p.trim();if(t.startsWith('arkael-did='))return t.slice(11).trim()}return String(q.headers['x-arkael-did']||'').trim()},
+ didValid=d=>/^[A-Za-z0-9][A-Za-z0-9\-_]{7,63}$/.test(d||''),
+ freeTokCheck=(q,did)=>{if(!freeKeys().length&&!pollKey()&&!openrouterKey()&&!openaiKeys().length&&!atmoKey())throw new Error('Kunci gratis belum tersedia. Pakai API key sendiri.');
   const d=new Date(Date.now()+7*36e5).toISOString().slice(0,10),ip=String(q.headers['cf-connecting-ip']||String(q.headers['x-forwarded-for']||'').split(',')[0]||q.ip||'x').trim();
   if(FT2.d!==d){FT2.d=d;FT2.n=0}
   if(FT2.n>=freeDailyTokLim())throw new Error('Jatah kunci gratis hari ini sudah habis untuk semua pengguna. Coba besok atau pakai API key sendiri.');
-  const used=FU2[ip]||0;
-  if(used>=freeTokLim())throw new Error('Jatah gratis kamu sudah habis ('+freeTokLim().toLocaleString('id-ID')+' token). Beli paket token untuk lanjut.');
-  return{ip,left:freeTokLim()-used}},
- freeTokCharge=(ip,tokens)=>{const n=Math.max(0,Math.round(+tokens||0));if(!n)return;FU2[ip]=(FU2[ip]||0)+n;FT2.n+=n;freeUsageSave()};
+  const used=FU2[ip]||0,usedD=did?FD2[did]||0:0;
+  if(used>=freeTokLim()||usedD>=freeTokLim())throw new Error('Jatah gratis kamu sudah habis ('+freeTokLim().toLocaleString('id-ID')+' token). Beli paket token untuk lanjut.');
+  return{ip,did,left:Math.min(freeTokLim()-used,freeTokLim()-usedD)}},
+ freeTokCharge=(ip,did,tokens)=>{const n=Math.max(0,Math.round(+tokens||0));if(!n)return;FU2[ip]=(FU2[ip]||0)+n;if(did){FD2[did]=(FD2[did]||0)+n;freeDeviceSave()}FT2.n+=n;freeUsageSave()};
 app.get('/api/free-ai',(q,r)=>r.json({on:freeKeys().length>0||!!pollKey()||!!openrouterKey()||openaiKeys().length>0,per:+process.env.FREE_PER_IP||3,router:routerStatus()}));
 app.get('/api/router-status',(q,r)=>r.json(routerStatus()));
 /*CORS untuk /v1: web Arkael AI (https://arkaelai.us.ci) memanggil /v1 dari browser,
@@ -207,14 +218,14 @@ app.get('/api/router-status',(q,r)=>r.json(routerStatus()));
   browser memblokir; client non-browser (curl, Cursor, dsb.) tidak terpengaruh.
   Tambah origin lain lewat env V1_CORS_ORIGINS (pisah koma). */
 const V1_ORIGINS=new Set([...String(process.env.V1_CORS_ORIGINS||'').split(',').map(s=>s.trim()).filter(Boolean),'https://arkaelai.us.ci','https://arkaelcliper.us.ci']);
-app.use('/v1',(q,r,next)=>{const o=String(q.headers.origin||'');if(o&&V1_ORIGINS.has(o)){r.set('Access-Control-Allow-Origin',o);r.set('Vary','Origin');r.set('Access-Control-Allow-Methods','GET, POST, OPTIONS');r.set('Access-Control-Allow-Headers','Authorization, Content-Type');r.set('Access-Control-Max-Age','86400')}if(q.method==='OPTIONS')return r.sendStatus(204);next()});
+app.use('/v1',(q,r,next)=>{const o=String(q.headers.origin||'');if(o&&V1_ORIGINS.has(o)){r.set('Access-Control-Allow-Origin',o);r.set('Vary','Origin');r.set('Access-Control-Allow-Credentials','true');r.set('Access-Control-Allow-Methods','GET, POST, OPTIONS');r.set('Access-Control-Allow-Headers','Authorization, Content-Type, X-Arkael-DID');r.set('Access-Control-Expose-Headers','X-Arkael-DID, X-Arkael-Free-Left, X-Arkael-Tokens-Left');r.set('Access-Control-Max-Age','86400')}if(q.method==='OPTIONS')return r.sendStatus(204);next()});
 /*ArkaelRouter: endpoint OpenAI-compatible di https://arkaelcliper.us.ci/v1
  Nama di luar: Arkael AI / ArkaelRouter. Di dalam: AtmoRouter (kalau key terpasang dan
  model terpetakan) -> aiRouter() (Gemini -> OpenRouter gratis -> Pollinations -> OpenAI).
  Pakai di Cursor / Cline / OpenCode: base_url https://arkaelcliper.us.ci/v1, model arkael-ai.
  Keamanan: urutan cek key — 1) ARKAEL_ROUTER_KEY (dev, tanpa batas), 2) API Key Pro pembeli
  (arkael-..., dicek ke data/orders.json via app.locals.proKey, masa berlaku = paket, paket 1 klip
- maks 20 panggilan, maks 30/menit per key), 3) tanpa key = jatah gratis 100rb token/IP (total,
+ maks 20 panggilan, maks 30/menit per key; kunci token AI dipotong token asli x multiplier model (saldo di header X-Arkael-Tokens-Left, saldo 0 = 402, Spesial Hemat hanya 3 model Hemat, Sonnet tidak termasuk paket token), 3) tanpa key = jatah gratis 100rb token/IP (total,
  data/free-usage.json; batas global harian FREE_DAILY_TOKENS). Model "arkael-ai" = model
  AtmoRouter termurah (default zai/glm-5.3-flash, env ATMO_ROUTER_MODEL); model katalog
  (glm-5.3-flash, dst.) dipetakan di ATMO_MODELS — ID AtmoRouter di sana perlu konfirmasi. */
@@ -225,20 +236,28 @@ app.post('/v1/chat/completions',async(q,r)=>{try{
  if(body.stream) return r.status(400).json({error:{message:'ArkaelRouter belum mendukung streaming, pakai stream:false',type:'invalid_request'}});
  const rk=String(process.env.ARKAEL_ROUTER_KEY||'').trim(),auth=String(q.headers.authorization||'').replace(/^Bearer\s+/i,'').trim();
  let pro=null,free=null;
+ let did=didOf(q);if(!didValid(did)){did=crypto.randomUUID();r.set('Set-Cookie','arkael-did='+did+'; Max-Age=31536000; Path=/; SameSite=None; Secure')}r.set('X-Arkael-DID',did);
  if(auth){
-  if(isFree(auth)) free=freeTokCheck(q); /* kunci gratis ARKAEL-GRATIS = jatah 100rb token/IP */
+  if(isFree(auth)) free=freeTokCheck(q,did); /* kunci gratis ARKAEL-GRATIS = jatah 100rb token/IP */
   else if(rk&&auth===rk){/*dev, tanpa batas*/}
   else if(app.locals.proKey){const res=app.locals.proKey(auth);if(!res)return r.status(401).json({error:{message:'API key ArkaelRouter salah atau masa aktif sudah habis.',type:'invalid_key'}});if(res.limited)return r.status(429).json({error:{message:res.limited==='quota'?'Kuota API paket 1 klip sudah habis (20 panggilan). Beli paket lain untuk lanjut.':'Terlalu sering, tunggu sebentar.',type:'rate_limit'}});pro=res.order}
   else return r.status(401).json({error:{message:'API key ArkaelRouter salah.',type:'invalid_key'}});
- } else free=freeTokCheck(q); /* tanpa key = jatah gratis 100rb token/IP (total) */
+ } else free=freeTokCheck(q,did); /* tanpa key = jatah gratis 100rb token/IP (total) */
  if(free&&model==='claude-sonnet-5.5')return r.status(403).json({error:{message:'Claude Sonnet hanya untuk kunci Pro — beli paket Sonnet lewat bot Telegram.',type:'forbidden'}});
+ if(pro&&pro.ai){
+  if(model==='claude-sonnet-5.5')return r.status(403).json({error:{message:'Claude Sonnet tidak termasuk paket token — harganya terpisah. Chat bot Telegram untuk harga paket Sonnet.',type:'forbidden'}});
+  const mm2=String(model||'').toLowerCase();
+  if(pro.aiHemat&&mm2!=='arkael-ai'&&mm2!=='auto'&&!(app.locals.aiHematModels||[]).includes(mm2))return r.status(403).json({error:{message:'Paket Spesial Hemat hanya untuk 3 model Hemat: GLM 5.3 Flash, DeepSeek V4.1 Flash, MiniMax M2.5.',type:'forbidden'}});
+  if((pro.aiLeft||0)<=0)return r.status(402).json({error:{message:'Kuota token kunci ini sudah habis. Beli paket token lagi lewat bot Telegram.',type:'insufficient_quota'}});
+ }
  const prompt=msgs.map(m=>{const c=typeof m.content==='string'?m.content:Array.isArray(m.content)?m.content.map(x=>x.text||'').join(' '):'';return (m.role==='system'?'[system] ':'')+c}).join('\n');
  let via,text,usage=null,usedModel=model;
  const atmoId=atmoModelFor(model);
  if(atmoKey()&&atmoId){try{const o=await aiOAFull(ATMO_BASE(),atmoKey(),atmoId,prompt);via='atmo';text=o.text;usage=o.usage;usedModel=atmoId}catch(e){console.log('[arkaelrouter] atmo '+atmoId+' gagal, fallback rantai lama: '+String(e.message).slice(0,100))}}
  if(text===undefined){const res2=await aiRouter(prompt,false);via=res2.via;text=res2.text;usage=res2.usage}
  const pt=usage?usage.prompt_tokens:Math.ceil(prompt.length/4),tok=usage&&usage.total_tokens?usage.total_tokens:estTokens(prompt,text),ct=usage?usage.completion_tokens:Math.max(0,tok-pt);
- if(free){freeTokCharge(free.ip,tok);r.set('X-Arkael-Free-Left',String(Math.max(0,free.left-tok)))}
+ if(free){freeTokCharge(free.ip,free.did,tok);r.set('X-Arkael-Free-Left',String(Math.max(0,free.left-tok)))}
+ if(pro&&pro.ai&&app.locals.aiCharge){const left=app.locals.aiCharge(auth,model,tok);r.set('X-Arkael-Tokens-Left',String(left))}
  r.set('X-Arkael-Via',via);r.set('X-Arkael-Model',usedModel);if(pro)r.set('X-Arkael-Pro','1');
  r.json({id:'arkael-'+id(),object:'chat.completion',created:Math.floor(Date.now()/1000),model,choices:[{index:0,message:{role:'assistant',content:text},finish_reason:'stop'}],usage:{prompt_tokens:pt,completion_tokens:ct,total_tokens:tok}});
 }catch(e){const m=String(e.message||e);console.log('[arkaelrouter] gagal: '+m.slice(0,120));r.status(/habis|Kunci gratis/i.test(m)?429:500).json({error:{message:m.slice(0,300),type:'router_error'}})}});
