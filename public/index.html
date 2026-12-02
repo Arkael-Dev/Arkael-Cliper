@@ -152,7 +152,7 @@ header{flex-wrap:wrap!important;gap:8px 10px!important}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head><body><div id="noticebar" hidden><div class="nwrap"><span class="ntext"></span></div></div><style id="noticecss">#noticebar{background:#FFC21A;color:#1a1200;font-weight:700;font-size:13.5px;padding:7px 0;overflow:hidden;border-bottom:1px solid rgba(0,0,0,.15)}#noticebar .nwrap{overflow:hidden;white-space:nowrap}#noticebar .ntext{display:inline-block;white-space:nowrap;animation:nslide 20s linear infinite}@keyframes nslide{from{transform:translateX(100vw)}to{transform:translateX(-100%)}}@media (prefers-reduced-motion:reduce){#noticebar .ntext{animation:none}}</style><script id="noticejs">(()=>{try{const bar=document.querySelector('#noticebar'),txt=bar&&bar.querySelector('.ntext');if(!bar||!txt)return;const check=async()=>{try{const r=await fetch('/api/notice');const j=await r.json();if(j&&j.show&&j.text){txt.textContent=j.text+'   \u2022   '+j.text+'   \u2022   '+j.text;bar.hidden=false}else{bar.hidden=true;txt.textContent=''}}catch(e){}};check();setInterval(check,60000)}catch(e){}})();</script><div class="w">
-<header><h1>Arkael Clipper</h1><div class="chips" data-k="lang" style="margin:0"><button data-v="id">ID</button><button data-v="en">EN</button></div><span id="tokstat">Memuat status token&hellip;</span></header><nav id="ngnav" aria-label="Menu utama"><a href="#buat" data-tg="buat">Buat Klip</a><a href="#qris-box" data-tg="harga">Harga</a><a href="#contoh-box" data-tg="contoh">Contoh</a><a href="#faq-box" data-tg="faq">FAQ</a><a href="#tentang" data-tg="tentang">Tentang</a><a href="#setelan" data-tg="setelan">Pengaturan</a><a href="#qris-box" data-tg="beli" class="cta">Beli Paket</a></nav>
+<header><h1>Arkael Clipper</h1><div class="chips" data-k="lang" style="margin:0"><button data-v="id">ID</button><button data-v="en">EN</button></div><span id="tokstat">Memuat status token&hellip;</span></header><nav id="ngnav" aria-label="Menu utama"><a href="#buat" data-tg="buat">Buat Klip</a><a href="#qris-box" data-tg="harga">Harga</a><a href="#contoh-box" data-tg="contoh">Contoh</a><a href="#faq-box" data-tg="faq">FAQ</a><a href="#tentang" data-tg="tentang">Tentang</a><a href="#unduh" data-tg="unduh">Aplikasi</a><a href="#setelan" data-tg="setelan">Pengaturan</a><a href="#qris-box" data-tg="beli" class="cta">Beli Paket</a></nav>
 <section id="buat"><h2 data-t="src"></h2><div class="chips" data-k="tab"><button data-v="yt">YouTube</button><button data-v="tw">Twitch</button><button data-v="gd">Google Drive</button></div>
 <div class="row"><input id="url" placeholder="https://"></div>
 <div id="ytlogin" style="margin-top:8px"><button id="ytbtn" data-t="ytlogin"></button></div>
@@ -1242,6 +1242,22 @@ ui();
 #sosmed .sm-copy{margin-top:14px;font-size:12px;color:var(--mu,#a6abd6)}
 #sosmed .sm-copy a{color:var(--ac2,#22d3ee);font-weight:700;text-decoration:none}
 </style>
+<style id="dlcss">#unduh .dl-menu{display:flex;gap:12px;flex-wrap:wrap;margin-top:12px}.dl-opt{flex:1 1 220px;display:flex;flex-direction:column;align-items:flex-start;gap:6px;background:var(--card);border:1px solid var(--ln);border-radius:var(--brad);padding:16px;text-decoration:none;color:var(--ink)}.dl-opt svg{width:32px;height:32px}.dl-opt b{font-size:17px}.dl-opt span{font-size:13px;color:var(--mu)}.dl-opt em{font-style:normal;font-weight:700;font-size:14px;color:var(--btntxt);background:var(--btngrad);padding:8px 14px;border-radius:10px;margin-top:6px;box-shadow:var(--btnsh)}.dl-note{font-size:13px;color:var(--mu);margin-top:12px}</style>
+<section id="unduh">
+<h2>Download Aplikasi</h2>
+<p>Pilih aplikasi sesuai perangkatmu. Gratis — login dan token yang sama dengan versi web.</p>
+<div class="dl-menu">
+<a class="dl-opt" href="https://github.com/Arkael-Dev/Arkael-Cliper-App/releases/latest" target="_blank" rel="noopener">
+<svg viewBox="0 0 24 24" fill="#3DDC84" aria-hidden="true"><path d="M18.4395 5.5586c-.675 1.1664-1.352 2.3318-2.0274 3.498-.0366-.0155-.0742-.0286-.1113-.043-1.8249-.6957-3.484-.8-4.42-.787-1.8551.0185-3.3544.4643-4.2597.8203-.084-.1494-1.7526-3.021-2.0215-3.4864a1.1451 1.1451 0 0 0-.1406-.1914c-.3312-.364-.9054-.4859-1.379-.203-.475.282-.7136.9361-.3886 1.5019 1.9466 3.3696-.0966-.2158 1.9473 3.3593.0172.031-.4946.2642-1.3926 1.0177C2.8987 12.176.452 14.772 0 18.9902h24c-.119-1.1108-.3686-2.099-.7461-3.0683-.7438-1.9118-1.8435-3.2928-2.7402-4.1836a12.1048 12.1048 0 0 0-2.1309-1.6875c.6594-1.122 1.312-2.2559 1.9649-3.3848.2077-.3615.1886-.7956-.0079-1.1191a1.1001 1.1001 0 0 0-.8515-.5332c-.5225-.0536-.9392.3128-1.0488.5449zm-.0391 8.461c.3944.5926.324 1.3306-.1563 1.6503-.4799.3197-1.188.0985-1.582-.4941-.3944-.5927-.324-1.3307.1563-1.6504.4727-.315 1.1812-.1086 1.582.4941zM7.207 13.5273c.4803.3197.5506 1.0577.1563 1.6504-.394.5926-1.1038.8138-1.584.4941-.48-.3197-.5503-1.0577-.1563-1.6504.4008-.6021 1.1087-.8106 1.584-.4941z"/></svg>
+<b>Android</b><span>Aplikasi Android (APK) · v1.0-5</span><em>Download APK</em>
+</a>
+<a class="dl-opt" href="https://github.com/Arkael-Dev/Arkael-Cliper-Windows/releases" target="_blank" rel="noopener">
+<svg viewBox="0 0 24 24" fill="#00ADEF" aria-hidden="true"><path d="M0,0H11.377V11.372H0ZM12.623,0H24V11.372H12.623ZM0,12.623H11.377V24H0Zm12.623,0H24V24H12.623"/></svg>
+<b>Windows</b><span>Aplikasi Windows Portable (.exe) · v1.0.0</span><em>Download EXE</em>
+</a>
+</div>
+<p class="dl-note">File diunduh dari GitHub Releases resmi Arkael Clipper. Versi Windows (portable, tanpa install) muncul di halaman Releases setelah build otomatis selesai.</p>
+</section>
 <section id="tentang">
 <h2>Tentang Arkael Clipper</h2>
 <p>Arkael Clipper adalah layanan web buatan Indonesia untuk mengubah video panjang (YouTube, Twitch, Google Drive, atau file upload) menjadi klip pendek vertikal 9:16 yang siap diunggah ke TikTok, Instagram Reels, dan YouTube Shorts. AI mencari momen terbaik dari video, lalu video dipotong dan diberi caption Bahasa Indonesia, hook, cover, dan watermark — semuanya otomatis dari browser.</p>
