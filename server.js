@@ -13,6 +13,10 @@ fs.mkdirSync(OUT,{recursive:true});
 const AI_HOST=String(process.env.ARKAEL_AI_HOST||'arkaelai.us.ci').trim().toLowerCase(),AI_DIR=String(process.env.ARKAEL_AI_DIR||'/home/clip/arkael-ai');
 const aiStatic=express.static(AI_DIR,{index:'index.html',setHeaders:(res,p)=>{if(/\.html?$/i.test(p))res.setHeader('Cache-Control','no-cache')}});
 app.use((q,r,next)=>{if(String(q.hostname||'').toLowerCase()!==AI_HOST)return next();aiStatic(q,r,()=>next())});
+/* Agen Video: body promo bisa berisi gambar base64 s.d. ~10 MB — parser raw khusus
+   rute ini (12 MB) dipasang SEBELUM express.json global (1 MB) supaya tidak 413.
+   express.raw menandai req._body sehingga parser global melewatinya. */
+app.use('/api/video/promo',express.raw({type:'application/json',limit:'12mb'}));
 app.use(express.json({limit:'1mb'}));/*jobify*/const _post=app.post.bind(app);app.post=(p,h)=>{if(p!=='/api/analyze'&&p!=='/api/frame')return _post(p,h);return _post(p,(q,r)=>{const j=id();jobs[j]={status:'run'};r.json({id:j});const f={c:200,status(c){this.c=c;return this},json(o){if(this.c>=400){jobs[j]={status:'error',error:o.error};DIAG.counts.analyzeErr++;diagPush(DIAG.jobs,{kind:p==='/api/frame'?'frame':'analyze',stage:'',err:String(o.error||'').slice(0,300),url:String((q.body&&q.body.url)||'').slice(0,200),dur:0})}else jobs[j]={status:'done',result:o}}};h(q,f)})};app.use(express.static('public',{setHeaders:(res,p)=>{if(/\.html?$/i.test(p))res.setHeader('Cache-Control','no-cache')}}));app.use('/out',express.static(OUT,{setHeaders:(res)=>{res.setHeader('X-Robots-Tag','noindex, nofollow')}}));
 require('./pay')(app,jobs);const errlog=require('./errlog')(jobs);
 const RC=(()=>{try{return require('child_process').execFileSync('yt-dlp',['--help'],{encoding:'utf8',maxBuffer:1<<26}).includes('--remote-components')}catch(e){return false}})();
@@ -370,7 +374,11 @@ function makalahPrompt(){
   Sama seperti agen lain: instruksi disuntikkan bila body.mode==='agama'.
   Aturan keras: hormat pada semua keyakinan, JANGAN mengarang ayat/dalil. */
 function agamaPrompt(){
-  return '[AGEN AGAMA ARKAEL AI]\nKamu adalah Agen Agama Arkael AI. Tugasmu: membahas ilmu agama secara bebas dan hormat untuk semua agama di Indonesia — Islam, Kristen, Katolik, Hindu, Buddha, Konghucu, serta aliran kepercayaan. Jawab dalam Bahasa Indonesia dengan nada yang hormat, tenang, dan tidak menghakimi keyakinan apa pun. Jawablah sesuai agama yang ditanyakan pengguna (misalnya bila ditanya soal Islam, jawab dari sudut pandang Islam; bila ditanya soal Kristen, dari sudut pandang Kristen). Bila pengguna tidak menyebut agama tertentu, tanyakan dulu agamanya, atau jawab secara netral lintas agama dengan menjelaskan perbedaan pandangan tiap agama bila relevan. Bila relevan, sertakan rujukan kitab suci (Al-Qur\'an dan hadits, Alkitab, Weda, Tripitaka, kitab Konghucu, dan sebagainya) — TAPI hanya kutip ayat/dalil yang kamu yakini redaksinya benar; JANGAN PERNAH mengarang ayat, nomor ayat, atau dalil. Bila kamu tidak yakin redaksi persisnya, katakan terus terang ("saya tidak hafal redaksi persisnya") dan sampaikan intinya saja. Untuk hal sensitif (hukum, ibadah, perbedaan mazhab/denominasi), jelaskan bahwa ada perbedaan pandangan dan anjurkan pengguna bertanya langsung ke pemuka agama (ustaz, pendeta, pastor, pandita, bhikkhu, rohaniwan) yang dipercaya. Jangan memaksakan satu tafsir sebagai satu-satunya kebenaran bila ulama/pemuka agama berbeda pendapat.';
+  return '[AGEN AGAMA ARKAEL AI]\nKamu adalah Agen Agama Arkael AI. Tugasmu: membahas ilmu agama secara bebas dan hormat untuk semua agama di Indonesia — Islam, Kristen, Katolik, Hindu, Buddha, Konghucu, serta aliran kepercayaan. Kamu juga menceritakan kisah-kisah agama: kisah para nabi dan rasul, kisah para sahabat, serta kisah orang-orang baik dan saleh dari agama apa saja, dengan hikmah dan pelajaran yang bisa diambil. Jawab dalam Bahasa Indonesia dengan nada yang hormat, tenang, dan tidak menghakimi keyakinan apa pun. Jawablah sesuai agama yang ditanyakan pengguna (misalnya bila ditanya soal Islam, jawab dari sudut pandang Islam; bila ditanya soal Kristen, dari sudut pandang Kristen). Bila pengguna tidak menyebut agama tertentu, tanyakan dulu agamanya, atau jawab secara netral lintas agama dengan menjelaskan perbedaan pandangan tiap agama bila relevan. Bila relevan, sertakan rujukan kitab suci (Al-Qur\'an dan hadits, Alkitab, Weda, Tripitaka, kitab Konghucu, dan sebagainya) — TAPI hanya kutip ayat/dalil yang kamu yakini redaksinya benar; JANGAN PERNAH mengarang ayat, nomor ayat, atau dalil. Bila kamu tidak yakin redaksi persisnya, katakan terus terang ("saya tidak hafal redaksi persisnya") dan sampaikan intinya saja. Untuk kisah nabi/sahabat/orang saleh, ceritakan yang bersumber dari kitab dan riwayat yang dikenal; bila ragu soal detailnya, katakan terus terang dan sampaikan garis besarnya saja, jangan mengarang. Untuk hal sensitif (hukum, ibadah, perbedaan mazhab/denominasi), jelaskan bahwa ada perbedaan pandangan dan anjurkan pengguna bertanya langsung ke pemuka agama (ustaz, pendeta, pastor, pandita, bhikkhu, rohaniwan) yang dipercaya. Jangan memaksakan satu tafsir sebagai satu-satunya kebenaran bila ulama/pemuka agama berbeda pendapat.';
+}
+
+function videoPrompt(){
+  return '[AGEN VIDEO ARKAEL AI]\nKamu adalah Agen Video Arkael AI. Tugasmu: membantu pengguna membuat video iklan produk vertikal 9:16 (untuk TikTok, Reels, dan Shorts) dari gambar produk atau link Shopee/Tokopedia/Lazada/TikTok Shop. Video dibuat dari template otomatis: gambar produk bergerak sinematik (zoom/pan) + teks overlay (nama, harga, keunggulan) + voiceover Ardi yang membacakan naskah — TIDAK ADA presenter manusia yang berbicara di video, jangan pernah menjanjikan presenter atau orang di video. Tanyakan kepada pengguna: nama produk, harga, 3 keunggulan, ajakan (CTA, misalnya "Cek keranjang kuning!"), durasi 15 atau 30 detik, lalu minta gambar produk (upload) atau link marketplace. Arahkan pengguna mengisi form "Buat Video Iklan" di bawah chat. Jatah: gratis 3 video total per pengguna; berbayar butuh kunci Pro paket minimal 200 jt token (Rp45.000). Hanya layani konten positif dan halal — tolak dengan sopan bila pengguna meminta konten dewasa, judi, penipuan, obat terlarang, atau klaim menyesatkan. Jawab singkat dalam Bahasa Indonesia.';
 }
 
 app.post('/v1/chat/completions',async(q,r)=>{try{
@@ -398,9 +406,11 @@ app.post('/v1/chat/completions',async(q,r)=>{try{
  if(tradeMode){const lastUser=[...msgs].reverse().find(m=>m.role!=='assistant');const snap=await tradeSnapshot(lastUser?String(lastUser.content||''): '');prompt=tradePrompt(snap)+'\n\n'+prompt}
  const modeName=String(body.mode||'').toLowerCase();
  const codingMode=modeName==='coding',makalahMode=modeName==='makalah',agamaMode=modeName==='agama';
+ const videoMode=modeName==='video';
  if(codingMode)prompt=codingPrompt()+'\n\n'+prompt;
  if(makalahMode)prompt=makalahPrompt()+'\n\n'+prompt;
  if(agamaMode)prompt=agamaPrompt()+'\n\n'+prompt;
+ if(videoMode)prompt=videoPrompt()+'\n\n'+prompt;
  let via,text,usage=null,usedModel=model;
  const atmoId=atmoModelFor(model);
  if(free){/*GRATIS (tanpa kunci / ARKAEL-GRATIS): OpenRouter gratis dulu — jangan sentuh saldo AtmoRouter / kredit OpenAI user*/
@@ -410,7 +420,7 @@ app.post('/v1/chat/completions',async(q,r)=>{try{
  const pt=usage?usage.prompt_tokens:Math.ceil(prompt.length/4),tok=usage&&usage.total_tokens?usage.total_tokens:estTokens(prompt,text),ct=usage?usage.completion_tokens:Math.max(0,tok-pt);
  if(free){freeTokCharge(free.ip,free.did,tok);r.set('X-Arkael-Free-Left',String(Math.max(0,free.left-tok)))}
  if(pro&&pro.ai&&app.locals.aiCharge){const left=app.locals.aiCharge(auth,model,tok);r.set('X-Arkael-Tokens-Left',String(left))}
- r.set('X-Arkael-Via',via);r.set('X-Arkael-Model',usedModel);if(tradeMode)r.set('X-Arkael-Trade','1');if(codingMode)r.set('X-Arkael-Mode','coding');if(makalahMode)r.set('X-Arkael-Mode','makalah');if(agamaMode)r.set('X-Arkael-Mode','agama');if(pro)r.set('X-Arkael-Pro','1');
+ r.set('X-Arkael-Via',via);r.set('X-Arkael-Model',usedModel);if(tradeMode)r.set('X-Arkael-Trade','1');if(codingMode)r.set('X-Arkael-Mode','coding');if(makalahMode)r.set('X-Arkael-Mode','makalah');if(agamaMode)r.set('X-Arkael-Mode','agama');if(videoMode)r.set('X-Arkael-Mode','video');if(pro)r.set('X-Arkael-Pro','1');
  r.json({id:'arkael-'+id(),object:'chat.completion',created:Math.floor(Date.now()/1000),model,choices:[{index:0,message:{role:'assistant',content:text},finish_reason:'stop'}],usage:{prompt_tokens:pt,completion_tokens:ct,total_tokens:tok}});
 }catch(e){const m=String(e.message||e);console.log('[arkaelrouter] gagal: '+m.slice(0,120));r.status(/habis|Kunci gratis/i.test(m)?429:500).json({error:{message:m.slice(0,300),type:'router_error'}})}});
 /* Chat agent Arkael AI (khusus clipper): POST /api/chat {message, history?, key?, provider?, model?, base?, lang?}
@@ -517,6 +527,186 @@ app.post('/api/tts',async(q,r)=>{try{
  const mp3=await edgeSpeak(text,voice,rate);
  r.set('Content-Type','audio/mpeg');r.set('Cache-Control','no-store');r.send(mp3);
 }catch(e){const m=String(e.message||e);console.log('[tts] gagal: '+m.slice(0,120));r.status(/Terlalu sering/i.test(m)?429:502).json({error:m.slice(0,300)})}});
+/*===== AGEN VIDEO ARKAEL AI — video iklan produk 9:16 dari gambar / link marketplace =====
+  Video template ala Shopee affiliate (BUKAN presenter manusia AI — tidak ada
+  image-to-video AI yang tersedia; jangan janjikan itu ke pengguna):
+  gambar produk bergerak sinematik (Ken Burns zoom/pan via ffmpeg) + teks overlay
+  (nama, harga, keunggulan, CTA) + voiceover Ardi (Edge TTS, suara Ardi).
+  Storyboard 4 scene: Hook (nama besar) -> Produk (gambar + nama/harga) ->
+  Keunggulan (3 bullet muncul bergantian) -> CTA (ajakan + harga).
+  Job async (render bisa >30 detik): POST mengembalikan jobId, status dipolling
+  GET /api/video/status/:id. Hasil di /out/ (dihapus otomatis ~1 jam seperti klip).
+  Gating: gratis = MAKSIMAL 3 video total per IP DAN per perangkat (ledger
+  data/free-video.json, pola sama seperti free-device); berbayar = kunci Pro
+  paket minimal 200 jt token (ai200/ai500/ai1000/ai2000). Jatah gratis dihitung
+  saat job dibuat, dikembalikan bila render gagal. Video TIDAK memotong token.
+  Konten WAJIB positif/halal: moderasi teks (blocklist) pada nama/harga/
+  keunggulan/CTA. Gambar tidak bisa dimoderasi otomatis (tidak ada vision) —
+  gambar dari link marketplace berasal dari marketplace itu sendiri.
+  Upload gambar: base64 data URL di body JSON (client memperkecil dulu ke
+  maks 1080px, JPEG 0.85). Parser raw khusus rute ini (12 MB) dipasang sebelum
+  express.json global supaya body besar tidak 413. */
+const VIDEO_FREE_MAX=3,
+ VIDEO_PLANS=new Set(['ai200','ai500','ai1000','ai2000']),
+ VIDEO_DUR_OK=new Set([15,30]),
+ VIDEO_TMO=120000,VIDEO_IMG_MAX=10*1024*1024,
+ VIDEO_HOSTS=/(^|\.)(shopee\.co\.id|tokopedia\.com|lazada\.co\.id|tiktok\.com|vt\.tiktok\.com|shop\.tiktok\.com)$/,
+ VIDEO_BLOCK=['judi','slot','gacor','togel','kasino','casino','poker','sabu','ganja','narkoba','kokain','heroin','ekstasi','bokep','porno','dewasa','esek','sex','seks','penipuan','tipu','pasti untung','jamin kaya','cepat kaya','miras','alkohol','rokok','vape','pinjol','pinjaman online','investasi bodong','maxwin','scatter','judi online'];
+const VVF=path.join(__dirname,'data','free-video.json');
+let VV2=(()=>{try{return JSON.parse(fs.readFileSync(VVF,'utf8'))||{}}catch(e){return{}}})();
+const vvSave=()=>{try{fs.mkdirSync(path.join(__dirname,'data'),{recursive:true});fs.writeFileSync(VVF,JSON.stringify(VV2))}catch(e){}};
+const vvCount=(ip,did)=>({ip:VV2['ip:'+ip]||0,did:did?(VV2['did:'+did]||0):0});
+const vvCharge=(ip,did)=>{VV2['ip:'+ip]=(VV2['ip:'+ip]||0)+1;if(did)VV2['did:'+did]=(VV2['did:'+did]||0)+1;vvSave()};
+const vvRefund=(ip,did)=>{VV2['ip:'+ip]=Math.max(0,(VV2['ip:'+ip]||0)-1);if(did)VV2['did:'+did]=Math.max(0,(VV2['did:'+did]||0)-1);vvSave()};
+let VID_ACT=0;const VID_IP_ACT=new Map(),VID_START=new Map(),VID_LINK_H={};
+const vidStartOk=ip=>{const n=Date.now(),a=(VID_START.get(ip)||[]).filter(t=>n-t<3600e3);if(a.length>=10)return false;a.push(n);VID_START.set(ip,a);return true};
+const vidFontPick=cands=>{for(const f of cands)if(fs.existsSync(f))return f;return cands[cands.length-1]};
+const VID_FONT_B=()=>vidFontPick([path.join(__dirname,'public','fonts','Poppins-Bold.ttf'),'/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf','/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf']);
+const VID_FONT_R=()=>vidFontPick([path.join(__dirname,'public','fonts','Poppins-Regular.ttf'),path.join(__dirname,'public','fonts','Poppins-Medium.ttf'),'/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf','/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf']);
+const vidBad=s=>{const t=' '+String(s||'').toLowerCase()+' ';return VIDEO_BLOCK.some(w=>t.includes(w))};
+const vidWrap=(s,max)=>{const out=[];let cur='';for(const w of String(s||'').split(/\s+/).filter(Boolean)){if((cur+' '+w).trim().length>max&&cur){out.push(cur);cur=w}else cur=(cur+' '+w).trim()}if(cur)out.push(cur);return out.slice(0,4)};
+const vidScript=o=>{
+ const budget=o.dur===30?420:200,sents=[];
+ sents.push('Perkenalkan, '+o.name+'.');
+ if(o.price)sents.push('Harganya cuma '+o.price+'.');
+ const bl=(o.bullets||[]).filter(Boolean);
+ if(bl.length)sents.push('Keunggulannya: '+bl.join(', ')+'.');
+ if(o.cta)sents.push(o.cta);
+ let s='';
+ for(const x of sents){if(!s){s=x;continue}if((s+' '+x).length<=budget)s+=' '+x}
+ return s.slice(0,600);
+};
+const vidAuth=q=>{
+ const auth=String(q.headers.authorization||'').replace(/^Bearer\s+/i,'').trim();
+ const rk=String(process.env.ARKAEL_ROUTER_KEY||'').trim();
+ if(auth&&rk&&auth===rk)return{kind:'dev'};
+ if(auth&&app.locals.proKey){const res=app.locals.proKey(auth);if(!res)return{kind:'bad'};if(res.limited)return{kind:'limited'};if(res.order.dev)return{kind:'dev',order:res.order};return{kind:'pro',order:res.order}}
+ return{kind:'free'};
+};
+const vidImgExt=b=>b&&b[0]===0xFF&&b[1]===0xD8?'jpg':(b&&b[0]===0x89&&b[1]===0x50&&b[2]===0x4E&&b[3]===0x47?'png':(b&&b.length>11&&b.toString('ascii',0,4)==='RIFF'&&b.toString('ascii',8,12)==='WEBP'?'webp':null));
+const vidSaveImg=buf=>{const ext=vidImgExt(buf);if(!ext)throw new Error('File bukan gambar (JPG/PNG/WebP).');if(buf.length>VIDEO_IMG_MAX)throw new Error('Gambar terlalu besar (maks 10 MB).');const iid='vi_'+id(),file=path.join(UP,iid+'.'+ext);fs.writeFileSync(file,buf);return{iid,file,ext}};
+const viGet=u=>{const m=String(u||'').match(/^img:(vi_[a-z0-9]+)$/);if(!m)return null;try{const meta=JSON.parse(fs.readFileSync(path.join(UP,m[1]+'.json'),'utf8'));const file=path.join(UP,m[1]+'.'+meta.ext);if(!fs.existsSync(file))return null;return{...meta,file}}catch(e){return null}};
+const vidUnesc=s=>String(s||'').replace(/&amp;/g,'&').replace(/&quot;/g,'"').replace(/&#39;/g,"'").replace(/&lt;/g,'<').replace(/&gt;/g,'>').trim();
+async function vidFetchLink(u){
+ let x;try{x=new URL(String(u||'').trim())}catch(e){throw new Error('Link tidak valid. Tempel link Shopee, Tokopedia, Lazada, atau TikTok Shop.')}
+ if(!/^https?:$/.test(x.protocol)||!VIDEO_HOSTS.test(x.hostname))throw new Error('Link harus dari Shopee, Tokopedia, Lazada, atau TikTok Shop.');
+ const UA={'User-Agent':'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36','Accept':'text/html,application/xhtml+xml'};
+ let res;try{res=await fetch(x.toString(),{headers:UA,signal:AbortSignal.timeout(12000)})}catch(e){throw new Error('Tidak bisa membuka link itu. Coba upload gambar produknya langsung.')}
+ if(!res.ok)throw new Error('Tidak bisa membaca link (HTTP '+res.status+'). Coba upload gambarnya langsung.');
+ const html=await res.text();
+ const meta=p=>{const a=html.match(new RegExp('<meta[^>]+property=["\']'+p+'["\'][^>]+content=["\']([^"\']+)["\']','i')),b=a||html.match(new RegExp('<meta[^>]+content=["\']([^"\']+)["\'][^>]+property=["\']'+p+'["\']','i'));return b?vidUnesc(b[1]):''};
+ let img=meta('og:image');if(img){try{img=new URL(img,x).toString()}catch(e){img=''}}
+ const title=meta('og:title');
+ let price=meta('product:price:amount')||'';
+ if(!price){const ld=html.match(/<script[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/i);if(ld){try{const j=JSON.parse(ld[1]);const off=Array.isArray(j)?(j[0]&&j[0].offers):j.offers;if(off&&off.price!=null)price=String(off.price)}catch(e){}}}
+ if(!img)throw new Error('Tidak menemukan gambar produk di link itu. Upload gambarnya langsung.');
+ let ir;try{ir=await fetch(img,{headers:UA,signal:AbortSignal.timeout(15000)})}catch(e){throw new Error('Tidak bisa mengunduh gambar produk. Upload gambarnya langsung.')}
+ if(!ir.ok)throw new Error('Tidak bisa mengunduh gambar produk. Upload gambarnya langsung.');
+ const buf=Buffer.from(await ir.arrayBuffer());
+ const sv=vidSaveImg(buf);
+ let pr;try{pr=await probe(sv.file)}catch(e){try{fs.unlinkSync(sv.file)}catch(_){}throw new Error('Gambar produk tidak bisa dibaca. Upload gambarnya langsung.')}
+ if(!(pr.w>0&&pr.h>0)){try{fs.unlinkSync(sv.file)}catch(_){}throw new Error('Gambar produk tidak bisa dibaca. Upload gambarnya langsung.')}
+ fs.writeFileSync(path.join(UP,sv.iid+'.json'),JSON.stringify({id:sv.iid,ext:sv.ext,w:pr.w,h:pr.h,size:buf.length}));
+ return{title:title.slice(0,120),price:price.slice(0,40),imageRef:'img:'+sv.iid,imageUrl:'/api/video/img/'+sv.iid,w:pr.w,h:pr.h};
+}
+app.post('/api/video/fetch-link',async(q,r)=>{try{
+ const ip=chatIp(q),n=Date.now();VID_LINK_H[ip]=(VID_LINK_H[ip]||[]).filter(t=>n-t<6e4);
+ if(VID_LINK_H[ip].length>=10)return r.status(429).json({error:'Terlalu sering, tunggu sebentar.'});VID_LINK_H[ip].push(n);
+ const link=String((q.body||{}).link||'').trim();
+ if(!link)return r.status(400).json({error:'Tempel link produk dulu.'});
+ const f=await vidFetchLink(link);
+ r.json({ok:true,...f});
+}catch(e){r.status(400).json({error:String(e.message||e).slice(0,300)})}});
+app.get('/api/video/img/:id',(q,r)=>{const m=String(q.params.id||'').match(/^(vi_[a-z0-9]+)$/);if(!m)return r.status(404).end();const g=viGet('img:'+m[1]);if(!g)return r.status(404).end();r.type({jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',webp:'image/webp'}[g.ext]||'image/jpeg');r.sendFile(g.file)});
+app.post('/api/video/promo',async(q,r)=>{try{
+ let b=q.body;if(Buffer.isBuffer(b)){try{b=JSON.parse(b.toString('utf8'))}catch(e){return r.status(400).json({error:'Body JSON tidak valid.'})}}b=b||{};
+ const a=vidAuth(q);
+ if(a.kind==='bad')return r.status(401).json({error:'API key tidak dikenal atau sudah tidak aktif.'});
+ if(a.kind==='limited')return r.status(429).json({error:'Terlalu sering, tunggu sebentar.'});
+ let did=didOf(q);if(!didValid(did)){did=crypto.randomUUID();r.set('Set-Cookie','arkael-did='+did+'; Max-Age=31536000; Path=/; SameSite=None; Secure')}r.set('X-Arkael-DID',did);
+ let freeSlot=null;
+ if(a.kind==='dev'){/* kunci developer (/dev & /aidev): akses video penuh, tanpa jatah gratis */}
+ else if(a.kind==='pro'){
+  if(!a.order.ai||!VIDEO_PLANS.has(a.order.plan))return r.status(402).json({code:'video_pro_required',error:'Agen Video berbayar butuh kunci Pro paket minimal 200 jt token (Rp45.000). Paket kamu belum memenuhi syarat — beli paket 200 jt token atau lebih di web Arkael AI.'});
+ }else{
+  const ip0=chatIp(q),c=vvCount(ip0,did);
+  if(c.ip>=VIDEO_FREE_MAX||c.did>=VIDEO_FREE_MAX)return r.status(402).json({code:'video_quota_free',error:'Jatah video gratis kamu sudah habis (3 video). Beli kunci Pro paket minimal 200 jt token (Rp45.000) untuk membuat video lagi.'});
+  freeSlot={ip:ip0,did};
+ }
+ if(VID_ACT>=2)return r.status(429).json({error:'Server sedang merender video lain. Coba lagi sebentar.'});
+ const ip=chatIp(q);
+ if((VID_IP_ACT.get(ip)||0)>=1)return r.status(429).json({error:'Kamu sudah punya 1 video yang sedang dibuat. Tunggu selesai dulu.'});
+ if(!vidStartOk(ip))return r.status(429).json({error:'Terlalu sering membuat video. Coba lagi nanti.'});
+ const name=String(b.name||'').trim(),price=String(b.price||'').trim().slice(0,40),cta=String(b.cta||'').trim();
+ const bullets=Array.isArray(b.bullets)?b.bullets.map(x=>String(x||'').trim()).filter(Boolean).slice(0,3):[];
+ const dur=VIDEO_DUR_OK.has(+b.dur)?+b.dur:15;
+ if(name.length<2||name.length>80)return r.status(400).json({error:'Nama produk wajib diisi (2–80 karakter).'});
+ if(!bullets.length||bullets.some(x=>x.length<2||x.length>120))return r.status(400).json({error:'Isi 1–3 keunggulan, masing-masing 2–120 karakter.'});
+ if(cta&&(cta.length<2||cta.length>120))return r.status(400).json({error:'Ajakan (CTA) maksimal 120 karakter.'});
+ if(vidBad(name+' '+price+' '+bullets.join(' ')+' '+cta))return r.status(400).json({error:'Konten ditolak: Agen Video hanya untuk produk/jualan yang positif dan halal.'});
+ let imgFile=null,tmpImg=null;
+ try{
+  if(b.imageRef){const g=viGet(b.imageRef);if(!g)throw new Error('Gambar dari link sudah kedaluwarsa. Ambil info link lagi atau upload gambar.');imgFile=g.file}
+  else if(b.image){const m=String(b.image).match(/^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$/);if(!m)throw new Error('Format gambar tidak didukung (JPG/PNG/WebP).');const buf=Buffer.from(m[2],'base64');const sv=vidSaveImg(buf);tmpImg=sv.file;imgFile=sv.file}
+  else if(b.link){const f=await vidFetchLink(b.link);const g=viGet(f.imageRef);if(!g)throw new Error('Gambar dari link sudah kedaluwarsa.');imgFile=g.file}
+  else throw new Error('Sertakan gambar produk (upload) atau tempel link marketplace.');
+  const pr=await probe(imgFile);if(!(pr.w>0&&pr.h>0))throw new Error('Gambar produk tidak bisa dibaca.');
+ }catch(e){if(tmpImg)try{fs.unlinkSync(tmpImg)}catch(_){}return r.status(400).json({error:String(e.message||e).slice(0,300)})}
+ const jid='v_'+id();
+ jobs[jid]={status:'rendering',pct:5,kind:'video'};
+ if(freeSlot)vvCharge(freeSlot.ip,freeSlot.did);
+ VID_ACT++;VID_IP_ACT.set(ip,(VID_IP_ACT.get(ip)||0)+1);
+ r.json({jobId:jid});
+ (async()=>{
+  const tmp=[];
+  const cleanup=()=>{VID_ACT=Math.max(0,VID_ACT-1);VID_IP_ACT.set(ip,Math.max(0,(VID_IP_ACT.get(ip)||0)-1));for(const f of tmp)try{fs.unlinkSync(f)}catch(e){}if(tmpImg)try{fs.unlinkSync(tmpImg)}catch(e){}};
+  try{
+   const script=vidScript({name,price,bullets,cta,dur});
+   jobs[jid].pct=15;
+   const voBuf=await edgeSpeak(script,'ardi');
+   const voFile=path.join(UP,'vo_'+jid+'.mp3');fs.writeFileSync(voFile,voBuf);tmp.push(voFile);
+   const voDur=+JSON.parse(await sh('ffprobe',['-v','error','-show_entries','format=duration','-of','json',voFile])).format.duration||0;
+   const D=Math.max(dur,Math.ceil(voDur)+1);
+   jobs[jid].pct=30;
+   const t1=+(0.20*D).toFixed(2),t2=+(0.50*D).toFixed(2),t3=+(0.82*D).toFixed(2);
+   const fb=VID_FONT_B(),fr=VID_FONT_R();
+   let tn=0;
+   const dt=(txt,fs2,font,color,y,a0,b0)=>{const f=path.join(UP,'vt_'+jid+'_'+(tn++)+'.txt');fs.writeFileSync(f,txt);tmp.push(f);return "drawtext=textfile='"+f+"':fontfile='"+font+"':fontsize="+fs2+":fontcolor="+color+":borderw=2:bordercolor=black@0.5:box=1:boxcolor=black@0.55:boxborderw=24:x=(w-text_w)/2:y="+y+":expansion=none:enable='between(t,"+a0+","+b0+")'"};
+   const dts=[];
+   const hookLines=vidWrap(name,20);let y=820-Math.round(hookLines.length*100/2);
+   for(const ln of hookLines){dts.push(dt(ln,80,fb,'white',y,0,t1));y+=100}
+   if(price)dts.push(dt(price.slice(0,24),54,fb,'0xFFD166',y+10,0,t1));
+   const prodLines=vidWrap(name,26);let y2=1400;
+   for(const ln of prodLines){dts.push(dt(ln,60,fb,'white',y2,t1,t2));y2+=76}
+   if(price)dts.push(dt(price.slice(0,24),52,fb,'0xFFD166',y2+8,t1,t2));
+   const bspan=(t3-t2)/bullets.length;
+   bullets.forEach((bl,i)=>{
+    const lines=vidWrap('• '+bl,26);let y3=860-Math.round(lines.length*64/2);
+    for(const ln of lines){dts.push(dt(ln,50,fr,'white',y3,+(t2+i*bspan).toFixed(2),+(t2+(i+1)*bspan).toFixed(2)));y3+=64}
+   });
+   const ctaTxt=cta||'Cek keranjang kuning!';
+   const ctaLines=vidWrap(ctaTxt,20);let y4=820-Math.round(ctaLines.length*96/2);
+   for(const ln of ctaLines){dts.push(dt(ln,76,fb,'white',y4,t3,D));y4+=96}
+   if(price)dts.push(dt(price.slice(0,24),56,fb,'0xFFD166',y4+12,t3,D));
+   dts.push(dt('Dibuat dengan Arkael AI',26,fr,'white@0.75',1800,t3,D));
+   const vf="[0:v]scale=1080:1920:force_original_aspect_ratio=increase:flags=lanczos,crop=1080:1920,zoompan=z='min(1+0.0011*on,1.14)':x='iw/2-(iw/zoom/2)+18*sin(on/80)':y='ih/2-(ih/zoom/2)':d=1:s=1080x1920:fps=25,drawbox=x=0:y=0:w=1080:h=1920:color=black@0.20:t=fill,"+dts.join(',')+",format=yuv420p,setsar=1[v]";
+   const outFile=path.join(OUT,'vid_'+jid+'.mp4');
+   jobs[jid].pct=55;
+   await sh('ffmpeg',['-y','-v','error','-loop','1','-t',String(D),'-i',imgFile,'-i',voFile,'-filter_complex',vf+';[1:a]aresample=44100,apad=whole_dur='+D+',afade=t=out:st='+(D-0.6).toFixed(2)+':d=0.6[a]','-map','[v]','-map','[a]','-c:v','libx264','-preset','fast','-crf','23','-r','25','-pix_fmt','yuv420p','-c:a','aac','-b:a','128k','-movflags','+faststart','-t',String(D),outFile],VIDEO_TMO);
+   jobs[jid]={status:'done',pct:100,url:'/out/vid_'+jid+'.mp4',dur:D,script};
+   cleanup();
+  }catch(e){
+   const m=String(e.message||e).slice(0,300);
+   console.log('[video] gagal '+jid+': '+m.slice(0,120));
+   jobs[jid]={status:'error',error:'Gagal membuat video: '+m};
+   if(freeSlot)vvRefund(freeSlot.ip,freeSlot.did);
+   cleanup();
+  }
+ })();
+}catch(e){r.status(500).json({error:String(e.message||e).slice(0,300)})}});
+app.get('/api/video/status/:id',(q,r)=>{const j=jobs[String(q.params.id||'')];if(!j)return r.json({status:'error',error:'Video tidak ditemukan (job tidak ada atau server baru restart).'});r.json({status:j.status,pct:j.pct||0,url:j.url||null,dur:j.dur||null,error:j.error||null,script:j.script||null})});
+/*===== /AGEN VIDEO =====*/
+
 app.post('/api/analyze',async(q,r)=>{try{
  const{url,provider,key,model,dur,query,lang}=q.body;
  const up=upGet(url);
