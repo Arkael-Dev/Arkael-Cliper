@@ -230,6 +230,103 @@ app.use('/v1',(q,r,next)=>{const o=String(q.headers.origin||'');if(o&&V1_ORIGINS
  AtmoRouter termurah (default zai/glm-5.3-flash, env ATMO_ROUTER_MODEL); model katalog
  (glm-5.3-flash, dst.) dipetakan di ATMO_MODELS — ID AtmoRouter di sana perlu konfirmasi. */
 app.get('/v1/models',(q,r)=>r.json({object:'list',data:[{id:'arkael-ai',object:'model',owned_by:'arkael',description:'Arkael AI — router otomatis (AtmoRouter, Gemini, OpenRouter, Pollinations, OpenAI)'},{id:'auto',object:'model',owned_by:'arkael'},...atmoCatalog().map(m=>({id:m,object:'model',owned_by:'atmo',description:'Arkael AI via AtmoRouter'+(atmoKey()?'':' (butuh ATMO_ROUTER_API_KEY di VPS)')}))]}));
+/*===== AGEN TRADING ARKAEL AI — analisis + riset dari DATA PASAR LIVE =====
+  HANYA analisis & edukasi: TIDAK ada eksekusi trading, TIDAK ada broker,
+  TIDAK ada uang yang bergerak. Dipakai bila body.trade===true di /v1.
+  Sumber GRATIS tanpa API key: CoinGecko (crypto), Frankfurter/kurs referensi
+  ECB (forex — kurs harian, bukan harga tick), Yahoo Finance chart API
+  (saham; tidak resmi, bisa 429 sewaktu-waktu). Stooq dicoba 3 Des 2026 dan
+  tidak merespons dari mesin ini — tidak dipakai. Emas (XAU) sengaja TIDAK
+  didukung (keputusan user 3 Des 2026).
+  Server mendeteksi simbol di pesan terakhir user, mengambil snapshot live
+  (cache 60 detik per sumber supaya tidak menghantam rate limit), lalu
+  menyuntikkannya ke prompt beserta instruksi analis. Token dihitung sama
+  seperti chat biasa (model & multiplier sama). Bila data gagal diambil,
+  prompt tetap jalan dengan catatan data tidak tersedia dan model dilarang
+  menyebut harga spesifik. */
+const TRADE_TTL=60000,tradeCache=new Map();
+const tradeGet=k=>{const e=tradeCache.get(k);return e&&Date.now()-e.at<TRADE_TTL?e.v:null};
+const tradeSet=(k,v)=>{tradeCache.set(k,{at:Date.now(),v});if(tradeCache.size>200)tradeCache.delete(tradeCache.keys().next().value)};
+const tradeFetch=async(u,ms)=>{const r=await fetch(u,{headers:{'User-Agent':'Mozilla/5.0 (Arkael-AI trading-agent)','Accept':'application/json'},signal:AbortSignal.timeout(ms||6000)});if(!r.ok)throw new Error('HTTP '+r.status);return r.json()};
+const fmtNum=(x,d=2)=>{const n=+x;if(!isFinite(n))return '-';return n.toLocaleString('id-ID',{minimumFractionDigits:0,maximumFractionDigits:d})};
+const fmtPct=x=>{const n=+x;if(!isFinite(n))return '-';return (n>=0?'+':'')+fmtNum(n)+'%'};
+const fmtUSD=x=>{const n=+x;if(!isFinite(n))return '-';return '$'+n.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})};
+const fmtBig=x=>{const n=+x;if(!isFinite(n))return '-';if(n>=1e12)return '$'+fmtNum(n/1e12)+' T';if(n>=1e9)return '$'+fmtNum(n/1e9)+' M';if(n>=1e6)return '$'+fmtNum(n/1e6)+' jt';return fmtUSD(n)};
+const fmtCur=(cur,x)=>cur==='IDR'?'Rp'+fmtNum(x,x>=1000?0:2):fmtUSD(x);
+const TRADE_CRYPTO={BTC:['bitcoin','Bitcoin'],ETH:['ethereum','Ethereum'],SOL:['solana','Solana'],XRP:['ripple','XRP'],DOGE:['dogecoin','Dogecoin'],ADA:['cardano','Cardano'],BNB:['binancecoin','BNB'],USDT:['tether','Tether'],USDC:['usd-coin','USD Coin'],TRX:['tron','TRON'],AVAX:['avalanche-2','Avalanche'],LINK:['chainlink','Chainlink'],DOT:['polkadot','Polkadot'],LTC:['litecoin','Litecoin'],BCH:['bitcoin-cash','Bitcoin Cash'],NEAR:['near','NEAR Protocol'],ATOM:['cosmos','Cosmos'],POL:['matic-network','Polygon'],SHIB:['shiba-inu','Shiba Inu'],PEPE:['pepe','Pepe'],TON:['the-open-network','Toncoin'],SUI:['sui','Sui'],APT:['aptos','Aptos'],ARB:['arbitrum','Arbitrum'],OP:['optimism','Optimism'],TAO:['bittensor','Bittensor'],FIL:['filecoin','Filecoin'],ETC:['ethereum-classic','Ethereum Classic'],XLM:['stellar','Stellar'],HBAR:['hedera-hashgraph','Hedera']};
+const TRADE_CRYPTONAME={bitcoin:'BTC',ethereum:'ETH',solana:'SOL',ripple:'XRP',dogecoin:'DOGE',cardano:'ADA',binance:'BNB',tether:'USDT',tron:'TRX',avalanche:'AVAX',chainlink:'LINK',polkadot:'DOT',litecoin:'LTC',near:'NEAR',cosmos:'ATOM',polygon:'POL',shiba:'SHIB',pepe:'PEPE',toncoin:'TON',sui:'SUI',aptos:'APT',arbitrum:'ARB',optimism:'OP',bittensor:'TAO',filecoin:'FIL',stellar:'XLM',hedera:'HBAR'};
+const TRADE_FX=new Set(['USD','EUR','GBP','JPY','AUD','NZD','CAD','CHF','SGD','HKD','CNY','IDR','MYR','THB','PHP','KRW','INR']);
+const TRADE_FXWORD={dolar:'IDR',rupiah:'IDR',euro:'EUR',yen:'JPY',pound:'GBP',sterling:'GBP',aussie:'AUD',franc:'CHF',yuan:'CNY',ringgit:'MYR',baht:'THB',peso:'PHP',won:'KRW',rupee:'INR'};
+const TRADE_ID=['BBCA','BBRI','BMRI','BBNI','TLKM','ASII','GOTO','AMRT','ICBP','INDF','UNVR','ADRO','ITMG','PTBA','ANTM','MDKA','EXCL','ISAT','KLBF','SIDO','SMGR','UNTR','BRPT','BRMS','AMMN','BREN','BRIS','BBTN','ARTO','EMTK','ACES','MAPI','JPFA','CPIN','INKP','PGAS','MEDC','AKRA','INTP','CTRA','BSDE','PWON','JSMR','WIKA','WSKT','ADHI','PTPP','TPIA','AVIA','ERAA'];
+const TRADE_US=['AAPL','MSFT','NVDA','TSLA','GOOGL','GOOG','AMZN','META','NFLX','AMD','INTC','JPM','BAC','WMT','HD','PG','JNJ','UNH','XOM','CVX','KO','PEP','COST','AVGO','CRM','ORCL','ADBE','QCOM','TXN','LLY','MRK','PFE','ABBV','DIS','NKE','SBUX','BABA','TSM','ASML','MU','PLTR','COIN','MSTR','UBER','ABNB','SHOP','PYPL','SQ','RBLX','LRCX','AMGN','CAT','GS','AXP'];
+function tradeDetect(text){
+  const t=' '+(text||'').toUpperCase()+' ';
+  const crypto=new Set(),fx=new Set(),stocks=new Set();
+  const toks=t.match(/[A-Z]{2,6}/g)||[];
+  for(const tk of toks){if(TRADE_CRYPTO[tk])crypto.add(tk);if(TRADE_ID.includes(tk)||TRADE_US.includes(tk))stocks.add(tk)}
+  for(const w in TRADE_CRYPTONAME){if(new RegExp('\\b'+w.toUpperCase()+'\\b').test(t))crypto.add(TRADE_CRYPTONAME[w])}
+  let m;const re1=/\b([A-Z]{3})[\/\-]([A-Z]{3})\b/g;
+  while((m=re1.exec(t))){const a=m[1],b=m[2];if(a!==b&&TRADE_FX.has(a)&&TRADE_FX.has(b))fx.add(a+'/'+b)}
+  const re2=/\b([A-Z]{3})([A-Z]{3})\b/g;
+  while((m=re2.exec(t))){const a=m[1],b=m[2];if(a!==b&&TRADE_FX.has(a)&&TRADE_FX.has(b))fx.add(a+'/'+b)}
+  const w3=t.match(/\b[A-Z]{3}\b/g)||[];
+  for(let i=0;i+1<w3.length;i++){const a=w3[i],b=w3[i+1];if(a!==b&&TRADE_FX.has(a)&&TRADE_FX.has(b))fx.add(a+'/'+b)}
+  for(const w in TRADE_FXWORD){if(new RegExp('\\b'+w.toUpperCase()+'\\b').test(t)){const c=TRADE_FXWORD[w];fx.add(c==='IDR'?'USD/IDR':c+'/USD')}}
+  if(/\bIHSG\b|\bJKSE\b/.test(t))stocks.add('^JKSE');
+  if(!crypto.size&&!fx.size&&!stocks.size){crypto.add('BTC');crypto.add('ETH');fx.add('USD/IDR');stocks.add('^JKSE')}
+  return {crypto:[...crypto].slice(0,5),fx:[...fx].slice(0,5),stocks:[...stocks].slice(0,5)};
+}
+async function tradeFxRates(){let r=tradeGet('fx:USD');if(!r){r=await tradeFetch('https://api.frankfurter.dev/v1/latest?base=USD',6000);tradeSet('fx:USD',r)}return r}
+async function tradeCryptoLines(tickers,usdIdr){
+  const ids=tickers.map(t=>TRADE_CRYPTO[t][0]);
+  const key='cg:'+ids.join(',');let rows=tradeGet(key);
+  if(!rows){rows=await tradeFetch('https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&ids='+encodeURIComponent(ids.join(','))+'&price_change_percentage=24h,7d&sparkline=false',7000);tradeSet(key,rows)}
+  const byId={};for(const c of rows||[])byId[c.id]=c;
+  return tickers.map(t=>{const c=byId[TRADE_CRYPTO[t][0]];if(!c)return null;
+    const idr=usdIdr?c.current_price*usdIdr:null;
+    return t+' ('+TRADE_CRYPTO[t][1]+') '+fmtUSD(c.current_price)+(idr?' (≈Rp'+Math.round(idr).toLocaleString('id-ID')+')':'')+' — 24j '+fmtPct(c.price_change_percentage_24h)+', 7h '+fmtPct(c.price_change_percentage_7d_in_currency)+'; tertinggi 24j '+fmtUSD(c.high_24h)+', terendah '+fmtUSD(c.low_24h)+'; market cap '+fmtBig(c.market_cap)+', volume 24j '+fmtBig(c.total_volume)}).filter(Boolean);
+}
+function tradeFxLines(pairs,fx){
+  const r=fx&&fx.rates||{};
+  const rate=(a,b)=>{if(a===b)return 1;if(a==='USD')return r[b];if(b==='USD')return 1/r[a];return r[b]/r[a]};
+  return pairs.map(p=>{const [a,b]=p.split('/');const v=rate(a,b);if(!isFinite(v)||v<=0)return null;
+    return a+'/'+b+' '+fmtNum(v,v>=100?2:4)}).filter(Boolean);
+}
+const tradeYhSym=s=>s==='^JKSE'?'%5EJKSE':(TRADE_ID.includes(s)?s+'.JK':s);
+async function tradeStockLines(symbols){
+  const jobs=symbols.map(async s=>{
+    const key='yh:'+s;let j=tradeGet(key);
+    if(!j){j=await tradeFetch('https://query1.finance.yahoo.com/v8/finance/chart/'+tradeYhSym(s)+'?range=1mo&interval=1d',7000);tradeSet(key,j)}
+    const res=j&&j.chart&&j.chart.result&&j.chart.result[0];if(!res)throw new Error('no result');
+    const m=res.meta||{};const closes=((res.indicators&&res.indicators.quote&&res.indicators.quote[0]&&res.indicators.quote[0].close)||[]).filter(x=>x!=null);
+    const last5=closes.slice(-5).map(c=>fmtNum(c,c>=100?0:2));
+    const cur=m.currency||'USD';
+    const name=s==='^JKSE'?'IHSG (^JKSE)':s;
+    return name+' '+fmtCur(cur,m.regularMarketPrice)+' ('+fmtPct(m.regularMarketChangePercent||0)+' hari ini; 52m '+fmtCur(cur,m.fiftyTwoWeekLow)+'–'+fmtCur(cur,m.fiftyTwoWeekHigh)+(last5.length?'; 5 penutupan terakhir: '+last5.join(', '):'')+')';
+  });
+  const settled=await Promise.allSettled(jobs);
+  return settled.filter(s=>s.status==='fulfilled').map(s=>s.value);
+}
+async function tradeSnapshot(text){
+  const d=tradeDetect(text);
+  const now=new Date(Date.now()+7*3600e3);
+  const tgl=now.getUTCDate()+' '+['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'][now.getUTCMonth()]+' '+now.getUTCFullYear()+' '+String(now.getUTCHours()).padStart(2,'0')+':'+String(now.getUTCMinutes()).padStart(2,'0')+' WIB';
+  const sec={crypto:'',forex:'',saham:''},failed=[];
+  let fx=null,usdIdr=null;
+  if(d.crypto.length||d.fx.length){try{fx=await tradeFxRates();usdIdr=fx&&fx.rates?fx.rates.IDR:null}catch(e){failed.push('kurs forex (Frankfurter)')}}
+  const jobs=[];
+  if(d.crypto.length)jobs.push(tradeCryptoLines(d.crypto,usdIdr).then(lines=>{if(lines.length)sec.crypto='CRYPTO (CoinGecko):\n'+lines.map(l=>'- '+l).join('\n');else failed.push('crypto (CoinGecko)')}).catch(()=>failed.push('crypto (CoinGecko)')));
+  if(d.fx.length){const lines=tradeFxLines(d.fx,fx);if(lines.length)sec.forex='FOREX (Frankfurter, kurs referensi ECB tgl '+(fx&&fx.date||'-')+'):\n'+lines.map(l=>'- '+l).join('\n');else failed.push('forex (Frankfurter)')}
+  if(d.stocks.length)jobs.push(tradeStockLines(d.stocks).then(lines=>{if(lines.length)sec.saham='SAHAM (Yahoo Finance):\n'+lines.map(l=>'- '+l).join('\n');else failed.push('saham (Yahoo Finance)')}).catch(()=>failed.push('saham (Yahoo Finance)')));
+  await Promise.all(jobs);
+  const body=[sec.crypto,sec.forex,sec.saham].filter(Boolean).join('\n');
+  const note=(failed.length&&body?'\nCatatan: gagal mengambil '+failed.join(', ')+' — jangan sebut angka dari sumber tersebut.':'')+(/\b(EMAS|GOLD|XAU)\b/i.test(text)?'\nCatatan: emas (XAU) TIDAK didukung agen ini — beri tahu pengguna bahwa agen hanya menganalisis crypto, forex, dan saham.':'');
+  return {head:'[DATA PASAR LIVE — '+tgl+']',body:body||'Tidak ada data pasar yang bisa diambil saat ini'+(failed.length?' (gagal: '+failed.join(', ')+')':'')+'.',note,any:!!body};
+}
+function tradePrompt(snap){
+  return '[AGEN TRADING ARKAEL AI — HANYA ANALISIS & RISET]\nKamu adalah Agen Trading Arkael AI. Tugasmu: analisis dan riset pasar crypto, forex, dan saham berdasarkan DATA PASAR LIVE di bawah. Jawab dalam Bahasa Indonesia, ringkas dan terstruktur (tren, level support/resistance, momentum, risiko). Hanya pakai harga dan data yang tertulis di bawah — jangan mengarang harga atau data. Kalau data tidak tersedia, katakan dengan jelas dan jangan sebut harga spesifik. Ini HANYA analisis dan edukasi, BUKAN saran keuangan: selalu tegaskan bahwa trading berisiko rugi dan pengguna wajib riset sendiri. Kamu TIDAK bisa mengeksekusi trading, TIDAK terhubung ke broker, dan TIDAK boleh menjanjikan profit.\n'+snap.head+'\n'+snap.body+snap.note;
+}
+
 app.post('/v1/chat/completions',async(q,r)=>{try{
  const body=q.body||{},msgs=Array.isArray(body.messages)?body.messages:[],model=String(body.model||'arkael-ai');
  if(!msgs.length) return r.status(400).json({error:{message:'messages kosong',type:'invalid_request'}});
@@ -250,7 +347,9 @@ app.post('/v1/chat/completions',async(q,r)=>{try{
   if(pro.aiHemat&&mm2!=='arkael-ai'&&mm2!=='auto'&&!(app.locals.aiHematModels||[]).includes(mm2))return r.status(403).json({error:{message:'Paket Spesial Hemat hanya untuk 3 model Hemat: GLM 5.3 Flash, DeepSeek V4.1 Flash, MiniMax M2.5.',type:'forbidden'}});
   if((pro.aiLeft||0)<=0)return r.status(402).json({error:{message:'Kuota token kunci ini sudah habis. Beli paket token lagi lewat bot Telegram.',type:'insufficient_quota'}});
  }
- const prompt=msgs.map(m=>{const c=typeof m.content==='string'?m.content:Array.isArray(m.content)?m.content.map(x=>x.text||'').join(' '):'';return (m.role==='system'?'[system] ':'')+c}).join('\n');
+ let prompt=msgs.map(m=>{const c=typeof m.content==='string'?m.content:Array.isArray(m.content)?m.content.map(x=>x.text||'').join(' '):'';return (m.role==='system'?'[system] ':'')+c}).join('\n');
+ const tradeMode=body.trade===true||String(body.mode||'').toLowerCase()==='trading';
+ if(tradeMode){const lastUser=[...msgs].reverse().find(m=>m.role!=='assistant');const snap=await tradeSnapshot(lastUser?String(lastUser.content||''): '');prompt=tradePrompt(snap)+'\n\n'+prompt}
  let via,text,usage=null,usedModel=model;
  const atmoId=atmoModelFor(model);
  if(atmoKey()&&atmoId){try{const o=await aiOAFull(ATMO_BASE(),atmoKey(),atmoId,prompt);via='atmo';text=o.text;usage=o.usage;usedModel=atmoId}catch(e){console.log('[arkaelrouter] atmo '+atmoId+' gagal, fallback rantai lama: '+String(e.message).slice(0,100))}}
@@ -258,7 +357,7 @@ app.post('/v1/chat/completions',async(q,r)=>{try{
  const pt=usage?usage.prompt_tokens:Math.ceil(prompt.length/4),tok=usage&&usage.total_tokens?usage.total_tokens:estTokens(prompt,text),ct=usage?usage.completion_tokens:Math.max(0,tok-pt);
  if(free){freeTokCharge(free.ip,free.did,tok);r.set('X-Arkael-Free-Left',String(Math.max(0,free.left-tok)))}
  if(pro&&pro.ai&&app.locals.aiCharge){const left=app.locals.aiCharge(auth,model,tok);r.set('X-Arkael-Tokens-Left',String(left))}
- r.set('X-Arkael-Via',via);r.set('X-Arkael-Model',usedModel);if(pro)r.set('X-Arkael-Pro','1');
+ r.set('X-Arkael-Via',via);r.set('X-Arkael-Model',usedModel);if(tradeMode)r.set('X-Arkael-Trade','1');if(pro)r.set('X-Arkael-Pro','1');
  r.json({id:'arkael-'+id(),object:'chat.completion',created:Math.floor(Date.now()/1000),model,choices:[{index:0,message:{role:'assistant',content:text},finish_reason:'stop'}],usage:{prompt_tokens:pt,completion_tokens:ct,total_tokens:tok}});
 }catch(e){const m=String(e.message||e);console.log('[arkaelrouter] gagal: '+m.slice(0,120));r.status(/habis|Kunci gratis/i.test(m)?429:500).json({error:{message:m.slice(0,300),type:'router_error'}})}});
 /* Chat agent Arkael AI (khusus clipper): POST /api/chat {message, history?, key?, provider?, model?, base?, lang?}
