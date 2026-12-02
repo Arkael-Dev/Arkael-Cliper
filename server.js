@@ -7,6 +7,12 @@ const DIAG={jobs:[],client:[],counts:{renderOk:0,renderErr:0,previewErr:0,analyz
 const diagPush=(a,e)=>{a.push({t:Date.now(),...e});if(a.length>100)a.shift()};
 const diagJob=(kind,J,extra={})=>{diagPush(DIAG.jobs,{kind,stage:J.stage||'',err:String(J.error||J.warn||'').slice(0,300),url:String(J.url||'').slice(0,200),dur:Math.round((Date.now()-(J.t0||Date.now()))/1000),...extra})};
 fs.mkdirSync(OUT,{recursive:true});
+/*vhost Arkael AI: domain arkaelai.us.ci dilayani dari ARKAEL_AI_DIR (clone repo Arkael-Ai).
+  Dipasang SEBELUM static Clipper agar '/' tidak direbut public/index.html.
+  Kalau direktori/file belum ada, express.static meneruskan ke handler Clipper normal (tanpa 500).*/
+const AI_HOST=String(process.env.ARKAEL_AI_HOST||'arkaelai.us.ci').trim().toLowerCase(),AI_DIR=String(process.env.ARKAEL_AI_DIR||'/home/clip/arkael-ai');
+const aiStatic=express.static(AI_DIR,{index:'index.html',setHeaders:(res,p)=>{if(/\.html?$/i.test(p))res.setHeader('Cache-Control','no-cache')}});
+app.use((q,r,next)=>{if(String(q.hostname||'').toLowerCase()!==AI_HOST)return next();aiStatic(q,r,()=>next())});
 app.use(express.json({limit:'1mb'}));/*jobify*/const _post=app.post.bind(app);app.post=(p,h)=>{if(p!=='/api/analyze'&&p!=='/api/frame')return _post(p,h);return _post(p,(q,r)=>{const j=id();jobs[j]={status:'run'};r.json({id:j});const f={c:200,status(c){this.c=c;return this},json(o){if(this.c>=400){jobs[j]={status:'error',error:o.error};DIAG.counts.analyzeErr++;diagPush(DIAG.jobs,{kind:p==='/api/frame'?'frame':'analyze',stage:'',err:String(o.error||'').slice(0,300),url:String((q.body&&q.body.url)||'').slice(0,200),dur:0})}else jobs[j]={status:'done',result:o}}};h(q,f)})};app.use(express.static('public',{setHeaders:(res,p)=>{if(/\.html?$/i.test(p))res.setHeader('Cache-Control','no-cache')}}));app.use('/out',express.static(OUT));
 require('./pay')(app,jobs);const errlog=require('./errlog')(jobs);
 const RC=(()=>{try{return require('child_process').execFileSync('yt-dlp',['--help'],{encoding:'utf8',maxBuffer:1<<26}).includes('--remote-components')}catch(e){return false}})();
@@ -220,11 +226,12 @@ app.post('/v1/chat/completions',async(q,r)=>{try{
  const rk=String(process.env.ARKAEL_ROUTER_KEY||'').trim(),auth=String(q.headers.authorization||'').replace(/^Bearer\s+/i,'').trim();
  let pro=null,free=null;
  if(auth){
-  if(rk&&auth===rk){/*dev, tanpa batas*/}
+  if(isFree(auth)) free=freeTokCheck(q); /* kunci gratis ARKAEL-GRATIS = jatah 100rb token/IP */
+  else if(rk&&auth===rk){/*dev, tanpa batas*/}
   else if(app.locals.proKey){const res=app.locals.proKey(auth);if(!res)return r.status(401).json({error:{message:'API key ArkaelRouter salah atau masa aktif sudah habis.',type:'invalid_key'}});if(res.limited)return r.status(429).json({error:{message:res.limited==='quota'?'Kuota API paket 1 klip sudah habis (20 panggilan). Beli paket lain untuk lanjut.':'Terlalu sering, tunggu sebentar.',type:'rate_limit'}});pro=res.order}
   else return r.status(401).json({error:{message:'API key ArkaelRouter salah.',type:'invalid_key'}});
- } else if(rk){return r.status(401).json({error:{message:'API key ArkaelRouter salah. Isi ARKAEL_ROUTER_KEY di VPS.',type:'invalid_key'}})}
- else free=freeTokCheck(q); /* tanpa key = jatah gratis 100rb token/IP (total) */
+ } else free=freeTokCheck(q); /* tanpa key = jatah gratis 100rb token/IP (total) */
+ if(free&&model==='claude-sonnet-5.5')return r.status(403).json({error:{message:'Claude Sonnet hanya untuk kunci Pro — beli paket Sonnet lewat bot Telegram.',type:'forbidden'}});
  const prompt=msgs.map(m=>{const c=typeof m.content==='string'?m.content:Array.isArray(m.content)?m.content.map(x=>x.text||'').join(' '):'';return (m.role==='system'?'[system] ':'')+c}).join('\n');
  let via,text,usage=null,usedModel=model;
  const atmoId=atmoModelFor(model);
