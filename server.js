@@ -146,10 +146,13 @@ function vtt(t){const o=[];let last='';for(const blk of t.split(/\n\n+/)){const 
   'arkael-ai':null, /* null = pakai atmoDefaultModel() */
   'glm-5.3-flash':'zai/glm-5.3-flash',
   'deepseek-v4.1-flash':'ds/deepseek-v4.1-flash', /* termurah sebenarnya via CodeBuddy $0.000375/1jt — prefix CodeBuddy belum diketahui, cek /v1/models AtmoRouter */
+  'minimax-m3.1-flash':'mm/MiniMax-M3.1-Flash', /* Hemat 1x, $0.000375/$0.0015 per 1jt, konteks 1jt — ID dikonfirmasi GET /v1/models AtmoRouter 3 Des 2026 */
   'minimax-m2.5':'mm/MiniMax-M2.5', /* casing ID belum pasti (di pricing: mm/MiniMax-M2.5-highspeed) */
+  'minimax-m2.7':'mm/MiniMax-M2.7', /* Hemat 2x, $0.00075/$0.003 per 1jt, konteks 205K — ID dikonfirmasi GET /v1/models AtmoRouter 3 Des 2026 */
   'deepseek-v4-pro':'ds/deepseek-v4-pro',
   'glm-5.3':'zai/glm-5.3',
   'mistral-medium-3.5':'mv/mistral-medium-3-5',
+  'gpt-6-luna':'cx/gpt-6-luna', /* Seimbang 13x, $0.00475/$0.02375 per 1jt, konteks 400K — provider Codex, BUKAN oai/gpt-6-luna ($0.025); ID dikonfirmasi GET /v1/models AtmoRouter 3 Des 2026 */
   'grok-4.7':'grok/grok-4.7', /* di pricing: grok/grok-4.7-build-fast $0.01/$0.03 per 1jt */
   'claude-sonnet-5.5':'ag/claude-sonnet-5-5', /* termurah sebenarnya via AZ $0.26/$1.3 — ID 'az/claude-sonnet-5-5' belum dikonfirmasi; Sonnet dijual terpisah, bukan paket token standar */
  },

@@ -387,7 +387,7 @@ module.exports=function(app,jobs){
  /*Kuota token Arkael AI: multiplier per model (token asli x multiplier).
   Kunci token AI (order ai=1) dipotong dari o.aiLeft sesudah panggilan /v1
   berhasil; panggilan gagal tidak dipotong. Kunci Clipper (waktu) tidak kena. */
- app.locals.aiMult={'glm-5.3-flash':1,'deepseek-v4.1-flash':1,'minimax-m2.5':2,'deepseek-v4-pro':9,'glm-5.3':9,'mistral-medium-3.5':10,'grok-4.7':27};
+ app.locals.aiMult={'glm-5.3-flash':1,'deepseek-v4.1-flash':1,'minimax-m3.1-flash':1,'minimax-m2.5':2,'minimax-m2.7':2,'deepseek-v4-pro':9,'glm-5.3':9,'mistral-medium-3.5':10,'gpt-6-luna':13,'grok-4.7':27};
  app.locals.aiHematModels=['glm-5.3-flash','deepseek-v4.1-flash','minimax-m2.5'];
  app.locals.aiMultFor=m=>{m=String(m||'').toLowerCase();if(m==='arkael-ai'||m==='auto')return 1;return app.locals.aiMult[m]||1};
  app.locals.aiBalance=k=>{const o=byApiKey(k);if(!o||!o.ai)return null;return{order:o,left:o.aiLeft||0,total:o.aiTotal||0,used:o.aiUsed||0,hemat:!!o.aiHemat,plan:AIPLANS[o.plan].n,exp:o.exp}};
