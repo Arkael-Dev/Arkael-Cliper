@@ -138,8 +138,8 @@ const KMA=k=>({inline_keyboard:[Object.entries(QRIS).map(([m,v])=>({text:(m==='s
 /*grup*/const PF=path.join(DIR,'promo.json');let PM={chats:{}};try{PM=JSON.parse(fs.readFileSync(PF,'utf8'));PM.chats=PM.chats||{}}catch(e){}
 const savePM=()=>{try{fs.mkdirSync(DIR,{recursive:true});fs.writeFileSync(PF,JSON.stringify(PM))}catch(e){}};
 const botU=()=>BOTU||E.TG_BOT||'arkaelcliper_bot',PJ=()=>Math.max(1,+E.PROMO_JAM||12)*36e5;
-const promoText=()=>'🎬 Arkael Clipper\nPotong video panjang jadi klip TikTok, Reels, dan Shorts otomatis (caption, hook, AI Reframe).\n\n🛒 Paket:\n'+Object.values(PLANS).map(v=>'• '+v.n+' · '+rp(v.p)).join('\n')+'\n\n💳 Bayar QRIS lewat bot di chat pribadi, token dikirim otomatis ke sana. Jangan bagikan token di grup.';
-const promoKb=()=>{const u=siteUrl(),r=[[{text:'🛒 Beli lewat bot',url:'https://t.me/'+botU()+'?start=grup'}]];if(u)r.push([{text:'🌐 Buka web',url:u}]);return{inline_keyboard:r}};
+const promoText=()=>'🎬 Arkael Clipper\nPotong video panjang jadi klip TikTok, Reels, dan Shorts otomatis (caption, hook, AI Reframe).\n\n🛒 Paket:\n'+Object.values(PLANS).map(v=>'• '+v.n+' · '+rp(v.p)).join('\n')+'\n\n💳 Bayar QRIS lewat bot di chat pribadi, token dikirim otomatis ke sana. Jangan bagikan token di grup.\n\n🤖 Arkael AI — Chat AI & API AI\n19 model (GPT, Claude, Gemini) + API OpenAI-compatible. Gratis 100rb token, paket token mulai Rp3.000, bayar QRIS. Buka: https://arkaelai.us.ci/';
+const promoKb=()=>{const u=siteUrl(),r=[[{text:'🛒 Beli lewat bot',url:'https://t.me/'+botU()+'?start=grup'}]];if(u)r.push([{text:'🌐 Buka web',url:u}]);r.push([{text:'🤖 Arkael AI',url:'https://arkaelai.us.ci/'}]);return{inline_keyboard:r}};
 const promoSend=async c=>{const j=await api('sendMessage',{chat_id:c,text:promoText(),reply_markup:promoKb(),disable_web_page_preview:true});
  if(j&&j.ok){PM.chats[c]=Object.assign({},PM.chats[c],{last:Date.now()});savePM();return true}
  if(j&&(j.error_code===403||/chat not found|kicked|not a member/i.test(j.description||''))){delete PM.chats[c];savePM()}return false};
