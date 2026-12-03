@@ -543,6 +543,12 @@ const VISION_TOKENS_PER_IMG=450;
    berubah (maxTok/timeout tidak diisi). MANHUA_SEGMENT_MAX_TOKENS = maks
    output tiap segmen narasi di multi-batch (satu batch = 60 panel). */
 const MANHUA_MAX_TOKENS=8000,MANHUA_TIMEOUT_MS=240000,MANHUA_SEGMENT_MAX_TOKENS=3000;
+/* Batas panel Manhua untuk pengguna GRATIS (jalur free gate): hanya 20 panel
+   pertama per episode (~9rb token gambar: 20×450). Episode penuh (semua panel)
+   hanya untuk pengguna Pro/dev. Batas ditegakkan DI AWAL di fetchComicImages —
+   panel di luar batas tidak pernah diunduh/dinarasikan, jadi tidak ada token
+   yang terbuang untuk panel yang tidak dibaca. */
+const MANHUA_FREE_MAX_PANELS=20;
 function comicImgUrls(html,base){
   const urls=[],seen=new Set();
   const tagRe=/<img\b[^>]*>/gi;let tm;
@@ -632,7 +638,7 @@ function comicDownscale(buf,maxW,q){
     });
   });
 }
-async function fetchComicImages(pageUrl){
+async function fetchComicImages(pageUrl,maxPanels){
   let u;try{u=new URL(pageUrl)}catch(e){return{error:'badurl'}}
   if(u.protocol!=='http:'&&u.protocol!=='https:')return{error:'badurl'};
   let html;
@@ -669,25 +675,36 @@ async function fetchComicImages(pageUrl){
     if(/password/i.test(html)&&/login|sign[\s-]?in|masuk/i.test(html.slice(0,20000)))return{error:'nologin'};
     return{error:'noimages'};
   }
-  /* Unduh SEMUA panel (tanpa batas jumlah) secara paralel, lalu kecilkan
-     tiap panel via ffmpeg (512px, q68; ulang 384px bila masih >250KB).
-     Urutan panel dipertahankan. Bila ffmpeg tidak ada, panel dipakai apa
-     adanya selama ≤300KB. Total dijaga ≤48MB — PENGAMAN MEMORI saja
-     (~960 panel ukuran tipikal), bukan batas cerita; panel yang melebihi
-     batas tidak ikut, tapi judul/total tetap dilaporkan apa adanya supaya
-     prompt jujur (count<total → "N gambar pertama dari total M"). */
+  /* Batas panel (gratis: MANHUA_FREE_MAX_PANELS): hanya URL pertama yang
+     diunduh — panel di luar batas TIDAK PERNAH diunduh/dinarasikan, jadi
+     tidak ada token yang terbuang. `total` tetap dihitung dari SEMUA URL di
+     halaman supaya prompt jujur ("20 gambar pertama dari total 165").
+     Catatan: strip pemisah kosong (<3KB) di luar batas tidak terhitung di
+     `total` gratis (hanya bisa diketahui dengan mengunduhnya) — total
+     gratis bisa lebih besar 0–2 dari total Pro; tidak memengaruhi tagihan
+     (tagihan dari panel yang benar-benar dikirim) maupun kejujuran pesan.
+     maxPanels 0/tidak diisi = tanpa batas (Pro/dev). */
+  const maxP=(+maxPanels||0)>0?Math.floor(+maxPanels):0;
+  const fetchList=maxP>0?allImgs.slice(0,maxP):allImgs;
+  /* Unduh panel (semua bila Pro/dev, hanya fetchList bila gratis) secara
+     paralel, lalu kecilkan tiap panel via ffmpeg (512px, q68; ulang 384px
+     bila masih >250KB). Urutan panel dipertahankan. Bila ffmpeg tidak ada,
+     panel dipakai apa adanya selama ≤300KB. Total dijaga ≤48MB — PENGAMAN
+     MEMORI saja (~960 panel ukuran tipikal), bukan batas cerita; panel yang
+     melebihi batas tidak ikut, tapi judul/total tetap dilaporkan apa adanya
+     supaya prompt jujur (count<total → "N gambar pertama dari total M"). */
   const UA='Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36';
-  const raw=new Array(allImgs.length).fill(null);
+  const raw=new Array(fetchList.length).fill(null);
   let next=0,collected=0,skippedTiny=0; // skippedTiny = strip kosong/pemisah (<3KB) — bukan panel cerita, tidak dihitung di total
-  await Promise.all(Array.from({length:Math.min(COMIC_DL_CONCURRENCY,allImgs.length)},async()=>{
+  await Promise.all(Array.from({length:Math.min(COMIC_DL_CONCURRENCY,fetchList.length)},async()=>{
     for(;;){
-      const i=next++;if(i>=allImgs.length)break;
+      const i=next++;if(i>=fetchList.length)break;
       /* Unduh 1 panel, retry 1x bila fetch gagal (jaringan/CDN flaky) supaya
          episode panjang tidak kehilangan panel karena satu kegagalan sesaat.
          Validasi isi (bukan gambar / ukuran tidak valid) TIDAK di-retry. */
       for(let attempt=0;attempt<2;attempt++){
         try{
-          const fi=await fetchPublicFollow(allImgs[i],{timeoutMs:8000,headers:{'User-Agent':UA,'Accept':'image/*','Referer':finalUrl}});
+          const fi=await fetchPublicFollow(fetchList[i],{timeoutMs:8000,headers:{'User-Agent':UA,'Accept':'image/*','Referer':finalUrl}});
           if(fi.error||!fi.res||!fi.res.ok)continue; // gagal fetch — coba lagi
           const r=fi.res;
           const ct=String(r.headers.get('content-type')||'').toLowerCase();
@@ -747,7 +764,15 @@ function manhuaPrompt(ctx){
     return base+'\nTautan yang dikirim TIDAK BISA DIBUKA ('+(ctx.error==='blocked'?'situsnya memblokir akses otomatis':ctx.error==='nologin'?'halaman itu butuh login':ctx.error==='noimages'?'tidak ada panel komik yang bisa dibaca di halaman itu':'halaman tidak ditemukan atau tidak bisa dijangkau — kemungkinan tautannya salah (misalnya ada angka/nomor yang salah ketik)')+'). Katakan dengan jujur bahwa tautan itu tidak bisa dibuka, JANGAN mengarang isi ceritanya, dan minta pengguna memeriksa kembali tautannya lalu mengirim tautan lain yang bisa dibuka tanpa login.';
   }
   const allRead=ctx.total<=ctx.count;
-  return base+'\nDi bawah ini ada '+(allRead?('SEMUA '+ctx.count+' gambar dari '):(ctx.count+' gambar pertama dari '))+(ctx.title?('halaman "'+ctx.title+'"'):('komik yang dikirim'))+(!allRead?(' (total '+ctx.total+' gambar di halaman itu, tapi kamu hanya bisa membaca '+ctx.count+' gambar pertama)'):'')+(ctx.pageText?('\n\nTeks di halaman web itu (judul, sinopsis, info episode — baca juga ini, bukan cuma gambarnya):\n'+ctx.pageText):'')+'. Ceritakan kisah SELURUH episode ini secara berurutan dan mengalir DARI AWAL SAMPAI AKHIR — jangan berhenti di pembuka saja: apa yang terjadi dari awal sampai akhir episode, siapa karakternya, dan dialog pentingnya — tanpa pernah menyebut-nyebut panel. Ceritanya harus LENGKAP dan selesai sampai akhir episode, bukan terpotong di tengah. Pakai teks halaman di atas untuk melengkapi konteks (nama tokoh, latar, sinopsis) bila gambarnya kurang jelas. Jangan mengarang isi yang tidak kamu lihat — kalau ada bagian yang tidak jelas, katakan terus terang. '+(ctx.hasNext?'Akhiri dengan satu kalimat singkat yang menanyakan apakah pengguna mau lanjut ke EPISODE BERIKUTNYA (episode selanjutnya — contoh: "Mau lanjut ke Episode 2?").':'Akhiri dengan tawaran untuk melanjutkan kalau pengguna mengirim tautan chapter berikutnya.');
+  /* Gratis-terbatas (ctx.freeLimited): hanya 20 panel pertama yang dibaca —
+     narasi HANYA awal episode, JANGAN suruh ceritakan seluruh episode sampai
+     akhir (model akan mengarang kelanjutannya). Akhiri dengan saran Pro
+     supaya pengguna tahu episode penuh hanya untuk Pro. */
+  const freeLimited=!allRead&&!!ctx.freeLimited;
+  const storyInstr=freeLimited
+    ?'Ceritakan kisah dari '+ctx.count+' gambar pertama ini (AWAL episode) secara berurutan dan mengalir — apa yang terjadi di awal episode, siapa karakternya, dan dialog pentingnya — tanpa pernah menyebut-nyebut panel. Ini HANYA AWAL episode, bukan seluruh episode: JANGAN mengarang kelanjutan yang tidak kamu lihat dan JANGAN berpura-pura ceritanya sudah selesai. Pakai teks halaman di atas untuk melengkapi konteks (nama tokoh, latar, sinopsis) bila gambarnya kurang jelas. Jangan mengarang isi yang tidak kamu lihat — kalau ada bagian yang tidak jelas, katakan terus terang. Akhiri dengan satu kalimat singkat: episode penuh (semua '+ctx.total+' gambar) hanya bisa dibaca pengguna PRO — beli paket token Pro lewat bot Telegram atau web Arkael AI (arkaelai.us.ci) untuk membaca episode ini sampai selesai.'
+    :'Ceritakan kisah SELURUH episode ini secara berurutan dan mengalir DARI AWAL SAMPAI AKHIR — jangan berhenti di pembuka saja: apa yang terjadi dari awal sampai akhir episode, siapa karakternya, dan dialog pentingnya — tanpa pernah menyebut-nyebut panel. Ceritanya harus LENGKAP dan selesai sampai akhir episode, bukan terpotong di tengah. Pakai teks halaman di atas untuk melengkapi konteks (nama tokoh, latar, sinopsis) bila gambarnya kurang jelas. Jangan mengarang isi yang tidak kamu lihat — kalau ada bagian yang tidak jelas, katakan terus terang. '+(ctx.hasNext?'Akhiri dengan satu kalimat singkat yang menanyakan apakah pengguna mau lanjut ke EPISODE BERIKUTNYA (episode selanjutnya — contoh: "Mau lanjut ke Episode 2?").':'Akhiri dengan tawaran untuk melanjutkan kalau pengguna mengirim tautan chapter berikutnya.');
+  return base+'\nDi bawah ini ada '+(allRead?('SEMUA '+ctx.count+' gambar dari '):(ctx.count+' gambar pertama dari '))+(ctx.title?('halaman "'+ctx.title+'"'):('komik yang dikirim'))+(!allRead?(' (total '+ctx.total+' gambar di halaman itu, tapi kamu hanya bisa membaca '+ctx.count+' gambar pertama)'):'')+(ctx.pageText?('\n\nTeks di halaman web itu (judul, sinopsis, info episode — baca juga ini, bukan cuma gambarnya):\n'+ctx.pageText):'')+'. '+storyInstr;
 }
 /* Multi-batch: episode panjang (di atas COMIC_BATCH_IMG panel) dibaca per
    batch, tiap batch dinarasikan jadi satu segmen cerita, lalu semua segmen
@@ -1023,10 +1048,18 @@ app.post('/v1/chat/completions',async(q,r)=>{try{
    let manhuaCtx;
    if(linkUrl){
      manhuaNext=nextEpisodeUrl(linkUrl);
-     const comic=await fetchComicImages(linkUrl);
+     /* Episode penuh hanya untuk Pro/dev — gratis terbatas 20 panel pertama
+        (MANHUA_FREE_MAX_PANELS, ~9rb token gambar). Batas ditegakkan DI AWAL:
+        fetchComicImages hanya mengunduh 20 panel pertama untuk gratis, jadi
+        tidak ada token yang terbuang untuk panel yang tidak dinarasikan.
+        Jenis pengguna ikut penentuan /v1 yang sudah ada: `free` hanya diset
+        untuk jalur gratis (kunci ARKAEL-GRATIS / tanpa key); kunci Pro
+        (pro.ai/dev/campaign) dan kunci dev env tidak pernah masuk `free`. */
+     const manhuaPro=!free;
+     const comic=await fetchComicImages(linkUrl,manhuaPro?0:MANHUA_FREE_MAX_PANELS);
      if(comic&&comic.images&&comic.images.length){
        manhuaPanels=comic.images.slice(0,COMIC_CLIENT_PANELS);
-       manhuaCtx={ok:true,title:comic.title,count:comic.images.length,total:comic.total,pageText:comic.pageText||'',hasNext:!!manhuaNext};
+       manhuaCtx={ok:true,title:comic.title,count:comic.images.length,total:comic.total,pageText:comic.pageText||'',hasNext:!!manhuaNext,freeLimited:!manhuaPro};
        if(comic.images.length>COMIC_BATCH_IMG){
          /* Episode panjang: narasi multi-batch (manhuaNarrateAll). Panel TIDAK
             dimasukkan ke imgs.list — satu request model tidak muat. userText =
