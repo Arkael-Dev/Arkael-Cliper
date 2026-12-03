@@ -154,6 +154,12 @@ function vtt(t){const o=[];let last='';for(const blk of t.split(/\n\n+/)){const 
   'mistral-medium-3.5':'mv/mistral-medium-3-5',
   'gpt-6-luna':'cx/gpt-6-luna', /* Seimbang 13x, $0.00475/$0.02375 per 1jt, konteks 400K — provider Codex, BUKAN oai/gpt-6-luna ($0.025); ID dikonfirmasi GET /v1/models AtmoRouter 3 Des 2026 */
   'grok-4.7':'grok/grok-4.7', /* di pricing: grok/grok-4.7-build-fast $0.01/$0.03 per 1jt */
+  'gpt-5.4-mini':'az/gpt-5.4-mini', /* Hemat 2x, $0.001875/$0.01125 per 1jt, konteks 400K — harga dari katalog AtmoRouter 3 Des 2026 */
+  'glm-5.4':'zai/glm-5.4', /* Hemat 2x, $0.0035/$0.011 per 1jt, konteks 1jt — harga dari katalog AtmoRouter 3 Des 2026 */
+  'claude-haiku-5.5':'nebula/claude-haiku-5-5', /* Seimbang 3x, $0.01/$0.05 per 1jt, konteks 1jt — harga dari katalog AtmoRouter 3 Des 2026 */
+  'gpt-5.6-terra':'nebula/gpt-5.6-terra', /* Seimbang 3x, $0.03/$0.05 per 1jt, konteks 1jt — harga dari katalog AtmoRouter 3 Des 2026 */
+  'gemini-4-hydrogen':'nebula/gemini-4-hydrogen', /* Seimbang 4x, $0.06/$0.06 per 1jt, konteks 1jt — harga dari katalog AtmoRouter 3 Des 2026 */
+  'gpt-6.2-sol':'nebula/gpt-6.2-sol', /* Seimbang 13x, $0.06/$0.24 per 1jt, konteks 628K — harga dari katalog AtmoRouter 3 Des 2026 */
   'claude-sonnet-5.5':'ag/claude-sonnet-5-5', /* Spesial Sonnet 15x; resmi $2/$10 per 1jt, AtmoRouter diskon 80% jadi $0,40/$2,00; hanya kunci paket Spesial Sonnet */
  },
  atmoModelFor=m=>{if(!m||m==='auto')return atmoDefaultModel();const v=ATMO_MODELS[String(m).toLowerCase()];return v===undefined?null:(v||atmoDefaultModel())},
