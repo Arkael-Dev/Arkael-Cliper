@@ -94,6 +94,16 @@ async function ai(p,key,model,prompt,base,json=true){
   'gemini-4-hydrogen':'nebula/gemini-4-hydrogen', /* Seimbang 4x, $0.06/$0.06 per 1jt, konteks 1jt — harga dari katalog AtmoRouter 3 Des 2026 */
   'gpt-6.2-sol':'nebula/gpt-6.2-sol', /* Seimbang 13x, $0.06/$0.24 per 1jt, konteks 628K — harga dari katalog AtmoRouter 3 Des 2026 */
   'claude-sonnet-5.5':'ag/claude-sonnet-5-5', /* Spesial Sonnet 15x; resmi $2/$10 per 1jt, AtmoRouter diskon 80% jadi $0,40/$2,00; hanya kunci paket Spesial Sonnet */
+ /* Model Muse (Meta, provider mai) — khusus paket Spesial ProMax (Rp30.000, 10 jt, 30 hari).
+    Multiplier dihitung dari biaya (blended=(in+out)/2, M≈12,5×blended, acuan Sonnet 15x markup ~2,27x).
+    ID dikonfirmasi GET /v1/models AtmoRouter publik 3 Des 2026. */
+ 'muse-ember-1.0':'mai/muse-ember-1.0', /* ProMax 1x, $0,025/$0,125 per 1jt — Muse paling hemat */
+ 'muse-spark-1.2-contributor':'mai/muse-spark-1.2-contributor', /* ProMax 1x, $0,0625/$0,125 per 1jt */
+ 'muse-spark-1.3-contributor':'mai/muse-spark-1.3-contributor', /* ProMax 1x, $0,0625/$0,125 per 1jt */
+ 'muse-spark-1.3':'mai/muse-spark-1.3', /* ProMax 9x, $0,3125/$1,0625 per 1jt */
+ 'muse-spark-1.1':'mai/muse-spark-1.1', /* ProMax 21x, $0,78125/$2,65625 per 1jt */
+ 'muse-spark-1.2':'mai/muse-spark-1.2', /* ProMax 21x, $0,78125/$2,65625 per 1jt */
+ 'muse-wonder-1.0':'mai/muse-wonder-1.0', /* ProMax 94x, $2,5/$12,5 per 1jt — Muse paling mahal, multiplier tinggi */
  },
  atmoModelFor=m=>{if(!m||m==='auto')return atmoDefaultModel();const v=ATMO_MODELS[String(m).toLowerCase()];return v===undefined?null:(v||atmoDefaultModel())},
  atmoCatalog=()=>Object.keys(ATMO_MODELS).filter(k=>k!=='arkael-ai'),
@@ -1014,6 +1024,7 @@ app.post('/v1/chat/completions',async(q,r)=>{try{
   else return r.status(401).json({error:{message:'API key ArkaelRouter salah.',type:'invalid_key'}});
  } else free=freeTokCheck(q,did); /* tanpa key = jatah gratis 100rb token/IP (total) */
  if(free&&model==='claude-sonnet-5.5')return r.status(403).json({error:{message:'Claude Sonnet hanya untuk kunci Pro — beli paket Sonnet lewat bot Telegram.',type:'forbidden'}});
+ if(free&&(app.locals.aiPromaxModels||[]).includes(String(model||'').toLowerCase()))return r.status(403).json({error:{message:'Model Muse hanya untuk kunci Pro — beli paket Spesial ProMax lewat bot Telegram.',type:'forbidden'}});
  /* K5 (3 Des 2026): kunci paket Clipper (pro.ai falsy) tidak boleh memakai /v1.
     Sebelumnya gate Sonnet/Hemat/402 dibungkus if(pro&&pro.ai) sehingga kunci
     Clipper lolos semua gate dan memakai AtmoRouter tanpa potongan kuota.
@@ -1027,6 +1038,8 @@ app.post('/v1/chat/completions',async(q,r)=>{try{
   const mm2=String(model||'').toLowerCase();
   if(mm2==='claude-sonnet-5.5'&&!pro.aiSonnet)return r.status(403).json({error:{message:'Claude Sonnet hanya untuk paket Spesial Sonnet (10 jt token, Rp30.000, 30 hari). Beli lewat bot Telegram atau web Arkael AI.',type:'forbidden'}});
   if(pro.aiSonnet&&mm2!=='claude-sonnet-5.5')return r.status(403).json({error:{message:'Paket Spesial Sonnet hanya untuk Claude Sonnet 5.5.',type:'forbidden'}});
+  if((app.locals.aiPromaxModels||[]).includes(mm2)&&!pro.aiPromax)return r.status(403).json({error:{message:'Model Muse hanya untuk paket Spesial ProMax (10 jt token, Rp30.000, 30 hari). Beli lewat bot Telegram atau web Arkael AI.',type:'forbidden'}});
+  if(pro.aiPromax&&!(app.locals.aiPromaxModels||[]).includes(mm2))return r.status(403).json({error:{message:'Paket Spesial ProMax hanya untuk model Muse.',type:'forbidden'}});
   if(pro.aiHemat&&mm2!=='arkael-ai'&&mm2!=='auto'&&!(app.locals.aiHematModels||[]).includes(mm2))return r.status(403).json({error:{message:'Paket Spesial Hemat hanya untuk 3 model Hemat: GLM 5.3 Flash, DeepSeek V4.1 Flash, MiniMax M2.5.',type:'forbidden'}});
   if((pro.aiLeft||0)<=0)return r.status(402).json({error:{message:'Kuota token kunci ini sudah habis. Beli paket token lagi lewat bot Telegram.',type:'insufficient_quota'}});
  }
