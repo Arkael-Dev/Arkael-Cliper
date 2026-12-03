@@ -1789,6 +1789,7 @@ app.post('/api/zip',async(q,r)=>{try{
     complete:(prompt,json=true,imgs,msgs)=>aiRouter(prompt,json,imgs,msgs),
     completeViaKey:aiX,
     freeGate,
+    estTokens,
     isFreeKey:isFree,
     hasFreeKeys:()=>!!(freeKeys().length||pollKey()||openaiKeys().length),
     freeChatLeft:(ip)=>Math.max(0,(+process.env.FREE_PER_IP||3)-(FU[ip]||0)),

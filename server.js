@@ -154,7 +154,7 @@ app.post('/api/chat',async(q,r)=>{try{
  if(!message)return r.status(400).json({error:'Pesan kosong.'});
  if(message.length>2000)return r.status(400).json({error:'Pesan terlalu panjang (maks 2000 karakter).'});
  const hist=Array.isArray(b.history)?b.history.filter(m=>m&&typeof m.content==='string').slice(-10).map(m=>({role:m.role==='assistant'?'assistant':'user',content:String(m.content).slice(0,2000)})):[];
- let via='router',left=null;
+ let via='router',left=null,proOrder=null;
  const auth=app.locals.chatAuth?app.locals.chatAuth(q):{dev:false,paid:false},isDev=!!(auth&&auth.dev);
  const key=String(b.key||'').trim();
  if(key){
@@ -163,7 +163,9 @@ app.post('/api/chat',async(q,r)=>{try{
    const res=app.locals.proKey(key);
    if(!res)return r.status(401).json({error:'API key Pro salah atau masa aktif sudah habis.'});
    if(res.limited)return r.status(429).json({error:res.limited==='quota'?'Kuota API paket 1 klip sudah habis (20 panggilan).':'Terlalu sering, tunggu sebentar.'});
-   via='pro';
+   via='pro';proOrder=res.order;
+   /* C1 — samakan dengan /v1: kunci AI yang kuotanya habis tidak dilayani. */
+   if(proOrder&&proOrder.ai&&(proOrder.aiLeft||0)<=0)return r.status(402).json({error:'Kuota token kunci ini sudah habis. Beli paket token lagi lewat bot Telegram.'});
   }else{
    const pv=String(b.provider||'').toLowerCase();
    if(!CHAT_PROVIDERS.includes(pv))return r.status(400).json({error:'Provider kunci sendiri tidak dikenal.'});
@@ -192,6 +194,13 @@ app.post('/api/chat',async(q,r)=>{try{
   text=await aiMod.completeViaKey(pv,key,String(b.model||'').trim()||CHAT_DEF_MODEL[pv]||'gpt-4o-mini',prompt,String(b.base||'').trim()||undefined,false);
  }else{
   const res=await aiMod.complete(prompt,false);text=res.text;usedVia=res.via;
+  /* C1 — potong token paket Pro (dulu tidak pernah dipotong). Tagihan pakai
+     model yang benar-benar melayani (res.model) atau 1x bila tidak diketahui;
+     token pakai usage provider bila ada, kalau tidak estimasi seperti /v1. */
+  if(via==='pro'&&proOrder&&proOrder.ai&&app.locals.aiCharge){
+   const tok=res.usage&&res.usage.total_tokens?res.usage.total_tokens:aiMod.estTokens(prompt,text);
+   left=app.locals.aiCharge(key,res.model||'arkael-ai',tok);
+  }
  }
  DIAG.counts.chatOk=(DIAG.counts.chatOk||0)+1;
  r.json({reply:String(unwrapChat(text)||'').slice(0,8000),via:usedVia,left});
