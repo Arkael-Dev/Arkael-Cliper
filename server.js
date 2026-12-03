@@ -574,6 +574,17 @@ async function fetchComicImages(pageUrl){
   if(!images.length)return{error:'noimages'};
   return{title:title.trim().slice(0,200),images,total:allImgs.length,pageText};
 }
+/* Deteksi bahasa pesan terakhir pengguna (id/en) untuk aturan bahasa jawaban.
+   Hitung kata penanda Indonesia vs Inggris; seri/kosong = Indonesia (default). */
+const ID_WORDS=new Set('yang dan adalah saya kamu tolong bagaimana apa ini itu dengan untuk dari tidak bisa mau buatkan jelaskan ceritakan tuliskan berikan kenapa kapan dimana siapa berapa apakah sudah belum lagi juga atau tapi kalau jika ketika karena agar supaya harus perlu ingin suka tahu lihat baca dengar buat bikin kirim cari beli bayar harga paket token kunci akun daftar masuk keluar cerita komik gambar suara kecepatan lambat sedang normal cepat batal geser coba saja hanya semua setiap ada pun kah lah di ke oleh pada saat bila jangan silakan mohon'.split(' '));
+const EN_WORDS=new Set('the please how what when where who why write explain tell give show make create function code add numbers story husband wife funny hello hi thank thanks yes no is are was were be been have has had do does did can could will would should this that it its in on at to of for with from by and or but if then than so very really just only one two first new sentence python adds two'.split(' '));
+function detectUserLang(text){
+  const clean=String(text||'').replace(/https?:\/\/\S+|www\.\S+/gi,' ');
+  const words=clean.toLowerCase().match(/[a-z]+/g)||[];
+  let id=0,en=0;
+  for(const w of words){if(ID_WORDS.has(w))id++;else if(EN_WORDS.has(w))en++;}
+  return en>id?'en':'id';
+}
 function manhuaPrompt(ctx){
   const base='[AGEN MANHUA/KOMIK ARKAEL AI]\nKamu adalah Agen Manhua/Komik Arkael AI. Tugasmu: membacakan kisah komik/manhua dari panel-panel gambar yang dilampirkan. Jawab dalam bahasa yang dipakai pengguna (default Bahasa Indonesia), dengan gaya bercerita yang mengalir dan enak dibaca.';
   if(!ctx)return base+'\nMinta pengguna mengirim tautan (link) halaman komik/manhua yang bisa dibuka tanpa login, lalu bacakan kisahnya dari panel-panelnya.';
@@ -694,6 +705,12 @@ app.post('/v1/chat/completions',async(q,r)=>{try{
  }
  if(imgs.bad)return r.status(400).json({error:{message:'Gambar lampiran tidak valid. Kirim JPG/PNG/WebP sebagai gambar (bukan tautan).',type:'invalid_request'}});
  if(imgs.list.length>4)return r.status(400).json({error:{message:'Maksimal 4 gambar per pesan.',type:'invalid_request'}});
+ /* Bahasa jawaban ikut bahasa pesan terakhir pengguna (deteksi server-side,
+    disuntik sebagai aturan eksplisit di atas supaya model tidak default ke
+    Bahasa Indonesia saat pengguna menulis Inggris/bahasa lain). */
+ const uLang=detectUserLang(lastUserMsg?msgText(lastUserMsg):'');
+ if(uLang==='en')prompt='[ATURAN BAHASA — WAJIB: Pengguna menulis dalam Bahasa Inggris. Jawab SELALU dalam Bahasa Inggris. Jangan pakai Bahasa Indonesia.]\n\n'+prompt;
+ else prompt='[ATURAN BAHASA: Pengguna menulis dalam Bahasa Indonesia. Jawab dalam Bahasa Indonesia.]\n\n'+prompt;
  const upMsgs=imgs.list.length?[{role:'user',content:[{type:'text',text:prompt}].concat(imgs.list.map(im=>({type:'image_url',image_url:{url:'data:'+im.mime+';base64,'+im.data}})))}]:null;
  const tradeMode=body.trade===true||modeName==='trading';
  if(tradeMode){const lastUser=[...msgs].reverse().find(m=>m.role!=='assistant');const snap=await tradeSnapshot(lastUser?msgText(lastUser):'');prompt=tradePrompt(snap)+'\n\n'+prompt}
