@@ -596,6 +596,25 @@ function isWebtoonViewer(u){
   const h=String(u.hostname||'').toLowerCase();
   return (h==='webtoons.com'||h.endsWith('.webtoons.com'))&&/\/viewer/i.test(u.pathname||'');
 }
+/* URL episode/chapter berikutnya dari URL komik saat ini (tombol Lanjut).
+   Webtoon: ?episode_no=N → N+1. Komiku/umum: chapter-N (atau chapter/N)
+   terakhir di URL → N+1. Pola tidak dikenali → null (jangan mengarang URL). */
+function nextEpisodeUrl(pageUrl){
+  let u;try{u=new URL(pageUrl)}catch(e){return null}
+  const ep=u.searchParams.get('episode_no');
+  if(ep!==null&&/^\d+$/.test(ep)){
+    const n=parseInt(ep,10)+1;
+    u.searchParams.set('episode_no',String(n));
+    return{url:u.toString(),label:'Episode '+n};
+  }
+  let last=null;const re=/chapter[-/](\d+)/gi;let mm;
+  while((mm=re.exec(pageUrl))!==null){last=mm}
+  if(!last)return null;
+  const n=parseInt(last[1],10)+1;
+  const sep=last[0].indexOf('/')>=0?'/':'-';
+  const url=pageUrl.slice(0,last.index)+pageUrl.slice(last.index).replace(/chapter[-/]\d+/i,'chapter'+sep+n);
+  return{url,label:'Chapter '+n};
+}
 async function fetchComicImages(pageUrl){
   let u;try{u=new URL(pageUrl)}catch(e){return{error:'badurl'}}
   if(u.protocol!=='http:'&&u.protocol!=='https:')return{error:'badurl'};
@@ -669,7 +688,7 @@ function manhuaPrompt(ctx){
     if(ctx.error==='nolink')return base+'\nPengguna belum mengirim tautan komik. Minta mereka mengirim tautan (link) halaman komik/manhua yang bisa dibuka tanpa login — contohnya tautan chapter dari situs baca komik. Setelah ada tautannya, kamu akan membacakan kisahnya dari panel-panelnya.';
     return base+'\nTautan yang dikirim TIDAK BISA DIBUKA ('+(ctx.error==='blocked'?'situsnya memblokir akses otomatis':ctx.error==='nologin'?'halaman itu butuh login':ctx.error==='noimages'?'tidak ada panel komik yang bisa dibaca di halaman itu':'gagal mengambil halaman')+'). Katakan dengan jujur bahwa tautan itu tidak bisa dibuka, JANGAN mengarang isi ceritanya, dan minta pengguna mengirim tautan lain yang bisa dibuka tanpa login.';
   }
-  return base+'\nDi bawah ini ada '+ctx.count+' panel pertama dari '+(ctx.title?('halaman "'+ctx.title+'"'):('komik yang dikirim'))+(ctx.total>ctx.count?(' (total '+ctx.total+' panel di halaman itu, tapi kamu hanya bisa membaca '+ctx.count+' panel pertama)'):'')+(ctx.pageText?('\n\nTeks di halaman web itu (judul, sinopsis, info episode — baca juga ini, bukan cuma gambarnya):\n'+ctx.pageText):'')+'. Ceritakan kisahnya secara berurutan dari panel pertama: apa yang terjadi, siapa karakternya, dan dialog penting di tiap panel. Pakai teks halaman di atas untuk melengkapi konteks (nama tokoh, latar, sinopsis) bila panelnya kurang jelas. Jangan mengarang isi panel yang tidak kamu lihat — kalau ada bagian yang tidak jelas, katakan terus terang. Akhiri dengan tawaran untuk melanjutkan kalau pengguna mengirim tautan chapter berikutnya.';
+  return base+'\nDi bawah ini ada '+ctx.count+' panel pertama dari '+(ctx.title?('halaman "'+ctx.title+'"'):('komik yang dikirim'))+(ctx.total>ctx.count?(' (total '+ctx.total+' panel di halaman itu, tapi kamu hanya bisa membaca '+ctx.count+' panel pertama)'):'')+(ctx.pageText?('\n\nTeks di halaman web itu (judul, sinopsis, info episode — baca juga ini, bukan cuma gambarnya):\n'+ctx.pageText):'')+'. Ceritakan kisahnya secara berurutan dari panel pertama: apa yang terjadi, siapa karakternya, dan dialog penting di tiap panel. Pakai teks halaman di atas untuk melengkapi konteks (nama tokoh, latar, sinopsis) bila panelnya kurang jelas. Jangan mengarang isi panel yang tidak kamu lihat — kalau ada bagian yang tidak jelas, katakan terus terang. '+(ctx.hasNext?'Akhiri dengan satu kalimat singkat yang menanyakan apakah pengguna mau lanjut ke episode berikutnya.':'Akhiri dengan tawaran untuk melanjutkan kalau pengguna mengirim tautan chapter berikutnya.');
 }
 /*===== AGEN TRENDING ANIME/FILM =====
   Ambil daftar judul yang lagi ramai dari sumber publik (tanpa login):
@@ -758,15 +777,17 @@ app.post('/v1/chat/completions',async(q,r)=>{try{
  const lastUserMsg=[...msgs].reverse().find(m=>m.role==='user');
  const linkUrl=lastUserMsg?firstUrlIn(msgText(lastUserMsg)):null;
  let manhuaPanels=null; // panel komik yang berhasil diunduh (dikirim balik ke klien web)
+ let manhuaNext=null; // episode/chapter berikutnya (tombol Lanjut di klien)
  if(modeName==='manhua'){
    let manhuaCtx;
    if(linkUrl){
+     manhuaNext=nextEpisodeUrl(linkUrl);
      const comic=await fetchComicImages(linkUrl);
      if(comic&&comic.images&&comic.images.length){
        comic.images.forEach(im=>{if(imgs.list.length<4)imgs.list.push(im)});
        manhuaPanels=comic.images;
-       manhuaCtx={ok:true,title:comic.title,count:comic.images.length,total:comic.total,pageText:comic.pageText||''};
-     } else manhuaCtx={ok:false,error:comic?comic.error:'fetch'};
+       manhuaCtx={ok:true,title:comic.title,count:comic.images.length,total:comic.total,pageText:comic.pageText||'',hasNext:!!manhuaNext};
+     } else { manhuaCtx={ok:false,error:comic?comic.error:'fetch'}; manhuaNext=null; /* episode ini gagal dibaca → jangan tawarkan lanjut */ }
    } else manhuaCtx={ok:false,error:'nolink'};
    prompt=manhuaPrompt(manhuaCtx)+'\n\n'+prompt;
  } else if(linkUrl){
@@ -816,6 +837,9 @@ app.post('/v1/chat/completions',async(q,r)=>{try{
      /* Panel Manhua (bila ada) dikirim sebagai event SSE sendiri sebelum [DONE],
         supaya klien streaming tetap menampilkannya di chat. */
      if(manhuaPanels&&manhuaPanels.length)r.write('data: '+JSON.stringify({panels:manhuaPanels.map(im=>'data:'+im.mime+';base64,'+im.data)})+'\n\n');
+     /* Episode berikutnya (tombol Lanjut): event SSE sendiri, selalu dikirim
+        di mode Manhua (objek atau null) supaya klien tahu kapan tombol hilang. */
+     if(modeName==='manhua')r.write('data: '+JSON.stringify({nextEpisode:manhuaNext})+'\n\n');
      r.write('data: '+JSON.stringify({id:sseId,object:'chat.completion.chunk',created:sseCreated,model,choices:[],usage:{prompt_tokens:pt,completion_tokens:ct,total_tokens:tok}})+'\n\n');
      r.write('data: [DONE]\n\n');r.end();
    };
@@ -861,6 +885,9 @@ app.post('/v1/chat/completions',async(q,r)=>{try{
     eksternal mengabaikan field ini. */
  const resp={id:'arkael-'+id(),object:'chat.completion',created:Math.floor(Date.now()/1000),model,choices:[{index:0,message:{role:'assistant',content:text},finish_reason:'stop'}],usage:{prompt_tokens:pt,completion_tokens:ct,total_tokens:tok}};
  if(manhuaPanels&&manhuaPanels.length)resp.panels=manhuaPanels.map(im=>'data:'+im.mime+';base64,'+im.data);
+ /* Episode berikutnya (tombol Lanjut): selalu disertakan di mode Manhua
+    (objek atau null) supaya klien tahu kapan tombol harus hilang. */
+ if(modeName==='manhua')resp.nextEpisode=manhuaNext;
  r.json(resp);
 }catch(e){const m=String(e.message||e);console.log('[arkaelrouter] gagal: '+m.slice(0,120));r.status(/habis|Kunci gratis/i.test(m)?429:500).json({error:{message:m.slice(0,300),type:'router_error'}})}});
 /* Chat agent Arkael AI (khusus clipper): POST /api/chat {message, history?, key?, provider?, model?, base?, lang?}
