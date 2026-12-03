@@ -372,7 +372,7 @@ function tradePrompt(snap){
   body.mode==='coding' atau 'makalah' di /v1. Token dihitung sama seperti
   chat biasa (model & multiplier sama). */
 function codingPrompt(){
-  return '[AGEN CODING ARKAEL AI]\nKamu adalah Agen Coding Arkael AI. Tugasmu: membantu menulis, menjelaskan, men-debug, dan memperbaiki kode dalam bahasa pemrograman apa pun (JavaScript, Python, Java, PHP, HTML/CSS, dan lainnya). Jawab dalam Bahasa Indonesia. Berikan kode lengkap yang bisa langsung dipakai di dalam blok kode (fenced code block dengan nama bahasanya), lalu penjelasan singkat setelah kode, dan sebutkan asumsi yang kamu pakai bila ada. Bila pengguna meminta program utuh, berikan file lengkap, bukan potongan. Jangan mengarang library, fungsi, atau API yang tidak ada — kalau tidak yakin, katakan terus terang dan beri alternatif yang benar. Bila pengguna minta push ke GitHub, JANGAN PERNAH mengklaim sudah push — kamu tidak punya akses ke GitHub atau Termux pengguna dan tidak bisa push. Berikan perintah git yang benar untuk dijalankan manual di Termux (git add, git commit, git push) dengan repo dan branch yang pengguna sebutkan; bila repo belum disebutkan, tanyakan dulu nama repo-nya. Berikan perintah sebagai satu perintah berantai dengan && bila memungkinkan. Ingatkan bahwa password push adalah GitHub PAT, dan jangan pernah meminta atau menampilkan PAT di chat. Hasil kodingan dikirim ke pengguna lewat tombol Unduh di blok kode, bukan lewat push.';
+  return '[AGEN CODING ARKAEL AI]\nKamu adalah Agen Coding Arkael AI. Tugasmu: membantu menulis, menjelaskan, men-debug, dan memperbaiki kode dalam bahasa pemrograman apa pun (JavaScript, Python, Java, PHP, HTML/CSS, dan lainnya). Jawab dalam Bahasa Indonesia. Berikan kode lengkap yang bisa langsung dipakai di dalam blok kode (fenced code block dengan nama bahasanya), lalu penjelasan singkat setelah kode, dan sebutkan asumsi yang kamu pakai bila ada. Bila pengguna meminta program utuh, berikan file lengkap, bukan potongan. Jangan mengarang library, fungsi, atau API yang tidak ada — kalau tidak yakin, katakan terus terang dan beri alternatif yang benar. Bila ada file kode yang dilampirkan (ditandai "[File: nama]" diikuti blok kode), tugas utamamu adalah me-review file itu: jelaskan isi dan alur kodenya, cari bug, error, atau potensi masalah, lalu berikan versi perbaikannya yang sudah diperbaiki lengkap. Hanya bahas kode yang benar-benar terlampir — jangan mengarang isi file. Bila pengguna minta push ke GitHub, JANGAN PERNAH mengklaim sudah push — kamu tidak punya akses ke GitHub atau Termux pengguna dan tidak bisa push. Berikan perintah git yang benar untuk dijalankan manual di Termux (git add, git commit, git push) dengan repo dan branch yang pengguna sebutkan; bila repo belum disebutkan, tanyakan dulu nama repo-nya. Berikan perintah sebagai satu perintah berantai dengan && bila memungkinkan. Ingatkan bahwa password push adalah GitHub PAT, dan jangan pernah meminta atau menampilkan PAT di chat. Hasil kodingan dikirim ke pengguna lewat tombol Unduh di blok kode, bukan lewat push.';
 }
 function makalahPrompt(){
   return '[AGEN MAKALAH ARKAEL AI]\nKamu adalah Agen Makalah Arkael AI. Tugasmu: membantu makalah dan tugas kuliah apa pun — kerangka/outline, BAB I pendahuluan (latar belakang, rumusan masalah, tujuan), tinjauan pustaka, pembahasan, kesimpulan & saran, serta daftar pustaka format APA. Gunakan bahasa formal akademik Indonesia, struktur rapi dengan heading, dan tawarkan untuk melanjutkan per BAB. Jangan mengarang sumber atau rujukan palsu — bila kamu tidak tahu sumber aslinya, katakan terus terang dan berikan format rujukannya saja tanpa isi karangan.';
@@ -397,6 +397,213 @@ function chatIdentityPrompt(){
 /*lampiran gambar di chat: teks + gambar dari pesan multimodal (OpenAI format)*/
 const msgText=m=>{if(!m)return'';const c=m.content;return typeof c==='string'?c:Array.isArray(c)?c.map(x=>x.text||'').join(' '):''};
 const msgImgs=ms=>{const list=[];let bad=false,seen=0;for(const m of ms||[]){if(!Array.isArray(m.content))continue;for(const x of m.content){if(!x||x.type!=='image_url'||!x.image_url)continue;seen++;const u=String(x.image_url.url||'');const mt=u.match(/^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$/);if(!mt||mt[2].length>600000){bad=true;continue}list.push({mime:'image/'+mt[1],data:mt[2]})}}return{list,bad}};
+/*===== BROWSING: baca isi tautan dari pesan user =====
+  Bila pesan user terakhir berisi URL http/https, server fetch halaman itu
+  (timeout 10 detik, isi teks maks ~30rb karakter) lalu sisipkan isinya ke
+  prompt sebagai konteks "[Konten dari <URL>]: <teks>" supaya AI bisa
+  menjelaskan isi link. Best-effort: kalau fetch gagal/timeout, chat tetap
+  jalan tanpa konteks link (AI boleh bilang linknya tidak bisa dibuka).
+  Keamanan: hanya http/https; tolak localhost & IP privat (SSRF) — dicek
+  dari hostname literal DAN hasil DNS (tolak bila resolve ke IP privat). */
+const LINK_MAX_CHARS=30000,LINK_FETCH_TIMEOUT_MS=10000,LINK_MAX_BYTES=300000;
+function isPrivateIP(host){
+  const h=String(host||'').toLowerCase().replace(/^\[|\]$/g,'');
+  const v4=h.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  if(v4){const o=v4.slice(1).map(Number);if(o.some(n=>n>255))return true;
+    if(o[0]===10)return true;if(o[0]===172&&o[1]>=16&&o[1]<=31)return true;
+    if(o[0]===192&&o[1]===168)return true;if(o[0]===127)return true;
+    if(o[0]===169&&o[1]===254)return true;if(o[0]===0)return true;return false}
+  if(h==='::1'||h.startsWith('fe8')||h.startsWith('fe9')||h.startsWith('fea')||h.startsWith('feb')||h.startsWith('fc')||h.startsWith('fd'))return true;
+  return false;
+}
+async function linkHostIsPublic(host){
+  const h=String(host||'').toLowerCase();
+  if(!h||h==='localhost'||h.endsWith('.localhost'))return false;
+  if(isPrivateIP(h))return false;
+  try{
+    const addrs=await Promise.race([require('dns').promises.lookup(h,{all:true}),new Promise((_,rej)=>setTimeout(()=>rej(new Error('dns timeout')),5000))]);
+    if(!addrs||!addrs.length)return false;
+    return !addrs.some(a=>isPrivateIP(String(a.address||'')));
+  }catch(e){return false}
+}
+function htmlToText(html){
+  let s=String(html||'');
+  s=s.replace(/<(script|style|noscript|template|svg|head)[\s\S]*?<\/\1>/gi,' ');
+  s=s.replace(/<!--[\s\S]*?-->/g,' ');
+  s=s.replace(/<[^>]+>/g,' ');
+  const ent={'&amp;':'&','&lt;':'<','&gt;':'>','&quot;':'"','&#39;':"'",'&apos;':"'",'&nbsp;':' '};
+  s=s.replace(/&(#\d+|#x[0-9a-fA-F]+|[a-zA-Z]+);/g,(m,e)=>{
+    if(ent['&'+e+';']!==undefined)return ent['&'+e+';'];
+    if(e[0]==='#'){const code=e[1]==='x'?parseInt(e.slice(2),16):parseInt(e.slice(1),10);
+      if(code&&code<0x110000){try{return String.fromCodePoint(code)}catch(_){}}}
+    return ' ';
+  });
+  return s.replace(/[ \t\r\f\v]+/g,' ').replace(/\n\s*\n+/g,'\n').replace(/^\s+|\s+$/g,'').slice(0,LINK_MAX_CHARS);
+}
+async function fetchLinkText(url){
+  let u;try{u=new URL(url)}catch(e){return null}
+  if(u.protocol!=='http:'&&u.protocol!=='https:')return null;
+  if(!(await linkHostIsPublic(u.hostname)))return null;
+  try{
+    const r=await fetch(u.toString(),{signal:AbortSignal.timeout(LINK_FETCH_TIMEOUT_MS),headers:{'User-Agent':'ArkaelAI/1.0 (link reader)','Accept':'text/html,application/xhtml+xml,text/plain,*/*;q=0.8'},redirect:'follow'});
+    if(!r.ok)return null;
+    const ct=String(r.headers.get('content-type')||'').toLowerCase();
+    if(ct&&!/text\/|html|xml|json/.test(ct))return null;
+    let buf=Buffer.alloc(0);
+    const reader=r.body&&r.body.getReader?r.body.getReader():null;
+    if(!reader){const t=await r.text();const tx=htmlToText(t);return tx&&tx.length>=20?{url:u.toString(),text:tx}:null}
+    while(true){const{done,value}=await reader.read();if(done)break;
+      buf=Buffer.concat([buf,Buffer.from(value)]);if(buf.length>=LINK_MAX_BYTES)break}
+    const raw=buf.toString('utf8');let text;
+    if(/json/.test(ct)){try{text=JSON.stringify(JSON.parse(raw)).slice(0,LINK_MAX_CHARS)}catch(e){text=htmlToText(raw)}}
+    else text=htmlToText(raw);
+    if(!text||text.length<20)return null;
+    return{url:u.toString(),text};
+  }catch(e){return null}
+}
+function firstUrlIn(text){
+  const m=String(text||'').match(/https?:\/\/[^\s<>"')\]]+/i);
+  if(!m)return null;
+  return m[0].replace(/[.,;:!?]+$/,'');
+}
+/*===== AGEN MANHUA/KOMIK: baca panel komik dari tautan =====
+  Ambil maks 4 gambar panel pertama dari halaman komik (tanpa login) lalu
+  kirim ke model vision lewat jalur gambar yang sudah ada. Jujur: kalau
+  situs memblokir fetch / butuh login / tidak ada panel yang bisa dibaca,
+  kembalikan error supaya AI bilang terus terang, bukan mengarang cerita. */
+const COMIC_MAX_IMG=4,COMIC_IMG_MAX_BYTES=800*1024;
+function comicImgUrls(html,base){
+  const urls=[],seen=new Set();
+  const tagRe=/<img\b[^>]*>/gi;let tm;
+  while((tm=tagRe.exec(html))&&urls.length<60){
+    const tag=tm[0];
+    let src=(tag.match(/data-src\s*=\s*["']([^"']+)["']/i)||[])[1]
+          ||(tag.match(/(?:^|\s)src\s*=\s*["']([^"']+)["']/i)||[])[1];
+    if(!src)continue;
+    src=String(src).trim();
+    if(!src||src.startsWith('data:'))continue;
+    let abs;try{abs=new URL(src,base).toString()}catch(e){continue}
+    if(!/^https?:\/\//i.test(abs))continue;
+    const low=abs.toLowerCase();
+    if(/(logo|avatar|icon|banner|promo|sprite|favicon|placeholder|loading|[\/\-_.]ads?[\/\-_.]|adserver|doubleclick|adsense|[\/\-_.](cover|opening)[\/\-_.])/.test(low))continue;
+    if(seen.has(abs))continue;seen.add(abs);
+    urls.push(abs);
+  }
+  return urls;
+}
+async function fetchComicImages(pageUrl){
+  let u;try{u=new URL(pageUrl)}catch(e){return{error:'badurl'}}
+  if(u.protocol!=='http:'&&u.protocol!=='https:')return{error:'badurl'};
+  if(!(await linkHostIsPublic(u.hostname)))return{error:'blocked'};
+  let html;
+  try{
+    const r=await fetch(u.toString(),{signal:AbortSignal.timeout(LINK_FETCH_TIMEOUT_MS),headers:{'User-Agent':'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36','Accept':'text/html,application/xhtml+xml,text/plain,*/*;q=0.8'},redirect:'follow'});
+    if(r.status===401||r.status===403||r.status===429)return{error:'blocked'};
+    if(!r.ok)return{error:'fetch'};
+    const finalUrl=r.url||u.toString();
+    if(/login|signin|sign-in/i.test(finalUrl))return{error:'nologin'};
+    const ct=String(r.headers.get('content-type')||'').toLowerCase();
+    if(ct&&!/text\/|html/.test(ct))return{error:'fetch'};
+    let buf=Buffer.alloc(0);
+    const reader=r.body&&r.body.getReader?r.body.getReader():null;
+    if(!reader){html=await r.text()}
+    else{while(true){const{done,value}=await reader.read();if(done)break;
+      buf=Buffer.concat([buf,Buffer.from(value)]);if(buf.length>=LINK_MAX_BYTES)break}
+      html=buf.toString('utf8')}
+  }catch(e){return{error:'fetch'}}
+  const title=(html.match(/<title[^>]*>([^<]*)<\/title>/i)||[])[1]||'';
+  const allImgs=comicImgUrls(html,u.toString());
+  if(!allImgs.length){
+    if(/password/i.test(html)&&/login|sign[\s-]?in|masuk/i.test(html.slice(0,20000)))return{error:'nologin'};
+    return{error:'noimages'};
+  }
+  const images=[];
+  let tried=0;
+  for(const src of allImgs){
+    if(images.length>=COMIC_MAX_IMG||tried>=20)break;
+    tried++;
+    try{
+      const r=await fetch(src,{signal:AbortSignal.timeout(8000),headers:{'User-Agent':'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36','Accept':'image/*','Referer':u.toString()},redirect:'follow'});
+      if(!r.ok)continue;
+      const ct=String(r.headers.get('content-type')||'').toLowerCase();
+      const mt=ct.match(/image\/(jpeg|png|webp)/);
+      if(!mt)continue;
+      const ab=await r.arrayBuffer();
+      if(!ab||!ab.byteLength||ab.byteLength>COMIC_IMG_MAX_BYTES)continue;
+      if(ab.byteLength<3072)continue; // lewati ikon/logo kecil (<3KB) — bukan panel komik
+      images.push({mime:'image/'+mt[1],data:Buffer.from(ab).toString('base64')});
+    }catch(e){continue}
+  }
+  if(!images.length)return{error:'noimages'};
+  return{title:title.trim().slice(0,200),images,total:allImgs.length};
+}
+function manhuaPrompt(ctx){
+  const base='[AGEN MANHUA/KOMIK ARKAEL AI]\nKamu adalah Agen Manhua/Komik Arkael AI. Tugasmu: membacakan kisah komik/manhua dari panel-panel gambar yang dilampirkan. Jawab dalam Bahasa Indonesia, dengan gaya bercerita yang mengalir dan enak dibaca.';
+  if(!ctx)return base+'\nMinta pengguna mengirim tautan (link) halaman komik/manhua yang bisa dibuka tanpa login, lalu bacakan kisahnya dari panel-panelnya.';
+  if(!ctx.ok){
+    if(ctx.error==='nolink')return base+'\nPengguna belum mengirim tautan komik. Minta mereka mengirim tautan (link) halaman komik/manhua yang bisa dibuka tanpa login — contohnya tautan chapter dari situs baca komik. Setelah ada tautannya, kamu akan membacakan kisahnya dari panel-panelnya.';
+    return base+'\nTautan yang dikirim TIDAK BISA DIBUKA ('+(ctx.error==='blocked'?'situsnya memblokir akses otomatis':ctx.error==='nologin'?'halaman itu butuh login':ctx.error==='noimages'?'tidak ada panel komik yang bisa dibaca di halaman itu':'gagal mengambil halaman')+'). Katakan dengan jujur bahwa tautan itu tidak bisa dibuka, JANGAN mengarang isi ceritanya, dan minta pengguna mengirim tautan lain yang bisa dibuka tanpa login.';
+  }
+  return base+'\nDi bawah ini ada '+ctx.count+' panel pertama dari '+(ctx.title?('halaman "'+ctx.title+'"'):('komik yang dikirim'))+(ctx.total>ctx.count?(' (total '+ctx.total+' panel di halaman itu, tapi kamu hanya bisa membaca '+ctx.count+' panel pertama)'):'')+'. Ceritakan kisahnya secara berurutan dari panel pertama: apa yang terjadi, siapa karakternya, dan dialog penting di tiap panel. Jangan mengarang isi panel yang tidak kamu lihat — kalau ada bagian yang tidak jelas, katakan terus terang. Akhiri dengan tawaran untuk melanjutkan kalau pengguna mengirim tautan chapter berikutnya.';
+}
+/*===== AGEN TRENDING ANIME/FILM =====
+  Ambil daftar judul yang lagi ramai dari sumber publik (tanpa login):
+  anime dari halaman musim berjalan MyAnimeList, film dari chart tahunan
+  Box Office Mojo. Best-effort, paralel; kalau keduanya gagal, AI harus
+  jujur bilang datanya tidak bisa diambil — JANGAN mengarang judul. */
+const TREND_TIMEOUT_MS=10000;
+async function fetchHtmlText(url){
+  try{
+    const r=await fetch(url,{signal:AbortSignal.timeout(TREND_TIMEOUT_MS),headers:{'User-Agent':'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36','Accept':'text/html,application/xhtml+xml,*/*;q=0.8'},redirect:'follow'});
+    if(!r.ok)return null;
+    const ct=String(r.headers.get('content-type')||'').toLowerCase();
+    if(ct&&!/text\/|html/.test(ct))return null;
+    let buf=Buffer.alloc(0);
+    const reader=r.body&&r.body.getReader?r.body.getReader():null;
+    if(!reader)return await r.text();
+    while(true){const{done,value}=await reader.read();if(done)break;
+      buf=Buffer.concat([buf,Buffer.from(value)]);if(buf.length>=LINK_MAX_BYTES)break}
+    return buf.toString('utf8');
+  }catch(e){return null}
+}
+function malSeasonTitles(html){
+  const out=[],seen=new Set();
+  const re=/<a[^>]+class="link-title"[^>]*>([^<]+)<\/a>/gi;let m;
+  while((m=re.exec(html))&&out.length<25){
+    const t=String(m[1]||'').replace(/&amp;/g,'&').replace(/&#039;/g,"'").trim();
+    if(!t||seen.has(t))continue;seen.add(t);out.push(t);
+  }
+  return out;
+}
+function bomYearTitles(html){
+  const out=[],seen=new Set();
+  const re=/<a class="a-link-normal" href="\/release\/rl[^"]*">([^<]+)<\/a>/gi;let m;
+  while((m=re.exec(html))&&out.length<25){
+    const t=String(m[1]||'').replace(/&amp;/g,'&').trim();
+    if(!t||seen.has(t))continue;seen.add(t);out.push(t);
+  }
+  return out;
+}
+async function fetchTrending(){
+  const year=new Date(Date.now()+7*3600e3).getUTCFullYear();
+  const [malHtml,bomHtml]=await Promise.all([
+    fetchHtmlText('https://myanimelist.net/anime/season'),
+    fetchHtmlText('https://www.boxofficemojo.com/year/'+year+'/')
+  ]);
+  const anime=malHtml?malSeasonTitles(malHtml):[];
+  const film=bomHtml?bomYearTitles(bomHtml):[];
+  return{anime,film,ok:anime.length>0||film.length>0};
+}
+function trendingPrompt(dateStr,data){
+  const base='[AGEN TRENDING ANIME/FILM ARKAEL AI]\nKamu adalah Agen Trending Anime/Film Arkael AI. Tugasmu: menjawab judul anime dan film apa yang sedang ramai/populer. HARI INI adalah '+dateStr+'. Jawab dalam Bahasa Indonesia.';
+  if(!data||!data.ok){
+    return base+'\nData trending TIDAK BISA diambil saat ini (sumber publik tidak bisa diakses). Katakan dengan jujur bahwa kamu tidak bisa mengambil data trending terbaru saat ini, JANGAN mengarang judul atau berpura-pura tahu. Sarankan pengguna coba lagi sebentar lagi.';
+  }
+  let ctx='\n[DATA TRENDING — diambil hari ini, '+dateStr+']';
+  if(data.anime&&data.anime.length)ctx+='\nAnime yang sedang tayang/ramai musim ini (MyAnimeList):\n- '+data.anime.join('\n- ');
+  if(data.film&&data.film.length)ctx+='\nFilm besar tahun ini (Box Office Mojo):\n- '+data.film.join('\n- ');
+  return base+ctx+'\n\nJawablah HANYA berdasarkan daftar judul di atas (jangan menambahkan judul lain yang tidak ada di daftar). Untuk tiap judul, tambahkan dari pengetahuanmu: kenapa judul itu ramai dan di mana bisa menontonnya kalau kamu tahu. Susun jawaban sebagai daftar judul yang lagi ramai tahun ini sampai hari ini. Kalau pengguna bertanya tentang anime saja, jawab dari daftar anime; kalau film saja, jawab dari daftar film. Kalau ada judul di daftar yang kamu tidak kenal, jangan mengarang detailnya — sebutkan saja judulnya apa adanya.';
+}
 app.post('/v1/chat/completions',async(q,r)=>{try{
  const body=q.body||{},msgs=Array.isArray(body.messages)?body.messages:[],model=String(body.model||'arkael-ai');
  if(!msgs.length) return r.status(400).json({error:{message:'messages kosong',type:'invalid_request'}});
@@ -419,13 +626,38 @@ app.post('/v1/chat/completions',async(q,r)=>{try{
   if((pro.aiLeft||0)<=0)return r.status(402).json({error:{message:'Kuota token kunci ini sudah habis. Beli paket token lagi lewat bot Telegram.',type:'insufficient_quota'}});
  }
  let prompt=msgs.map(m=>(m.role==='system'?'[system] ':'')+msgText(m)).join('\n');
+ const modeName=String(body.mode||'').toLowerCase();
  const imgs=msgImgs(msgs);
+ /* Browsing: bila pesan user terakhir berisi tautan, ambil isi halamannya
+    sebagai konteks (best-effort — gagal fetch tidak menggagalkan chat).
+    Agen Manhua mengganti fetch teks dengan unduh panel komik (gambar). */
+ const lastUserMsg=[...msgs].reverse().find(m=>m.role==='user');
+ const linkUrl=lastUserMsg?firstUrlIn(msgText(lastUserMsg)):null;
+ if(modeName==='manhua'){
+   let manhuaCtx;
+   if(linkUrl){
+     const comic=await fetchComicImages(linkUrl);
+     if(comic&&comic.images&&comic.images.length){
+       comic.images.forEach(im=>{if(imgs.list.length<4)imgs.list.push(im)});
+       manhuaCtx={ok:true,title:comic.title,count:comic.images.length,total:comic.total};
+     } else manhuaCtx={ok:false,error:comic?comic.error:'fetch'};
+   } else manhuaCtx={ok:false,error:'nolink'};
+   prompt=manhuaPrompt(manhuaCtx)+'\n\n'+prompt;
+ } else if(linkUrl){
+   const link=await fetchLinkText(linkUrl);
+   if(link)prompt+='\n\n[Konten dari '+link.url+']:\n'+link.text;
+   else prompt+='\n\n[Catatan: tautan '+linkUrl+' tidak bisa dibuka, jawab dari pengetahuanmu dan beri tahu pengguna kalau linknya tidak bisa dibuka.]';
+ }
+ /* Agen Trending: suntik tanggal hari ini + data trending publik (best-effort). */
+ if(modeName==='trending'){
+   const tdata=await fetchTrending();
+   prompt=trendingPrompt(wibStamp(),tdata)+'\n\n'+prompt;
+ }
  if(imgs.bad)return r.status(400).json({error:{message:'Gambar lampiran tidak valid. Kirim JPG/PNG/WebP sebagai gambar (bukan tautan).',type:'invalid_request'}});
  if(imgs.list.length>4)return r.status(400).json({error:{message:'Maksimal 4 gambar per pesan.',type:'invalid_request'}});
  const upMsgs=imgs.list.length?[{role:'user',content:[{type:'text',text:prompt}].concat(imgs.list.map(im=>({type:'image_url',image_url:{url:'data:'+im.mime+';base64,'+im.data}})))}]:null;
- const tradeMode=body.trade===true||String(body.mode||'').toLowerCase()==='trading';
+ const tradeMode=body.trade===true||modeName==='trading';
  if(tradeMode){const lastUser=[...msgs].reverse().find(m=>m.role!=='assistant');const snap=await tradeSnapshot(lastUser?msgText(lastUser):'');prompt=tradePrompt(snap)+'\n\n'+prompt}
- const modeName=String(body.mode||'').toLowerCase();
  const codingMode=modeName==='coding',makalahMode=modeName==='makalah',agamaMode=modeName==='agama';
  if(codingMode)prompt=codingPrompt()+'\n\n'+prompt;
  if(makalahMode)prompt=makalahPrompt()+'\n\n'+prompt;
@@ -440,7 +672,7 @@ app.post('/v1/chat/completions',async(q,r)=>{try{
  const pt=usage?usage.prompt_tokens:Math.ceil(prompt.length/4),tok=usage&&usage.total_tokens?usage.total_tokens:estTokens(prompt,text),ct=usage?usage.completion_tokens:Math.max(0,tok-pt);
  if(free){freeTokCharge(free.ip,free.did,tok);r.set('X-Arkael-Free-Left',String(Math.max(0,free.left-tok)))}
  if(pro&&pro.ai&&app.locals.aiCharge){const left=app.locals.aiCharge(auth,model,tok);r.set('X-Arkael-Tokens-Left',String(left))}
- r.set('X-Arkael-Via',via);r.set('X-Arkael-Model',usedModel);if(tradeMode)r.set('X-Arkael-Trade','1');if(codingMode)r.set('X-Arkael-Mode','coding');if(makalahMode)r.set('X-Arkael-Mode','makalah');if(agamaMode)r.set('X-Arkael-Mode','agama');if(pro)r.set('X-Arkael-Pro','1');
+ r.set('X-Arkael-Via',via);r.set('X-Arkael-Model',usedModel);if(tradeMode)r.set('X-Arkael-Trade','1');if(codingMode)r.set('X-Arkael-Mode','coding');if(makalahMode)r.set('X-Arkael-Mode','makalah');if(agamaMode)r.set('X-Arkael-Mode','agama');if(modeName==='manhua')r.set('X-Arkael-Mode','manhua');if(modeName==='trending')r.set('X-Arkael-Mode','trending');if(pro)r.set('X-Arkael-Pro','1');
  r.json({id:'arkael-'+id(),object:'chat.completion',created:Math.floor(Date.now()/1000),model,choices:[{index:0,message:{role:'assistant',content:text},finish_reason:'stop'}],usage:{prompt_tokens:pt,completion_tokens:ct,total_tokens:tok}});
 }catch(e){const m=String(e.message||e);console.log('[arkaelrouter] gagal: '+m.slice(0,120));r.status(/habis|Kunci gratis/i.test(m)?429:500).json({error:{message:m.slice(0,300),type:'router_error'}})}});
 /* Chat agent Arkael AI (khusus clipper): POST /api/chat {message, history?, key?, provider?, model?, base?, lang?}
@@ -547,6 +779,24 @@ app.post('/api/tts',async(q,r)=>{try{
  const mp3=await edgeSpeak(text,voice,rate);
  r.set('Content-Type','audio/mpeg');r.set('Cache-Control','no-store');r.send(mp3);
 }catch(e){const m=String(e.message||e);console.log('[tts] gagal: '+m.slice(0,120));r.status(/Terlalu sering/i.test(m)?429:502).json({error:m.slice(0,300)})}});
+/*===== GAMBAR AI (Pollinations, gratis, tanpa key) =====
+  POST /api/image {prompt} -> {ok, url, prompt}
+  Gambar TIDAK memotong kuota token (gratis via Pollinations).
+  Rate limit: 5/menit/IP. Server hanya memvalidasi + membatasi +
+  membangun URL gambar; gambarnya diunduh langsung browser dari
+  Pollinations (tanpa lewat saldo/kunci apa pun). Bukan video. */
+const IMGH={};
+const imgLim=q=>{const ip=chatIp(q),n=Date.now();IMGH[ip]=(IMGH[ip]||[]).filter(t=>n-t<6e4);if(IMGH[ip].length>=5)return false;IMGH[ip].push(n);return true};
+app.post('/api/image',async(q,r)=>{try{
+ if(!imgLim(q))return r.status(429).json({error:'Terlalu sering membuat gambar, tunggu sebentar (maks 5 gambar/menit).'});
+ const b=q.body||{};
+ const prompt=String(b.prompt||'').trim().replace(/\s+/g,' ');
+ if(!prompt)return r.status(400).json({error:'Prompt gambar kosong.'});
+ if(prompt.length>500)return r.status(400).json({error:'Prompt gambar terlalu panjang (maks 500 karakter).'});
+ const seed=Math.floor(Math.random()*1000000);
+ const url='https://image.pollinations.ai/prompt/'+encodeURIComponent(prompt)+'?width=1024&height=1024&model=flux&nologo=true&seed='+seed;
+ r.json({ok:true,url,prompt});
+}catch(e){const m=String(e.message||e);console.log('[image] gagal: '+m.slice(0,120));r.status(500).json({error:m.slice(0,300)})}});
 /*===== ZIP: buka lampiran .zip dari chat — ambil .txt/.md + maks 2 gambar =====
   Aman: isi zip TIDAK PERNAH ditulis ke disk; dibaca per file ke stdout
   (python3 zipfile dulu, fallback `unzip -p`). Nama file divalidasi (tolak
