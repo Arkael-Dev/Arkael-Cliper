@@ -782,20 +782,50 @@ app.post('/api/tts',async(q,r)=>{try{
 /*===== GAMBAR AI (Pollinations, gratis, tanpa key) =====
   POST /api/image {prompt} -> {ok, url, prompt}
   Gambar TIDAK memotong kuota token (gratis via Pollinations).
-  Rate limit: 5/menit/IP. Server hanya memvalidasi + membatasi +
-  membangun URL gambar; gambarnya diunduh langsung browser dari
-  Pollinations (tanpa lewat saldo/kunci apa pun). Bukan video. */
+  Rate limit: 5/menit/IP. Server mengunduh gambar dari Pollinations
+  lewat IP VPS (bukan IP HP user yang dishare operator — Pollinations
+  membatasi 1 gambar/45 detik per IP, jadi kalau browser user yang
+  fetch langsung, user selalu dapat gambar "Busy" yang sama) + retry
+  bila Pollinations sibuk (402/503, tunggu sesuai "Retry after").
+  Gambar dikembalikan sebagai data URL supaya browser tidak pernah
+  fetch ke Pollinations langsung. Kalau tetap sibuk setelah retry,
+  kembalikan 503 supaya klien tampilkan pesan "coba lagi", bukan
+  gambar palsu. Bukan video. */
 const IMGH={};
 const imgLim=q=>{const ip=chatIp(q),n=Date.now();IMGH[ip]=(IMGH[ip]||[]).filter(t=>n-t<6e4);if(IMGH[ip].length>=5)return false;IMGH[ip].push(n);return true};
+const imgSleep=ms=>new Promise(ok=>setTimeout(ok,ms));
+async function fetchPollImage(prompt){
+  for(let a=0;a<3;a++){
+    const seed=Math.floor(Math.random()*1000000);
+    const url='https://image.pollinations.ai/prompt/'+encodeURIComponent(prompt)+'?width=1024&height=1024&model=flux&nologo=true&seed='+seed;
+    try{
+      const ctl=new AbortController();const to=setTimeout(()=>ctl.abort(),60000);
+      let res;try{res=await fetch(url,{signal:ctl.signal,headers:{'User-Agent':'ArkaelAI/1.0'}})}finally{clearTimeout(to)}
+      const ct=String(res.headers.get('content-type')||'');
+      if(res.ok&&ct.indexOf('image/')===0){
+        const buf=Buffer.from(await res.arrayBuffer());
+        if(buf.length<5000)throw new Error('gambar terlalu kecil');
+        const ext=ct.indexOf('png')>=0?'png':ct.indexOf('webp')>=0?'webp':'jpeg';
+        return 'data:image/'+ext+';base64,'+buf.toString('base64');
+      }
+      let wait=8000;
+      try{const j=await res.json();const m=String((j&&j.error&&j.error.message)||'');const mm=m.match(/Retry after (\d+)s/i);if(mm)wait=Math.min(50000,parseInt(mm[1],10)*1000+1000)}catch(e){}
+      if(a<2)await imgSleep(wait);else return null;
+    }catch(e){
+      if(a<2){await imgSleep(5000);continue}return null;
+    }
+  }
+  return null;
+}
 app.post('/api/image',async(q,r)=>{try{
  if(!imgLim(q))return r.status(429).json({error:'Terlalu sering membuat gambar, tunggu sebentar (maks 5 gambar/menit).'});
  const b=q.body||{};
  const prompt=String(b.prompt||'').trim().replace(/\s+/g,' ');
  if(!prompt)return r.status(400).json({error:'Prompt gambar kosong.'});
  if(prompt.length>500)return r.status(400).json({error:'Prompt gambar terlalu panjang (maks 500 karakter).'});
- const seed=Math.floor(Math.random()*1000000);
- const url='https://image.pollinations.ai/prompt/'+encodeURIComponent(prompt)+'?width=1024&height=1024&model=flux&nologo=true&seed='+seed;
- r.json({ok:true,url,prompt});
+ const dataUrl=await fetchPollImage(prompt);
+ if(!dataUrl)return r.status(503).json({error:'Layanan gambar sedang penuh, coba lagi sebentar.'});
+ r.json({ok:true,url:dataUrl,prompt});
 }catch(e){const m=String(e.message||e);console.log('[image] gagal: '+m.slice(0,120));r.status(500).json({error:m.slice(0,300)})}});
 /*===== ZIP: buka lampiran .zip dari chat — ambil .txt/.md + maks 2 gambar =====
   Aman: isi zip TIDAK PERNAH ditulis ke disk; dibaca per file ke stdout
