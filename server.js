@@ -1,4 +1,8 @@
 const express=require('express'),{execFile,spawn}=require('child_process'),fs=require('fs'),path=require('path'),crypto=require('crypto'),os=require('os');
+/* K2 (3 Des 2026): voiceover render (/api/render) memakai edgeSpeak — require ini
+   tertinggal saat pisah file ke arkael-ai.js (di sana edgeSpeak hanya const lokal
+   di dalam registerAI, tidak terlihat dari sini). */
+const {edgeTTS:edgeSpeak}=require('./edge-tts');
 try{require('dns').setDefaultResultOrder('ipv4first');require('net').setDefaultAutoSelectFamily&&require('net').setDefaultAutoSelectFamily(false)}catch(e){}
 process.on('uncaughtException',e=>console.log('[uncaught]',String(e&&e.stack||e).slice(0,400)));process.on('unhandledRejection',e=>console.log('[unhandled]',String(e&&e.stack||e).slice(0,400)));
 const app=express(),OUT=path.join(__dirname,'out'),jobs={};
@@ -243,7 +247,7 @@ function fxStr(c){const f=[];if(!c)return'';
  else if(c.fxc==='vivid')f.push('eq=saturation=1.35:contrast=1.08');
  if(c.fxf==='fade'){f.push('fade=t=in:st=0:d=0.8');const D=+c._dur||0;if(D>2)f.push('fade=t=out:st='+(D-0.8).toFixed(2)+':d=0.8')}
  return f.join(',')}
-function graph(c){let g=graph0(c);const fx=fxStr(c);if(fx&&g.endsWith('[v]'))g=g.slice(0,-3)+','+fx+'[v]';return c&&c.flip&&g.endsWith('[v]')?g.slice(0,-3)+',hflip[v]':g}
+function graph(c){let g=graph0(c);if(c&&c._pod)return g;/* pod: fx+flip sudah diterapkan podGraph() ke [b] SEBELUM ass, jangan diulang ke [v] (dulu: video kena 2x, caption kena 1x & tercermin) */const fx=fxStr(c);if(fx&&g.endsWith('[v]'))g=g.slice(0,-3)+','+fx+'[v]';return c&&c.flip&&g.endsWith('[v]')?g.slice(0,-3)+',hflip[v]':g}
 app.post('/api/render_old',(q,r)=>{const{url,start,end,cfg}=q.body;if(!okUrl(url))return r.status(400).json({error:'URL tidak valid'});
  const j=id();jobs[j]={status:'run'};r.json({id:j});
  (async()=>{try{const s=Math.floor(+start),e=Math.ceil(+end),v=path.join(OUT,'v_'+j+'.mp4'),o=path.join(OUT,'clip_'+j+'.mp4');
@@ -430,7 +434,7 @@ async function mkCover(j,J,v,cfg,T){const f=path.join(OUT,'cv_'+j+'.ass'),out=pa
   if(fs.existsSync(out)){J.cover='/out/cover_'+j+'.jpg';jlog(j,'Cover siap')}}
  catch(x){jlog(j,'Cover gagal: '+String(x.message).slice(-100))}}
 function podGraph(c){const P=c._pod;let g;
- if(P.expr)g=`[0:v]scale=-2:1920,crop=1080:1920:'clip(iw*(${P.expr})-540,0,iw-1080)':0,setsar=1${c&&c.flip?',hflip':''}[b]`;
+ if(P.expr){const fx=fxStr(c);g=`[0:v]scale=-2:1920,crop=1080:1920:'clip(iw*(${P.expr})-540,0,iw-1080)':0,setsar=1${fx?','+fx:''}${c&&c.flip?',hflip':''}[b]`}
  else g=graph({...c,_pod:null}).replace(/\[v\]$/,'[b]');
  return g+';'+(P.ass?`[b]ass=filename=${P.ass}:fontsdir=${PFONT}[v]`:'[b]null[v]')}
 /*wm*/const WMF=path.join(__dirname,'public','watermark.png');

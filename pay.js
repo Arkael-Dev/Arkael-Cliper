@@ -57,6 +57,19 @@ const newApiKey=()=>'arkael-'+crypto.randomBytes(16).toString('hex');
 const byApiKey=k=>{if(!k||!String(k).startsWith('arkael-'))return null;const o=Object.values(O).find(x=>x.st==='paid'&&x.apiKey===k);if(!o||o.exp<=Date.now())return null;return o};
 const byTok=t=>Object.values(O).find(o=>o.st==='paid'&&o.tok===t);
 const live=()=>Object.values(O).filter(o=>o.st==='pending'&&Date.now()-o.t<TTL);
+/* K1 — jendela settle lebih panjang dari jendela QR (TTL 15 mnt): hook & bukti
+   bayar masih melunasi sampai grace 3 jam, /lunas manual sampai 24 jam.
+   Jadi nominal tidak boleh dipakai ulang selama masih ada pesanan yang
+   masih bisa settle dengan nominal itu (pending/expired < 24 jam, paket
+   apa pun — satu kolam nominal) — kalau tidak, bayaran pembeli lama bisa
+   melunasi order orang lain. Pesanan lunas tidak bisa di-settle ulang,
+   jadi tidak diblokir. */
+const settleable=o=>(o.st==='pending'||o.st==='expired')&&Date.now()-o.t<DAY;
+const usedAmts=()=>new Set(Object.values(O).filter(settleable).map(o=>o.amt));
+/* K1 — bila beberapa pesanan bernominal sama (data lama sebelum perbaikan
+   ini), pilih yang paling lama masih bisa settle: pembeli lama yang bayar
+   telat, bukan order baru yang dibuat sesudahnya. */
+const pickOldest=l=>l.slice().sort((a,b)=>a.t-b.t)[0]||null;
 const access=q=>{const[t,sid]=unsign(ck(q).ac_tk).split(':'),o=t&&byTok(t);
  if(!o||o.exp<=Date.now()||!(o.sids||[]).includes(sid))return null;
  if(AIPLANS[o.plan])return null; /* kunci token AI bukan token web Clipper */
@@ -128,7 +141,7 @@ const api=(m,b)=>tf('https://api.telegram.org/bot'+E.TG_TOKEN+'/'+m,{method:'POS
 const ingatkan=id=>setTimeout(()=>{const o=O[id];if(!o||o.st!=='pending')return;
  tg('⏳ Pesanan '+rp(o.amt)+' belum lunas otomatis\n👤 Kontak: '+(o.ct||'-')+'\n💳 QRIS dipilih: '+MN(o.m)+'\n\nCek GoPay Merchant dan ShopeePay. Kalau uang '+rp(o.amt)+' BENAR sudah masuk, ketik:\n/lunas '+o.amt+'\n\nKalau belum masuk, abaikan (pembeli juga bisa kirim screenshot bukti bayar).');
  if(o.chat&&String(o.chat)!==String(E.TG_CHAT))api('sendMessage',{chat_id:o.chat,text:'⏳ Menunggu pembayaran '+rp(o.amt)+' ('+MN(o.m)+').\nSudah bayar? Kirim screenshot bukti bayar ke chat ini, bot cek otomatis dan token langsung dikirim.\nKalau masih gagal, jangan bayar lagi. Hubungi admin @'+(E.TG_USER||'arqzey')+' dengan bukti transfer.'})},12e4).unref();
-const mkOrder=(k,ct,chat,m0)=>{const m=okM(m0)?m0:'gopay';const P=PLANS[k]||AIPLANS[k],used=new Set(live().map(o=>o.amt)),free=[];for(let n=1;n<=99;n++)if(!used.has(P.p+n))free.push(P.p+n);if(!free.length)return null;
+const mkOrder=(k,ct,chat,m0)=>{const m=okM(m0)?m0:'gopay';const P=PLANS[k]||AIPLANS[k],used=usedAmts(),free=[];for(let n=1;n<=99;n++)if(!used.has(P.p+n))free.push(P.p+n);if(!free.length)return null;
  const amt=free[crypto.randomInt(free.length)],id='ac'+Date.now().toString(36)+crypto.randomBytes(4).toString('hex');
  O[id]={st:'pending',t:Date.now(),amt,plan:k,ct,chat,m,qr:dyn(amt,m)};save();ingatkan(id);return{id,amt}};
 const KB=()=>({inline_keyboard:[...Object.entries(PLANS).map(([k,v])=>[{text:'🛒 '+v.n+' · '+rp(v.p),callback_data:'p:'+k}]),[{text:'🤖 Beli Token AI (Arkael AI)',callback_data:'ai:menu'}],[{text:'Beli AI murah (KamiHub)',url:'https://kamihub.us.ci/kamihub/index.html'}]]});
@@ -255,7 +268,7 @@ const cmd=txt=>{const[c0,a]=txt.trim().split(/\s+/),c=String(c0||'').toLowerCase
   const b=l.map((o,i)=>(i+1)+'. '+rp(o.amt)+' · '+POF(o).n+(AIPLANS[o.plan]?' · sisa '+(o.aiLeft||0).toLocaleString('id-ID')+' token':'')+' · '+new Date(w(o)).toLocaleString('id-ID',{timeZone:'Asia/Jakarta',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})+' · '+(o.ct||'-')),sum=l.reduce((n,o)=>n+o.amt,0);
   for(let i=0;i<b.length;i+=40)tg((i?'':'✅ Sudah lunas: '+l.length+'\n\n')+b.slice(i,i+40).join('\n')+(i+40>=b.length?'\n\n💰 Total: '+rp(sum)+'\n(termasuk /lunas manual, hanya data yang masih tersimpan)':''))}
  else if(c==='/lunas'){const v=+String(a||'').replace(/[^\d]/g,'');if(!v)return tg('ℹ️ Format: /lunas 2022\nIsi nominal persis dari pesanan (cek /status)');
-  const o=waiting().filter(x=>x.amt===v).sort((x,y)=>y.t-x.t)[0];if(!o)return tg('❌ Tidak ada pesanan menunggu dengan nominal '+rp(v)+' (24 jam terakhir).\nCek /status');settle(o)}
+  const o=pickOldest(waiting().filter(x=>x.amt===v));if(!o)return tg('❌ Tidak ada pesanan menunggu dengan nominal '+rp(v)+' (24 jam terakhir).\nCek /status');settle(o)}
  else if(c==='/token'){const v=+String(a||'').replace(/[^\d]/g,'');const o=Object.values(O).filter(x=>x.st==='paid'&&x.amt===v).sort((x,y)=>y.t-x.t)[0];tgH(o?(AIPLANS[o.plan]?'🔑 API Key Pro '+rp(o.amt)+'\n<code>'+o.apiKey+'</code>\n🪙 Sisa: '+(o.aiLeft||0).toLocaleString('id-ID')+' token':(o.dev?'🛠 Token developer':'🔑 Token '+rp(o.amt))+'\n<code>'+o.tok.match(/.{4}/g).join('-')+'</code>')+'\n👤 Kontak: '+H(o.ct||'-'):'❌ Tidak ada pesanan lunas dengan nominal '+rp(v))}
  else if(c==='/cabut'){const v=+String(a||'').replace(/[^\d]/g,'');if(!v)return tg('ℹ️ Format: /cabut 25061');const o=Object.values(O).filter(x=>x.st==='paid'&&!x.dev&&x.amt===v).sort((x,y)=>y.t-x.t)[0];if(!o)return tg('❌ Tidak ada pesanan lunas dengan nominal '+rp(v));o.st='revoked';o.exp=0;save();tg('🚫 Token pesanan '+rp(v)+' dicabut ('+(o.ct||'-')+')')}
  else if(c==='/dev'){const tok=newTok(),u=siteUrl(),f=tok.match(/.{4}/g).join('-');
@@ -354,7 +367,7 @@ const tgProof=async m=>{const c=m.chat.id,f=m.from||{},say=x=>api('sendMessage',
  api('sendChatAction',{chat_id:c,action:'typing'});
  const g=await tgFile(ph.file_id);if(!g)return say('Gambar tidak bisa diambil (maksimal 5 MB). Kirim ulang sebagai foto atau screenshot.');
  const x=(g.path.split('.').pop()||'').toLowerCase(),mime=x==='png'?'image/png':x==='webp'?'image/webp':'image/jpeg';
- const j=await proofRun(g.buf,mime,cand=>rec().filter(o=>cand.includes(o.amt)).sort((a,b)=>b.t-a.t)[0]||null,'t'+f.id);
+ const j=await proofRun(g.buf,mime,cand=>pickOldest(rec().filter(o=>cand.includes(o.amt))),'t'+f.id);
  if(j.ok){if(j.done)dm(j.o);return}   // lunas baru: settle() sudah mengirim token ke chat ini
  say((j.review?'🧾 ':'⚠️ ')+j.msg)};
 
@@ -447,7 +460,7 @@ module.exports=function(app,jobs){
   if(!lim(ipOf(q)+'c',5))return r.status(429).json({error:'Terlalu sering, tunggu sebentar.'});
   const k=q.body&&q.body.plan;if(typeof k!=='string'||!(Object.hasOwn(PLANS,k)||Object.hasOwn(AIPLANS,k)))return r.status(400).json({error:'Paket tidak dikenal.'});
   const ct=String((q.body&&q.body.contact)||'').trim().slice(0,80);if(!okCt(ct))return r.status(400).json({error:'Isi email, nomor WhatsApp, atau username Telegram yang benar.'});
-  const m=okM(q.body&&q.body.method)?q.body.method:'gopay',P=PLANS[k]||AIPLANS[k],used=new Set(live().map(o=>o.amt)),free=[];for(let n=1;n<=99;n++)if(!used.has(P.p+n))free.push(P.p+n);
+  const m=okM(q.body&&q.body.method)?q.body.method:'gopay',P=PLANS[k]||AIPLANS[k],used=usedAmts(),free=[];for(let n=1;n<=99;n++)if(!used.has(P.p+n))free.push(P.p+n);
   if(!free.length)return r.status(503).json({error:'Antrean pembayaran penuh, coba lagi sebentar.'});
   const amt=free[crypto.randomInt(free.length)],id='ac'+Date.now().toString(36)+crypto.randomBytes(4).toString('hex');
   O[id]={st:'pending',t:Date.now(),amt,plan:k,ct,m,qr:dyn(amt,m)};save();r.json({order:id,qr:O[id].qr,price:amt,method:m})});
@@ -463,9 +476,9 @@ module.exports=function(app,jobs){
   LAST=Date.now();
   const txt=String(bd.text||[bd.title,bd.content,bd.body,bd.message].filter(Boolean).join(' ')).slice(0,500);let n=0;const seen=[];
   for(const m of txt.matchAll(/Rp\.?\s?([\d.,]+)/g)){const v=+m[1].replace(/,\d{1,2}$/,'').replace(/[.,]/g,'');if(!v)continue;seen.push(v);
-   // pesanan masih berlaku diutamakan; yang baru kedaluwarsa (maks 3 jam) tetap dilunasi agar uang tidak hangus
-   const o=Object.values(O).filter(x=>(x.st==='pending'||x.st==='expired')&&x.amt===v&&Date.now()-x.t<GRACE)
-    .sort((a,b)=>((Date.now()-a.t<TTL&&a.st==='pending')?0:1)-((Date.now()-b.t<TTL&&b.st==='pending')?0:1)||b.t-a.t)[0];
+   // K1: pesanan tertua yang masih bisa settle dilunasi dulu — pembeli lama
+   // yang bayar telat, bukan order baru bernominal sama yang dibuat sesudahnya
+   const o=pickOldest(Object.values(O).filter(x=>(x.st==='pending'||x.st==='expired')&&x.amt===v&&Date.now()-x.t<GRACE));
    if(o){settle(o);n++}}
   for(const v of seen){const z=Object.values(O).filter(x=>x.st==='paid'&&x.via==='ss'&&!x.cf&&x.amt===v&&Date.now()-x.t<2*DAY)[0];if(z){z.cf=1;save();tg('✅ Uang '+rp(v)+' benar masuk, cocok dengan pesanan yang dilunasi lewat screenshot.')}}
   if(txt)console.log('[pay-hook]',JSON.stringify(txt.slice(0,80)),'nominal:',seen.join(',')||'-','lunas:',n);

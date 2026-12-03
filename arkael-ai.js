@@ -12,6 +12,9 @@ const fs=require('fs');
 const path=require('path');
 const os=require('os');
 const crypto=require('crypto');
+/* K4 (3 Des 2026): /api/zip memakai execFile via zipRun — require ini tertinggal
+   saat pisah file dari server.js (di sana execFile di-require di baris 1). */
+const {execFile}=require('child_process');
 
 module.exports=function registerAI(app,deps){
   const id=deps.id,chatIp=deps.chatIp;
@@ -254,7 +257,7 @@ app.use('/v1',(q,r,next)=>{const o=String(q.headers.origin||'');if(o&&V1_ORIGINS
  Pakai di Cursor / Cline / OpenCode: base_url https://arkaelcliper.us.ci/v1, model arkael-ai.
  Keamanan: urutan cek key — 1) ARKAEL_ROUTER_KEY (dev, tanpa batas), 2) API Key Pro pembeli
  (arkael-..., dicek ke data/orders.json via app.locals.proKey, masa berlaku = paket, paket 1 klip
- maks 20 panggilan, maks 30/menit per key; kunci token AI dipotong token asli x multiplier model (saldo di header X-Arkael-Tokens-Left, saldo 0 = 402, Spesial Hemat hanya 3 model Hemat, Sonnet tidak termasuk paket token), 3) tanpa key = jatah gratis 100rb token/IP (total,
+ maks 20 panggilan, maks 30/menit per key; kunci token AI dipotong token asli x multiplier model (saldo di header X-Arkael-Tokens-Left, saldo 0 = 402, Spesial Hemat hanya 3 model Hemat, Sonnet tidak termasuk paket token), K5: kunci paket Clipper (order tanpa ai, bukan dev/campaign) ditolak 403 sebelum gate lain, 3) tanpa key = jatah gratis 100rb token/IP (total,
  data/free-usage.json; batas global harian FREE_DAILY_TOKENS). Model "arkael-ai" = model
  AtmoRouter termurah (default zai/glm-5.3-flash, env ATMO_ROUTER_MODEL); model katalog
  (glm-5.3-flash, dst.) dipetakan di ATMO_MODELS — ID AtmoRouter di sana perlu konfirmasi. */
@@ -419,7 +422,8 @@ function isPrivateIP(host){
   if(v4){const o=v4.slice(1).map(Number);if(o.some(n=>n>255))return true;
     if(o[0]===10)return true;if(o[0]===172&&o[1]>=16&&o[1]<=31)return true;
     if(o[0]===192&&o[1]===168)return true;if(o[0]===127)return true;
-    if(o[0]===169&&o[1]===254)return true;if(o[0]===0)return true;return false}
+    if(o[0]===169&&o[1]===254)return true;if(o[0]===0)return true;
+    if(o[0]===100&&o[1]>=64&&o[1]<=127)return true;if(o[0]>=224)return true;return false}
   if(h==='::1'||h.startsWith('fe8')||h.startsWith('fe9')||h.startsWith('fea')||h.startsWith('feb')||h.startsWith('fc')||h.startsWith('fd'))return true;
   return false;
 }
@@ -447,25 +451,56 @@ function htmlToText(html){
   });
   return s.replace(/[ \t\r\f\v]+/g,' ').replace(/\n\s*\n+/g,'\n').replace(/^\s+|\s+$/g,'').slice(0,LINK_MAX_CHARS);
 }
+/* SSRF lewat redirect (K6, audit 3 Des 2026): fetch 'follow' bawaan mengikuti
+   redirect tanpa memvalidasi host tujuan, jadi URL publik yang redirect ke IP
+   privat/loopback/link-local (mis. 169.254.169.254) akan lolos dan isinya
+   dikembalikan. fetchPublicFollow mengikuti redirect secara manual (maks 5
+   hop) dan memvalidasi ulang linkHostIsPublic di SETIAP hop — redirect ke
+   host non-publik ditolak {error:'blocked'} SEBELUM di-fetch. Redirect
+   normal ke host publik (http->https, shortener) tetap jalan. */
+const LINK_MAX_REDIRECTS=5;
+async function fetchPublicFollow(url,opts){
+  opts=opts||{};
+  let cur=String(url);
+  for(let hop=0;hop<=LINK_MAX_REDIRECTS;hop++){
+    let u;try{u=new URL(cur)}catch(e){return{error:'badurl'}}
+    if(u.protocol!=='http:'&&u.protocol!=='https:')return{error:'badurl'};
+    if(!(await linkHostIsPublic(u.hostname)))return{error:'blocked'};
+    let r;
+    try{r=await fetch(u.toString(),{signal:AbortSignal.timeout(opts.timeoutMs||LINK_FETCH_TIMEOUT_MS),headers:opts.headers||{},redirect:'manual'})}
+    catch(e){return{error:'fetch'}}
+    if(r.status===301||r.status===302||r.status===303||r.status===307||r.status===308){
+      if(r.body&&r.body.cancel){try{await r.body.cancel()}catch(e){}}
+      if(hop>=LINK_MAX_REDIRECTS)return{error:'fetch'};
+      const loc=r.headers.get('location');
+      if(!loc)return{error:'fetch'};
+      try{cur=new URL(loc,u.toString()).toString()}catch(e){return{error:'fetch'}}
+      continue;
+    }
+    return{res:r,url:u.toString()};
+  }
+  return{error:'fetch'};
+}
 async function fetchLinkText(url){
   let u;try{u=new URL(url)}catch(e){return null}
   if(u.protocol!=='http:'&&u.protocol!=='https:')return null;
-  if(!(await linkHostIsPublic(u.hostname)))return null;
+  const f=await fetchPublicFollow(u.toString(),{headers:{'User-Agent':'ArkaelAI/1.0 (link reader)','Accept':'text/html,application/xhtml+xml,text/plain,*/*;q=0.8'}});
+  if(f.error)return null;
+  const r=f.res;
   try{
-    const r=await fetch(u.toString(),{signal:AbortSignal.timeout(LINK_FETCH_TIMEOUT_MS),headers:{'User-Agent':'ArkaelAI/1.0 (link reader)','Accept':'text/html,application/xhtml+xml,text/plain,*/*;q=0.8'},redirect:'follow'});
     if(!r.ok)return null;
     const ct=String(r.headers.get('content-type')||'').toLowerCase();
     if(ct&&!/text\/|html|xml|json/.test(ct))return null;
     let buf=Buffer.alloc(0);
     const reader=r.body&&r.body.getReader?r.body.getReader():null;
-    if(!reader){const t=await r.text();const tx=htmlToText(t);return tx&&tx.length>=20?{url:u.toString(),text:tx}:null}
+    if(!reader){const t=await r.text();const tx=htmlToText(t);return tx&&tx.length>=20?{url:f.url,text:tx}:null}
     while(true){const{done,value}=await reader.read();if(done)break;
       buf=Buffer.concat([buf,Buffer.from(value)]);if(buf.length>=LINK_MAX_BYTES)break}
     const raw=buf.toString('utf8');let text;
     if(/json/.test(ct)){try{text=JSON.stringify(JSON.parse(raw)).slice(0,LINK_MAX_CHARS)}catch(e){text=htmlToText(raw)}}
     else text=htmlToText(raw);
     if(!text||text.length<20)return null;
-    return{url:u.toString(),text};
+    return{url:f.url,text};
   }catch(e){return null}
 }
 function firstUrlIn(text){
@@ -548,14 +583,16 @@ function nextEpisodeUrl(pageUrl){
 async function fetchComicImages(pageUrl){
   let u;try{u=new URL(pageUrl)}catch(e){return{error:'badurl'}}
   if(u.protocol!=='http:'&&u.protocol!=='https:')return{error:'badurl'};
-  if(!(await linkHostIsPublic(u.hostname)))return{error:'blocked'};
   let html;
   let finalUrl=u.toString();
+  const f=await fetchPublicFollow(u.toString(),{headers:{'User-Agent':'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36','Accept':'text/html,application/xhtml+xml,text/plain,*/*;q=0.8'}});
+  if(f.error==='blocked')return{error:'blocked'};
+  if(f.error)return{error:'fetch'};
+  const r=f.res;
   try{
-    const r=await fetch(u.toString(),{signal:AbortSignal.timeout(LINK_FETCH_TIMEOUT_MS),headers:{'User-Agent':'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36','Accept':'text/html,application/xhtml+xml,text/plain,*/*;q=0.8'},redirect:'follow'});
     if(r.status===401||r.status===403||r.status===429)return{error:'blocked'};
     if(!r.ok)return{error:'fetch'};
-    finalUrl=r.url||u.toString();
+    finalUrl=f.url;
     if(/login|signin|sign-in/i.test(finalUrl))return{error:'nologin'};
     const ct=String(r.headers.get('content-type')||'').toLowerCase();
     if(ct&&!/text\/|html/.test(ct))return{error:'fetch'};
@@ -586,7 +623,9 @@ async function fetchComicImages(pageUrl){
     if(images.length>=COMIC_MAX_IMG||tried>=20)break;
     tried++;
     try{
-      const r=await fetch(src,{signal:AbortSignal.timeout(8000),headers:{'User-Agent':'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36','Accept':'image/*','Referer':finalUrl},redirect:'follow'});
+      const fi=await fetchPublicFollow(src,{timeoutMs:8000,headers:{'User-Agent':'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36','Accept':'image/*','Referer':finalUrl}});
+      if(fi.error)continue;
+      const r=fi.res;
       if(!r.ok)continue;
       const ct=String(r.headers.get('content-type')||'').toLowerCase();
       const mt=ct.match(/image\/(jpeg|png|webp)/);
@@ -691,6 +730,15 @@ app.post('/v1/chat/completions',async(q,r)=>{try{
   else return r.status(401).json({error:{message:'API key ArkaelRouter salah.',type:'invalid_key'}});
  } else free=freeTokCheck(q,did); /* tanpa key = jatah gratis 100rb token/IP (total) */
  if(free&&model==='claude-sonnet-5.5')return r.status(403).json({error:{message:'Claude Sonnet hanya untuk kunci Pro — beli paket Sonnet lewat bot Telegram.',type:'forbidden'}});
+ /* K5 (3 Des 2026): kunci paket Clipper (pro.ai falsy) tidak boleh memakai /v1.
+    Sebelumnya gate Sonnet/Hemat/402 dibungkus if(pro&&pro.ai) sehingga kunci
+    Clipper lolos semua gate dan memakai AtmoRouter tanpa potongan kuota.
+    Cek ini HARUS sebelum gate lain supaya tidak ada jalur yang lolos.
+    Pengecualian: kunci developer (pro.dev, order /dev) dan kunci campaign
+    (pro.campaign, /gentoken — hadiah admin "Full Access GRATIS") tetap lolos
+    tanpa batas, seperti sebelumnya; kunci dev env (ARKAEL_ROUTER_KEY) tidak
+    pernah masuk ke `pro`, jadi tidak tersentuh cek ini. */
+ if(pro&&!pro.ai&&!pro.dev&&!pro.campaign)return r.status(403).json({error:{message:'Kunci ini dari paket Arkael Clipper, bukan kunci Arkael AI — /v1 hanya untuk kunci token AI. Beli paket token AI lewat bot Telegram atau web Arkael AI (arkaelai.us.ci).',type:'forbidden'}});
  if(pro&&pro.ai){
   const mm2=String(model||'').toLowerCase();
   if(mm2==='claude-sonnet-5.5'&&!pro.aiSonnet)return r.status(403).json({error:{message:'Claude Sonnet hanya untuk paket Spesial Sonnet (10 jt token, Rp30.000, 30 hari). Beli lewat bot Telegram atau web Arkael AI.',type:'forbidden'}});

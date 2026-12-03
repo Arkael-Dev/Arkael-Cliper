@@ -6,8 +6,12 @@ const E=(tag,a,...k)=>{const e=document.createElement(tag);for(const[x,v]of Obje
 const sleep=ms=>new Promise(r=>setTimeout(r,ms)),status=id=>J('/api/pay/status/'+id).catch(()=>({st:'none'}));
 const dt=x=>new Date(x).toLocaleString(en()?'en-GB':'id-ID',{dateStyle:'medium',timeStyle:'short'});
 const fmt=s=>(s.match(/.{1,4}/g)||[s]).join('-');
-const NS={cache:'no-store'};let me;try{me=await J('/api/me',NS)}catch(e){return}
-if(!me.pay)return;
+const NS={cache:'no-store'};
+/* K7: bila /api/me gagal, JANGAN diam — tampilkan pesan di section harga
+   statis (#qris-err) dan biarkan 7 tier statis tetap tampil. */
+function meErr(m){try{const b=document.getElementById('qris-err');if(!b)return;b.hidden=false;b.textContent='';b.append(document.createTextNode(m||'Tidak bisa memuat harga terbaru — periksa koneksi, lalu muat ulang. Harga di bawah tetap berlaku.'));const r=document.createElement('button');r.type='button';r.textContent='Muat ulang';r.onclick=()=>location.reload();b.append(r)}catch(e){}}
+let me;try{me=await J('/api/me',NS)}catch(e){meErr();return}
+if(!me.pay){meErr('Pembelian paket sedang tidak tersedia saat ini. Harga di bawah tetap berlaku.');return}
 const old=document.getElementById('donasi-box'),oldPar=old&&old.parentNode;if(old)old.remove();
 
 const DESC={klip:['1x render · berlaku 7 hari','1 render · valid 7 days'],hari:['Render bebas · 24 jam','Unlimited renders · 24 h'],tiga:['Render bebas · 3 hari','Unlimited renders · 3 days'],minggu:['Render bebas · 7 hari','Unlimited renders · 7 days'],dua:['Render bebas · 14 hari','Unlimited renders · 14 days'],duapuluh:['Render bebas · 20 hari','Unlimited renders · 20 days'],bulan:['Full akses · 30 hari','Full access · 30 days']};
@@ -43,9 +47,11 @@ document.head.append(E('style',{t:`
 #qris-box .cbot{display:block;margin-top:10px;padding:10px;border-radius:12px;text-align:center;font-weight:700;font-size:14px;text-decoration:none;color:#fff;background:linear-gradient(90deg,#229ed9,#4f8cff)}
 `}));
 
-const box=E('section',{id:'qris-box'}),msgEl=E('div',{c:'qm'});
+/* K7: pakai section #qris-box statis dari index.html bila sudah ada (fallback
+   harga), jangan buat duplikat. render() mengganti isinya dengan versi dinamis. */
+const box=document.getElementById('qris-box')||E('section',{id:'qris-box'}),msgEl=E('div',{c:'qm'});
 const cols=document.querySelector('.cols');
-if(cols&&cols.parentNode)cols.parentNode.insertBefore(box,cols);else(oldPar||document.querySelector('.w')||document.body).append(box);
+if(!box.isConnected){if(cols&&cols.parentNode)cols.parentNode.insertBefore(box,cols);else(oldPar||document.querySelector('.w')||document.body).append(box)}
 
 let view='plans',cur=null,showPlans=false,tokVal='',shownTok='',pid=0,busy=false;
 const MS=(me.methods&&me.methods.length?me.methods:[{k:'gopay',n:'GoPay'}]);let method=MS[0].k;try{const z=LS.getItem('ac_m');if(z&&MS.some(x=>x.k===z))method=z}catch(e){}
