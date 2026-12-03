@@ -3284,4 +3284,140 @@ const m=document.querySelector('#chatm');
 if(m){scan();new MutationObserver(()=>scan()).observe(m,{childList:true,subtree:true})}
 })();</script>
 
+<style id="pv-override">
+/* ===== PREVIEW redesign: satu navigasi ===== */
+body{padding-left:0!important}
+#ngnav,.w>#ngnav{display:flex!important;flex-wrap:nowrap!important;overflow-x:auto!important;align-items:center!important}
+#ngnav a:not(.cta),#ngnav a.cta{display:inline-flex!important;flex:none!important}
+#navburger{display:none!important}
+#r5topnav,#r4side,#r4backdrop,#r4sticky{display:none!important}
+#pv-gear{flex:none!important;display:inline-flex!important;align-items:center!important;justify-content:center!important;width:40px!important;height:40px!important;min-width:40px!important;border-radius:99px!important;border:1px solid var(--ln,rgba(255,255,255,.16))!important;background:transparent!important;color:var(--ink,#fff)!important;cursor:pointer!important;margin-left:6px!important}
+@media(max-width:480px){
+#ngnav{gap:3px!important;padding:8px 3px!important}
+#ngnav a{padding:9px 7px!important;font-size:12.5px!important}
+#ngnav a.cta{padding:9px 10px!important}
+#pv-gear{width:36px!important;height:36px!important;min-width:36px!important;margin-left:4px!important}
+}
+#pv-gear:hover{border-color:var(--ac,#a855f7)!important}
+#pv-gear-panel{position:fixed;top:64px;right:12px;z-index:200;width:min(300px,calc(100vw - 24px));background:var(--card,#14142a);border:1px solid var(--ln,rgba(255,255,255,.16));border-radius:16px;box-shadow:0 18px 50px rgba(0,0,0,.55);padding:8px;display:none}
+#pv-gear-panel.open{display:block}
+#pv-gear-panel .pv-ptitle{font-weight:800;font-size:14px;padding:8px 10px 4px;color:var(--ink,#fff)}
+#pv-gear-panel .pv-item{display:flex!important;align-items:center!important;gap:8px!important;width:100%!important;text-align:left!important;padding:11px 10px!important;border:0!important;border-radius:10px!important;background:transparent!important;color:var(--ink,#fff)!important;font:inherit!important;font-size:14px!important;font-weight:600!important;text-decoration:none!important;cursor:pointer!important}
+#pv-gear-panel .pv-item:hover{background:var(--card2,rgba(255,255,255,.08))!important}
+#pv-gear-panel .pv-themes{flex-wrap:wrap!important;cursor:default!important}
+#pv-gear-panel .pv-themes:hover{background:transparent!important}
+#pv-gear-panel .pv-tbtns{display:flex;gap:6px;flex-wrap:wrap;margin-left:auto}
+#pv-gear-panel .pv-tbtns button{padding:6px 10px;border-radius:99px;border:1px solid var(--ln,rgba(255,255,255,.16));background:transparent;color:var(--ink,#fff);font:inherit;font-size:12.5px;font-weight:700;cursor:pointer}
+#pv-gear-panel .pv-tbtns button:hover{border-color:var(--ac,#a855f7)}
+#pv-chat-link{display:inline-flex;margin:6px 10px 12px}
+</style>
+<script id="pv-redesign">
+(function(){
+  var GEAR_SVG = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>';
+  function buildNav(){
+    var nav = document.querySelector('#ngnav');
+    if(!nav || nav.dataset.pv) return;
+    nav.dataset.pv = '1';
+    nav.innerHTML =
+      '<a href="#buat" data-tg="buat">Buat Klip</a>' +
+      '<a href="#qris-box" data-tg="harga">Harga</a>' +
+      '<a href="#contoh-box" data-tg="contoh">Contoh</a>' +
+      '<a href="#faq-box" data-tg="faq">FAQ</a>' +
+      '<a href="#qris-box" data-tg="beli" class="cta">Beli Paket</a>' +
+      '<button type="button" id="pv-gear" aria-label="Pengaturan">' + GEAR_SVG + '</button>';
+    // Gear panel (satu panel pengaturan)
+    var panel = document.createElement('div');
+    panel.id = 'pv-gear-panel';
+    panel.innerHTML =
+      '<div class="pv-ptitle">Pengaturan</div>' +
+      '<div class="pv-item pv-themes"><span>Tema</span><span class="pv-tbtns">' +
+        '<button type="button" data-th="neon">Neon</button>' +
+        '<button type="button" data-th="terang">Terang</button>' +
+        '<button type="button" data-th="creator">Kreator</button>' +
+        '<button type="button" data-th="emas">Emas</button>' +
+      '</span></div>' +
+      '<a class="pv-item" href="#r4s3">Pengaturan AI</a>' +
+      '<a class="pv-item" href="#r4hist">Histori &amp; Playlist</a>' +
+      '<a class="pv-item" href="#lay">Kamera &amp; Gaming</a>' +
+      '<a class="pv-item" href="#qris-box">Token &amp; Akun</a>' +
+      '<button class="pv-item" type="button" id="pv-ytlogin">Login YouTube</button>';
+    document.body.appendChild(panel);
+    var gear = document.getElementById('pv-gear');
+    var close = function(){ panel.classList.remove('open'); };
+    gear.addEventListener('click', function(e){ e.stopPropagation(); panel.classList.toggle('open'); });
+    document.addEventListener('click', function(e){ if(!panel.contains(e.target) && e.target !== gear) close(); });
+    document.addEventListener('keydown', function(e){ if(e.key === 'Escape') close(); });
+    panel.addEventListener('click', function(e){
+      var th = e.target.closest('[data-th]');
+      if(th){
+        var orig = document.querySelector('#theme-picker button[data-v="' + th.getAttribute('data-th') + '"]');
+        if(orig) orig.click();
+        return;
+      }
+      if(e.target.closest('#pv-ytlogin')){
+        var yt = document.querySelector('#ytbtn');
+        if(yt) yt.click();
+        close();
+        return;
+      }
+      if(e.target.closest('a.pv-item')) close();
+    });
+    // Scroll-spy ringan untuk 4 link baru
+    var map = [['buat', 'buat'], ['qris-box', 'harga'], ['contoh-box', 'contoh'], ['faq-box', 'faq']];
+    var spy = function(){
+      var cur = null, best = -1;
+      map.forEach(function(m){
+        var el = document.getElementById(m[0]);
+        if(!el) return;
+        var t = el.getBoundingClientRect().top;
+        if(t <= 120 && t > best){ best = t; cur = m[1]; }
+      });
+      nav.querySelectorAll('a[data-tg]').forEach(function(a){
+        a.classList.toggle('active', a.getAttribute('data-tg') === cur);
+      });
+    };
+    window.addEventListener('scroll', spy, { passive: true });
+    spy();
+  }
+  function run(){
+    try{ buildNav(); }catch(e){}
+    try{
+      ['r5topnav','r4side','r4backdrop','r4sticky'].forEach(function(id){
+        var el = document.getElementById(id);
+        if(el) el.remove();
+      });
+    }catch(e){}
+    try{
+      var w = document.querySelector('.w'),
+          c = document.getElementById('contoh-box'),
+          q = document.getElementById('qris-box');
+      if(w && c && q && c.parentElement === w && c.nextElementSibling !== q) w.insertBefore(c, q);
+    }catch(e){}
+    try{
+      var st = document.getElementById('setelan'),
+          un = document.getElementById('unduh');
+      if(st && un && st.nextElementSibling !== un) document.body.insertBefore(st, un);
+    }catch(e){}
+    try{
+      var sos = document.getElementById('sosmed');
+      if(sos){
+        var kh = Array.prototype.slice.call(document.querySelectorAll('a[href*="kamihub"]'))
+          .filter(function(a){ return !a.closest('#sosmed'); })[0];
+        if(kh) sos.appendChild(kh);
+        if(!document.getElementById('pv-chat-link')){
+          var a = document.createElement('a');
+          a.id = 'pv-chat-link';
+          a.href = '#chatmenu';
+          a.setAttribute('data-chat-open', '');
+          a.textContent = 'Chat AI';
+          sos.appendChild(a);
+        }
+      }
+    }catch(e){}
+  }
+  function boot(){ run(); setTimeout(run, 1200); }
+  if(document.readyState === 'complete') boot();
+  else window.addEventListener('load', boot);
+})();
+</script>
 </body></html>
