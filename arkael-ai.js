@@ -106,6 +106,51 @@ async function ai(p,key,model,prompt,base,json=true){
  'muse-wonder-1.0':'mai/muse-wonder-1.0', /* ProMax 94x, $2,5/$12,5 per 1jt — Muse paling mahal, multiplier tinggi */
  },
  atmoModelFor=m=>{if(!m||m==='auto')return atmoDefaultModel();const v=ATMO_MODELS[String(m).toLowerCase()];return v===undefined?null:(v||atmoDefaultModel())},
+ /*--- Smart routing hemat (ide FreeRouter, 3 Des 2026) ---*/
+ /* Klasifikasi kompleksitas pesan user TANPA panggilan API tambahan — hanya
+    heuristik (panjang teks, kata kunci kode/reasoning, lampiran gambar,
+    mode agen). Dipakai HANYA untuk model auto ("arkael-ai"/"auto"); pilihan
+    model eksplisit user TIDAK PERNAH diubah. Manhua tidak ikut (punya jalur
+    sendiri). Tier: simple (sapaan, tanya singkat, terjemah pendek), medium
+    (penjelasan, tulis teks, kode sederhana), complex (kode kompleks,
+    reasoning berat, tulisan/analisis panjang). Bahasa tidak mengubah tier. */
+ SMART_CODE_WORDS=/\b(function|def|class|import|const|async|await|catch|throw|print|console|regex|traceback|bug|error|exception|debug|refactor|compile|deploy|docker|git|npm|pip|sql|json|endpoint|middleware|callback|promise|thread|pointer|struct|enum|interface|extends|implements|fungsi|kode|program|script|aplikasi|database|website|python|javascript|java|php|golang|rust|kotlin|swift|typescript|algoritma|algorithm|pseudocode)\b/gi,
+ SMART_CODE_SYM=/(```|=>|===|->|::|\/\*|\*\/)/g,
+ SMART_SQL_RE=/(insert\s+into|update\s+\w+\s+set|delete\s+from|create\s+table|select\s+.+\s+from)/i,
+ SMART_REASON_WORDS=/\b(hitung|kalkulasi|analisis|analisa|bandingkan|perbandingan|mendalam|lengkap|mengapa|kenapa|bagaimana cara kerja|buktikan|rancang|arsitektur|strategi|evaluasi|kelebihan dan kekurangan|pro dan kontra|langkah demi langkah|step by step|prediksi|rekomendasi|kesimpulan|sintesis|kritik|interpretasi|ringkas|rangkum|calculate|analyze|compare|explain in detail|why|how does|prove|design|architecture|strategy|evaluate|pros and cons|predict|recommend|conclusion|summarize)\b/gi,
+ SMART_LONGFORM_RE=/\b(makalah|esai|essay|artikel|cerita|surat|laporan|skripsi|tesis|proposal|puisi|novel|naskah|pidato|cerpen|jurnal)\b/i,
+ SMART_LEN_RE=/(\d+\s*(halaman|kata|paragraf|baris))|\b(panjang|selengkapnya)\b/i,
+ SMART_WRITE_RE=/\b(buatkan|tuliskan|tulis|buatlah|create|write)\b/i,
+ classifySmart=(text,mode,imgCount,hasLink)=>{
+  const t=String(text||''),len=t.length;let score=0;
+  if(len>=900)score+=3;else if(len>=300)score+=2;else if(len>=80)score+=1;
+  let code=Math.min(4,(t.match(SMART_CODE_WORDS)||[]).length+(t.match(SMART_CODE_SYM)||[]).length+(SMART_SQL_RE.test(t)?2:0));
+  score+=code;
+  score+=Math.min(4,(t.match(SMART_REASON_WORDS)||[]).length);
+  if(SMART_WRITE_RE.test(t))score+=1;
+  if(SMART_LONGFORM_RE.test(t))score+=2;
+  if(SMART_LEN_RE.test(t))score+=1;
+  if((t.match(/\?/g)||[]).length>=3)score+=1;
+  if(imgCount>0)score+=2;
+  if(hasLink)score+=1;
+  const m=String(mode||'').toLowerCase();
+  if(m==='coding'||m==='makalah')score+=2;else if(m==='trading'||m==='agama'||m==='trending')score+=1;
+  return{tier:score>=5?'complex':score>=3?'medium':'simple',score,code:code>=2};
+ },
+ /* Pemetaan tier -> model auto termurah yang mampu (katalog key, bukan ID
+    AtmoRouter). Hemat hanya boleh 3 model Hemat (gate paket): simple GLM
+    5.3 Flash 1x, medium/complex DeepSeek V4.1 Flash 1x (model Hemat
+    terkuat — Hemat TIDAK naik biaya). Paket reguler: simple GLM 5.3 Flash
+    1x, medium DeepSeek V4.1 Flash 1x, complex Claude Haiku 5.5 3x (umum)
+    / GPT 5.6 Terra 3x (kode) — hanya complex yang naik ke 3x, dan hanya
+    bila memang butuh. Sonnet/Muse tidak pernah masuk auto (gate paket
+    sudah melarangnya). */
+ smartModelFor=(tier,hemat,isCode)=>{
+  if(hemat)return tier==='simple'?'glm-5.3-flash':'deepseek-v4.1-flash';
+  if(tier==='complex')return isCode?'gpt-5.6-terra':'claude-haiku-5.5';
+  if(tier==='medium')return 'deepseek-v4.1-flash';
+  return 'glm-5.3-flash';
+ },
  atmoCatalog=()=>Object.keys(ATMO_MODELS).filter(k=>k!=='arkael-ai'),
  pollKey=()=>String(process.env.POLLINATIONS_KEY||process.env.POLLINATIONS_API_KEY||'').trim(),
  openrouterKey=()=>String(process.env.OPENROUTER_API_KEY||process.env.OPENROUTER_KEY||'').trim(),
@@ -171,7 +216,76 @@ async function ai(p,key,model,prompt,base,json=true){
  },
  aiOA=async(base,key,model,prompt)=>(await aiOAFull(base,key,model,prompt)).text,
  aiGeminiFull=async(key,model,prompt,json=true,imgs)=>{const u=`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,parts=[{text:prompt}];if(Array.isArray(imgs))for(const im of imgs)if(im&&im.mime&&im.data)parts.push({inlineData:{mimeType:im.mime,data:im.data}});b={contents:[{parts}]};if(json)b.generationConfig={responseMimeType:'application/json'};const r=await fetch(u,{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':key},body:JSON.stringify(b)}),j=await r.json();if(!r.ok)throw new Error(JSON.stringify(j.error||j).slice(0,300));const t=j.candidates[0].content.parts.filter(p=>!p.thought).map(p=>p.text||'').join('');const um=j.usageMetadata||{};return{text:t,usage:normUsage({prompt_tokens:um.promptTokenCount,completion_tokens:um.candidatesTokenCount,total_tokens:um.totalTokenCount})}},
+ /*===== ORCAROUTER - sumber model gratis tambahan di rantai gratis =====
+  OrcaRouter = router OpenAI-compatible (seperti AtmoRouter). Base URL
+  https://api.orcarouter.ai/v1 - terverifikasi dari docs.orcarouter.ai
+  (OpenAI SDK + switching guide) dan tes langsung POST /v1/chat/completions
+  dengan key palsu -> 401 "Invalid API key" (endpoint hidup, base URL benar).
+  Env: ORCA_ROUTER_API_KEY (alias ORCAROUTER_API_KEY). Server membaca env
+  dari /etc/clipweb.env di VPS (systemd EnvironmentFile); GitHub Secret
+  SAJA tidak sampai ke VPS (workflow deploy hanya git pull + restart).
+  Kalau env tidak ada, OrcaRouter dilewati diam-diam (rantai lama tetap
+  jalan, tidak crash).
+  Model gratis ($0/token, "dibatasi laju", jatah akun gratis 50 req/hari):
+  - orcarouter/free (alias: smart-route by difficulty ke deepseek-v4-flash
+    + deepseek-v4-pro - ide FreeRouter, sudah bawaan OrcaRouter)
+  - z-ai/glm-5.3-flash-free (1M konteks, multimodal/vision - sama dengan
+    model default Arkael AI, dipakai bila ada gambar atau bila alias gagal)
+  Model gratis lain (deepseek-v4.1-flash-free, deepseek-v4-flash-free,
+  tencent/hy3-free, tencent/hy4-preview-free) TIDAK dipakai sebagai fallback
+  - dua model di atas cukup; fallback berlapis hanya menambah latensi.
+  JANGAN pakai alias orcarouter/auto (bisa route ke model BERBAYAR dan
+  memotong saldo OrcaRouter) - orcarouter/free khusus gratis.
+  URUTAN: OrcaRouter DULU di rantai gratis, lalu rantai lama (OpenRouter ->
+  Gemini -> Pollinations, atau Gemini -> OpenRouter -> Pollinations -> OpenAI).
+  Alasan: semua sumber gratis $0, jadi OrcaRouter tidak menghemat uang -
+  nilainya: (1) alias sudah smart-route by difficulty, (2) menambah kapasitas
+  gratis 50 req/hari sehingga kuota OpenRouter/Gemini lebih awet, (3) GLM
+  5.3 Flash gratis = model default Arkael AI (konsisten kualitas).
+  CIRCUIT BREAKER (supaya jatah 50/hari yang habis tidak memperlambat rantai):
+  bila OrcaRouter balas 429 (jatah habis) -> dilewati 60 menit; bila 401
+  (kunci tidak valid) -> dilewati 24 jam + log jelas; bila gagal lain ->
+  dilewati 5 menit. Selama cooldown, permintaan langsung ke rantai lama.
+  NAMA "OrcaRouter" TIDAK muncul di teks web user (sama seperti AtmoRouter);
+  hanya di log server + via internal 'orca'. */
+ ORCA_BASE=()=>String(process.env.ORCA_ROUTER_BASE||'https://api.orcarouter.ai/v1').replace(/\/+$/,''),
+ orcaKey=()=>String(process.env.ORCA_ROUTER_API_KEY||process.env.ORCAROUTER_API_KEY||'').trim(),
+ ORCA_FREE_ALIAS='orcarouter/free',
+ ORCA_FREE_VISION='z-ai/glm-5.3-flash-free',
+ orcaState={until:0},
+ orcaUsable=()=>!!orcaKey()&&Date.now()>=orcaState.until,
+ orcaCool=ms=>{orcaState.until=Date.now()+ms;console.log('[orca] cooldown '+(ms/60000)+' menit')},
+ orcaIsQuota=e=>/429|quota|rate.?limit|too many|exceeded/i.test(String(e&&e.message||e)),
+ /* Satu langkah OrcaRouter di rantai gratis. Kembalikan {via,model,text,usage}
+    atau null bila OrcaRouter tidak tersedia/gagal (pemanggil lanjut ke rantai
+    lama). Bila gagal SETELAH ada chunk streaming terkirim, lempar (jangan
+    pindah provider supaya jawaban tidak dobel) - sama seperti langkah lain. */
+ orcaTryFree=async(prompt,imgs,msgs,maxTok,timeoutMs,stream,onChunk)=>{
+   if(!orcaUsable())return null;
+   const models=(imgs&&imgs.length)?[ORCA_FREE_VISION]:[ORCA_FREE_ALIAS,ORCA_FREE_VISION];
+   let streamed=false;
+   const wrap=(d,v,m)=>{streamed=true;if(onChunk)onChunk(d,v,m)};
+   for(const m of models){
+     try{
+       if(stream){
+         const o=await aiOAStream(ORCA_BASE(),orcaKey(),m,prompt,msgs,d=>wrap(d,'orca',m),maxTok,timeoutMs);
+         return{via:'orca',model:m,text:o.text,usage:o.usage};
+       }
+       const o=await aiOAFull(ORCA_BASE(),orcaKey(),m,prompt,msgs,maxTok,timeoutMs);
+       return{via:'orca',model:m,text:o.text,usage:o.usage};
+     }catch(e){
+       console.log('[orca] '+m+' gagal: '+String(e.message).slice(0,100));
+       if(streamed)throw e;
+       if(orcaIsQuota(e)){orcaCool(60*60*1000);return null}
+       if(/401|invalid.*key|unauthorized/i.test(String(e.message))){orcaCool(24*60*60*1000);console.log('[orca] kunci tidak valid - periksa ORCA_ROUTER_API_KEY di /etc/clipweb.env VPS');return null}
+     }
+   }
+   orcaCool(5*60*1000);
+   return null;
+ },
  aiRouter=async (prompt,json=true,imgs,msgs,maxTok,timeoutMs)=>{let last=null;const retryable=/429|403|401|quota|RESOURCE_EXHAUSTED|API key|UNAVAILABLE|503|500|502|504|timeout|kosong/i;
+  /* OrcaRouter dulu (alias smart-route), lalu rantai lama. Gagal -> lanjut, tidak lempar. */
+  try{const orca=await orcaTryFree(prompt,imgs,msgs,maxTok,timeoutMs,false,null);if(orca)return{via:orca.via,text:orca.text,usage:orca.usage}}catch(e){last=e;console.log('[router] orca gagal: '+String(e.message).slice(0,100))}
   for(let i=0;i<freeKeys().length;i++){try{const g=await aiGeminiFull(freeKeys()[i],freeModel(),prompt,json,imgs);return{via:'gemini',text:g.text,usage:g.usage}}catch(e){last=e;console.log('[router] gemini #'+(i+1)+' gagal: '+String(e.message).slice(0,100));if(!retryable.test(String(e.message)))break}}
   if(!imgs&&openrouterKey()){const orModels=[process.env.OPENROUTER_MODEL||'nvidia/nemotron-3-ultra-550b-a55b:free',process.env.OPENROUTER_MODEL_2||'baidu/ernie-5.5-flash-preview:free'].filter((m,i,a)=>m&&a.indexOf(m)===i);for(const m of orModels){try{const o=await aiOAFull('https://openrouter.ai/api/v1',openrouterKey(),m,prompt,undefined,maxTok,timeoutMs);return{via:'openrouter',text:o.text,usage:o.usage}}catch(e){last=e;console.log('[router] openrouter '+m+' gagal: '+String(e.message).slice(0,100));if(!retryable.test(String(e.message)))break}}}
   if(pollKey()){try{const o=await aiOAFull('https://gen.pollinations.ai/v1',pollKey(),process.env.POLLINATIONS_MODEL||'z-ai/glm-5.3-flash',prompt,msgs,maxTok,timeoutMs);return{via:'pollinations',text:o.text,usage:o.usage}}catch(e){last=e;console.log('[router] pollinations gagal: '+String(e.message).slice(0,100))}}
@@ -186,6 +300,8 @@ async function ai(p,key,model,prompt,base,json=true){
    let last=null,sent=false;
    const retryable=/429|403|401|quota|RESOURCE_EXHAUSTED|API key|UNAVAILABLE|503|500|502|504|timeout|kosong/i;
    const wrap=(d,v,m)=>{sent=true;onChunk(d,v,m)};
+   /* OrcaRouter dulu (streaming). Gagal sebelum chunk -> lanjut rantai lama; gagal sesudah chunk -> lempar. */
+   try{const orca=await orcaTryFree(prompt,imgs,msgs,maxTok,timeoutMs,true,(d,v,m)=>wrap(d,v,m));if(orca)return{via:orca.via,text:orca.text,usage:orca.usage}}catch(e){last=e;console.log('[router-stream] orca gagal: '+String(e.message).slice(0,100));if(sent)throw e}
    for(let i=0;i<freeKeys().length;i++){try{const g=await aiGeminiFull(freeKeys()[i],freeModel(),prompt,false,imgs);emitSliced(g.text,d=>wrap(d,'gemini',freeModel()));return{via:'gemini',text:g.text,usage:g.usage}}catch(e){last=e;console.log('[router-stream] gemini #'+(i+1)+' gagal: '+String(e.message).slice(0,100));if(sent)throw e;if(!retryable.test(String(e.message)))break}}
    if(!imgs&&openrouterKey()){const orModels=[process.env.OPENROUTER_MODEL||'nvidia/nemotron-3-ultra-550b-a55b:free',process.env.OPENROUTER_MODEL_2||'baidu/ernie-5.5-flash-preview:free'].filter((m,i,a)=>m&&a.indexOf(m)===i);for(const m of orModels){try{const o=await aiOAStream('https://openrouter.ai/api/v1',openrouterKey(),m,prompt,null,d=>wrap(d,'openrouter',m),maxTok,timeoutMs);return{via:'openrouter',text:o.text,usage:o.usage}}catch(e){last=e;console.log('[router-stream] openrouter '+m+' gagal: '+String(e.message).slice(0,100));if(sent)throw e;if(!retryable.test(String(e.message)))break}}}
    if(pollKey()){try{const o=await aiOAStream('https://gen.pollinations.ai/v1',pollKey(),process.env.POLLINATIONS_MODEL||'z-ai/glm-5.3-flash',prompt,msgs,d=>wrap(d,'pollinations',process.env.POLLINATIONS_MODEL||'z-ai/glm-5.3-flash'),maxTok,timeoutMs);return{via:'pollinations',text:o.text,usage:o.usage}}catch(e){last=e;console.log('[router-stream] pollinations gagal: '+String(e.message).slice(0,100));if(sent)throw e}}
@@ -195,19 +311,26 @@ async function ai(p,key,model,prompt,base,json=true){
   Gemini (free keys) -> Pollinations (bila ada key). SENGAJA tanpa AtmoRouter dan
   tanpa OpenAI — keduanya berbayar dari saldo/kredit user. Kalau semua opsi gratis
   gagal, lempar error yang jelas; JANGAN diam-diam memakai jalur berbayar.*/
- aiRouterFree=async (prompt,json=true,imgs,msgs,maxTok,timeoutMs)=>{let last=null;const retryable=/429|403|401|quota|RESOURCE_EXHAUSTED|API key|UNAVAILABLE|503|500|502|504|timeout|kosong/i;
-  if(!imgs&&openrouterKey()){const orModels=[process.env.OPENROUTER_MODEL||'nvidia/nemotron-3-ultra-550b-a55b:free',process.env.OPENROUTER_MODEL_2||'baidu/ernie-5.5-flash-preview:free'].filter((m,i,a)=>m&&a.indexOf(m)===i);for(const m of orModels){try{const o=await aiOAFull('https://openrouter.ai/api/v1',openrouterKey(),m,prompt,undefined,maxTok,timeoutMs);return{via:'openrouter',model:m,text:o.text,usage:o.usage}}catch(e){last=e;console.log('[router-free] openrouter '+m+' gagal: '+String(e.message).slice(0,100));if(!retryable.test(String(e.message)))break}}}
+ aiRouterFree=async (prompt,json=true,imgs,msgs,maxTok,timeoutMs,tier)=>{let last=null;const retryable=/429|403|401|quota|RESOURCE_EXHAUSTED|API key|UNAVAILABLE|503|500|502|504|timeout|kosong/i;
+  /* OrcaRouter dulu (alias smart-route), lalu rantai lama. Gagal -> lanjut, tidak lempar. */
+  try{const orca=await orcaTryFree(prompt,imgs,msgs,maxTok,timeoutMs,false,null);if(orca)return{via:orca.via,model:orca.model,text:orca.text,usage:orca.usage}}catch(e){last=e;console.log('[router-free] orca gagal: '+String(e.message).slice(0,100))}
+  /* Smart routing hemat: pesan simple coba model OpenRouter gratis yang
+     ringan dulu (Ernie), supaya kuota harian model kuat (Nemotron) tidak
+     habis untuk sapaan/tanya singkat. Gagal tetap fallback ke model lain. */
+  if(!imgs&&openrouterKey()){let orModels=[process.env.OPENROUTER_MODEL||'nvidia/nemotron-3-ultra-550b-a55b:free',process.env.OPENROUTER_MODEL_2||'baidu/ernie-5.5-flash-preview:free'].filter((m,i,a)=>m&&a.indexOf(m)===i);if(tier==='simple')orModels.reverse();for(const m of orModels){try{const o=await aiOAFull('https://openrouter.ai/api/v1',openrouterKey(),m,prompt,undefined,maxTok,timeoutMs);return{via:'openrouter',model:m,text:o.text,usage:o.usage}}catch(e){last=e;console.log('[router-free] openrouter '+m+' gagal: '+String(e.message).slice(0,100));if(!retryable.test(String(e.message)))break}}}
   for(let i=0;i<freeKeys().length;i++){try{const g=await aiGeminiFull(freeKeys()[i],freeModel(),prompt,json,imgs);return{via:'gemini',model:freeModel(),text:g.text,usage:g.usage}}catch(e){last=e;console.log('[router-free] gemini #'+(i+1)+' gagal: '+String(e.message).slice(0,100));if(!retryable.test(String(e.message)))break}}
   if(pollKey()){try{const o=await aiOAFull('https://gen.pollinations.ai/v1',pollKey(),process.env.POLLINATIONS_MODEL||'z-ai/glm-5.3-flash',prompt,msgs,maxTok,timeoutMs);return{via:'pollinations',model:process.env.POLLINATIONS_MODEL||'z-ai/glm-5.3-flash',text:o.text,usage:o.usage}}catch(e){last=e;console.log('[router-free] pollinations gagal: '+String(e.message).slice(0,100))}}
   throw new Error('Semua provider gratis sedang sibuk. Coba lagi sebentar atau pakai API key Pro.'+(last?' (terakhir: '+String(last.message||last).slice(0,120)+')':''))},
  /* Rantai GRATIS streaming (urutan sama dengan aiRouterFree): OpenRouter (SSE)
     -> Gemini (non-streaming, dikirim sebagai chunk) -> Pollinations (SSE).
     SENGAJA tanpa AtmoRouter dan tanpa OpenAI. */
- aiRouterFreeStream=async(prompt,imgs,msgs,onChunk,maxTok,timeoutMs)=>{
+ aiRouterFreeStream=async(prompt,imgs,msgs,onChunk,maxTok,timeoutMs,tier)=>{
    let last=null,sent=false;
    const retryable=/429|403|401|quota|RESOURCE_EXHAUSTED|API key|UNAVAILABLE|503|500|502|504|timeout|kosong/i;
    const wrap=(d,v,m)=>{sent=true;onChunk(d,v,m)};
-   if(!imgs&&openrouterKey()){const orModels=[process.env.OPENROUTER_MODEL||'nvidia/nemotron-3-ultra-550b-a55b:free',process.env.OPENROUTER_MODEL_2||'baidu/ernie-5.5-flash-preview:free'].filter((m,i,a)=>m&&a.indexOf(m)===i);for(const m of orModels){try{const o=await aiOAStream('https://openrouter.ai/api/v1',openrouterKey(),m,prompt,null,d=>wrap(d,'openrouter',m),maxTok,timeoutMs);return{via:'openrouter',model:m,text:o.text,usage:o.usage}}catch(e){last=e;console.log('[router-free-stream] openrouter '+m+' gagal: '+String(e.message).slice(0,100));if(sent)throw e;if(!retryable.test(String(e.message)))break}}}
+   /* OrcaRouter dulu (streaming). Gagal sebelum chunk -> lanjut rantai lama; gagal sesudah chunk -> lempar. */
+   try{const orca=await orcaTryFree(prompt,imgs,msgs,maxTok,timeoutMs,true,(d,v,m)=>wrap(d,v,m));if(orca)return{via:orca.via,model:orca.model,text:orca.text,usage:orca.usage}}catch(e){last=e;console.log('[router-free-stream] orca gagal: '+String(e.message).slice(0,100));if(sent)throw e}
+   if(!imgs&&openrouterKey()){let orModels=[process.env.OPENROUTER_MODEL||'nvidia/nemotron-3-ultra-550b-a55b:free',process.env.OPENROUTER_MODEL_2||'baidu/ernie-5.5-flash-preview:free'].filter((m,i,a)=>m&&a.indexOf(m)===i);if(tier==='simple')orModels.reverse();for(const m of orModels){try{const o=await aiOAStream('https://openrouter.ai/api/v1',openrouterKey(),m,prompt,null,d=>wrap(d,'openrouter',m),maxTok,timeoutMs);return{via:'openrouter',model:m,text:o.text,usage:o.usage}}catch(e){last=e;console.log('[router-free-stream] openrouter '+m+' gagal: '+String(e.message).slice(0,100));if(sent)throw e;if(!retryable.test(String(e.message)))break}}}
    for(let i=0;i<freeKeys().length;i++){try{const g=await aiGeminiFull(freeKeys()[i],freeModel(),prompt,false,imgs);emitSliced(g.text,d=>wrap(d,'gemini',freeModel()));return{via:'gemini',model:freeModel(),text:g.text,usage:g.usage}}catch(e){last=e;console.log('[router-free-stream] gemini #'+(i+1)+' gagal: '+String(e.message).slice(0,100));if(sent)throw e;if(!retryable.test(String(e.message)))break}}
    if(pollKey()){try{const o=await aiOAStream('https://gen.pollinations.ai/v1',pollKey(),process.env.POLLINATIONS_MODEL||'z-ai/glm-5.3-flash',prompt,msgs,d=>wrap(d,'pollinations',process.env.POLLINATIONS_MODEL||'z-ai/glm-5.3-flash'),maxTok,timeoutMs);return{via:'pollinations',model:process.env.POLLINATIONS_MODEL||'z-ai/glm-5.3-flash',text:o.text,usage:o.usage}}catch(e){last=e;console.log('[router-free-stream] pollinations gagal: '+String(e.message).slice(0,100));if(sent)throw e}}
    throw new Error('Semua provider gratis sedang sibuk. Coba lagi sebentar atau pakai API key Pro.'+(last?' (terakhir: '+String(last.message||last).slice(0,120)+')':''))},
@@ -410,7 +533,7 @@ function agamaPrompt(){
   router/provider lain (AtmoRouter, OpenRouter, Gemini, Pollinations).
   Token dihitung sama seperti chat biasa. */
 function chatIdentityPrompt(){
-  return '[ARKAEL AI]\nKamu adalah Arkael AI, asisten chat AI di website arkaelai.us.ci. Arkael AI adalah layanan chat AI dan API AI OpenAI-compatible: 19 model (GPT, Claude, Gemini, GLM, DeepSeek, MiniMax, Mistral, Grok), gratis 100rb token dengan kunci ARKAEL-GRATIS, paket token mulai Rp3.000 bayar QRIS (GoPay/ShopeePay), token tidak hangus kecuali paket Spesial (30 hari). Model default "arkael-ai" (GLM 5.3 Flash, paling hemat). Ada 5 mode: Chat Biasa, Agen Trading, Agen Coding, Agen Makalah, Bahas Agama. Produk lain dari Arkael: Arkael Clipper (arkaelcliper.us.ci) — potong video panjang jadi klip TikTok, Reels, dan Shorts otomatis. Kalau ditanya tentang dirimu, Arkael AI, atau produk Arkael, jawab dari info ini — jangan bilang tidak ada info tentang Arkael AI. Jawab dalam bahasa yang dipakai pengguna (default Bahasa Indonesia).';
+  return '[ARKAEL AI]\nKamu adalah Arkael AI, asisten chat AI di website arkaelai.us.ci. Arkael AI adalah layanan chat AI dan API AI OpenAI-compatible: 19 model (GPT, Claude, Gemini, GLM, DeepSeek, MiniMax, Mistral, Grok), gratis 100rb token dengan kunci ARKAEL-GRATIS, paket token mulai Rp3.000 bayar QRIS (GoPay/ShopeePay), token tidak hangus kecuali paket Spesial (30 hari). Model default "arkael-ai" (router otomatis yang memilih model termurah yang mampu jawab pertanyaanmu). Ada 5 mode: Chat Biasa, Agen Trading, Agen Coding, Agen Makalah, Bahas Agama. Produk lain dari Arkael: Arkael Clipper (arkaelcliper.us.ci) — potong video panjang jadi klip TikTok, Reels, dan Shorts otomatis. Kalau ditanya tentang dirimu, Arkael AI, atau produk Arkael, jawab dari info ini — jangan bilang tidak ada info tentang Arkael AI. Jawab dalam bahasa yang dipakai pengguna (default Bahasa Indonesia).';
 }
 
 
@@ -1114,6 +1237,19 @@ app.post('/v1/chat/completions',async(q,r)=>{try{
  if(modeName==='chat')prompt=chatIdentityPrompt()+'\n\n'+prompt;
  let via,text,usage=null,usedModel=model;
  const atmoId=atmoModelFor(model);
+ /* Smart routing hemat (ide FreeRouter): HANYA untuk model auto
+    ("arkael-ai"/"auto") — pesan user terakhir diklasifikasi (heuristik,
+    tanpa API call), lalu auto dipetakan ke model termurah yang mampu.
+    Model eksplisit user TIDAK disentuh. Manhua tidak ikut (jalur sendiri,
+    route.atmoId tetap pakai atmoId). chargeModel = model yang DIPAKAI
+    untuk tagihan: auto yang di-routing pintar ditagih multiplier model
+    hasil routing (bukan 1x "arkael-ai") supaya tidak ada selisih biaya. */
+ const isAuto=String(model||'').toLowerCase()==='arkael-ai'||String(model||'').toLowerCase()==='auto';
+ const smartTier=isAuto&&modeName!=='manhua'?classifySmart(lastUserMsg?msgText(lastUserMsg):'',modeName,imgs.list.length,!!linkUrl):null;
+ const smartPick=isAuto&&smartTier?smartModelFor(smartTier.tier,!!(pro&&pro.aiHemat),smartTier.code):null;
+ const routeAtmoId=smartPick?atmoModelFor(smartPick):atmoId;
+ const chargeModel=smartPick||model;
+ if(smartTier)console.log('[smart-route] auto tier='+smartTier.tier+' skor='+smartTier.score+' -> '+(smartPick||'default')+(pro&&pro.aiHemat?' (hemat)':''));
  if(body.stream===true){
    /* === STREAMING (SSE) === Header SSE + X-Arkael-* baru diset saat chunk
       pertama ditulis (sebelum write pertama, header masih bisa diubah).
@@ -1134,7 +1270,7 @@ app.post('/v1/chat/completions',async(q,r)=>{try{
      /* Multi-batch: tambah usage semua batch (gambar+segmen) supaya kuota tidak undercharge. */
      if(manhuaExtraUsage){pt+=(manhuaExtraUsage.prompt_tokens||0);ct+=(manhuaExtraUsage.completion_tokens||0);tok+=(manhuaExtraUsage.total_tokens||0)}
      if(free){freeTokCharge(free.ip,free.did,tok)}
-     if(pro&&pro.ai&&app.locals.aiCharge){app.locals.aiCharge(auth,model,tok)}
+     if(pro&&pro.ai&&app.locals.aiCharge){app.locals.aiCharge(auth,chargeModel,tok)}
      if(!sentAny)setSseHeaders();
      /* Panel Manhua (bila ada) dikirim sebagai event SSE sendiri sebelum [DONE],
         supaya klien streaming tetap menampilkannya di chat. */
@@ -1162,10 +1298,10 @@ app.post('/v1/chat/completions',async(q,r)=>{try{
          console.log('[manhua] multi-batch selesai: '+resM.batches+' batch, '+manhuaMulti.panels.length+' panel'+(resM.failedParts.length?', gagal: '+resM.failedParts.join('; '):''));
        }finally{clearInterval(keepAlive)}
      }
-     else if(free){const resS=await aiRouterFreeStream(prompt,imgs.list.length?imgs.list:null,upMsgs,onDelta,mTok,mTO);streamUsage=resS.usage}
+     else if(free){const resS=await aiRouterFreeStream(prompt,imgs.list.length?imgs.list:null,upMsgs,onDelta,mTok,mTO,smartTier?smartTier.tier:null);streamUsage=resS.usage}
      else{
        let streamed=false;
-       if(atmoKey()&&atmoId){try{const o=await aiOAStream(ATMO_BASE(),atmoKey(),atmoId,prompt,upMsgs,d=>onDelta(d,'atmo',atmoId),mTok,mTO);streamUsage=o.usage;streamed=true}catch(e){console.log('[arkaelrouter] atmo stream gagal, fallback rantai lama: '+String(e.message).slice(0,100));if(sentAny)throw e}}
+       if(atmoKey()&&routeAtmoId){try{const o=await aiOAStream(ATMO_BASE(),atmoKey(),routeAtmoId,prompt,upMsgs,d=>onDelta(d,'atmo',routeAtmoId),mTok,mTO);streamUsage=o.usage;streamed=true}catch(e){console.log('[arkaelrouter] atmo stream gagal, fallback rantai lama: '+String(e.message).slice(0,100));if(sentAny)throw e}}
        if(!streamed){const resS=await aiRouterStream(prompt,imgs.list.length?imgs.list:null,upMsgs,onDelta,mTok,mTO);streamUsage=resS.usage}
      }
      if(!streamText)throw new Error('Router: jawaban kosong');
@@ -1183,7 +1319,7 @@ app.post('/v1/chat/completions',async(q,r)=>{try{
        else return r.status(500).json({error:{message:m2.slice(0,300),type:'router_error'}});
      }else{
        try{
-         const res2=free?await aiRouterFree(prompt,false,imgs.list.length?imgs.list:null,upMsgs,mTok,mTO):await aiRouter(prompt,false,imgs.list.length?imgs.list:null,upMsgs,mTok,mTO);
+         const res2=free?await aiRouterFree(prompt,false,imgs.list.length?imgs.list:null,upMsgs,mTok,mTO,smartTier?smartTier.tier:null):await aiRouter(prompt,false,imgs.list.length?imgs.list:null,upMsgs,mTok,mTO);
          streamVia=res2.via;streamUsage=res2.usage;if(res2.model)usedModel=res2.model;
          emitSliced(res2.text,d=>onDelta(d,streamVia,usedModel));
          if(!streamText)throw new Error('Router: jawaban kosong');
@@ -1208,8 +1344,8 @@ app.post('/v1/chat/completions',async(q,r)=>{try{
   console.log('[manhua] multi-batch selesai: '+resM.batches+' batch, '+manhuaMulti.panels.length+' panel'+(resM.failedParts.length?', gagal: '+resM.failedParts.join('; '):''));
  }
  else if(free){/*GRATIS (tanpa kunci / ARKAEL-GRATIS): OpenRouter gratis dulu — jangan sentuh saldo AtmoRouter / kredit OpenAI user*/
-  const resF=await aiRouterFree(prompt,false,imgs.list.length?imgs.list:null,upMsgs,mTok,mTO);via=resF.via;text=resF.text;usage=resF.usage;usedModel=resF.model}
- else if(atmoKey()&&atmoId){try{const o=await aiOAFull(ATMO_BASE(),atmoKey(),atmoId,prompt,upMsgs,mTok,mTO);via='atmo';text=o.text;usage=o.usage;usedModel=atmoId}catch(e){console.log('[arkaelrouter] atmo '+atmoId+' gagal, fallback rantai lama: '+String(e.message).slice(0,100))}}
+  const resF=await aiRouterFree(prompt,false,imgs.list.length?imgs.list:null,upMsgs,mTok,mTO,smartTier?smartTier.tier:null);via=resF.via;text=resF.text;usage=resF.usage;usedModel=resF.model}
+ else if(atmoKey()&&routeAtmoId){try{const o=await aiOAFull(ATMO_BASE(),atmoKey(),routeAtmoId,prompt,upMsgs,mTok,mTO);via='atmo';text=o.text;usage=o.usage;usedModel=routeAtmoId}catch(e){console.log('[arkaelrouter] atmo '+routeAtmoId+' gagal, fallback rantai lama: '+String(e.message).slice(0,100))}}
  if(text===undefined){const res2=await aiRouter(prompt,false,imgs.list.length?imgs.list:null,upMsgs,mTok,mTO);via=res2.via;text=res2.text;usage=res2.usage}
  const imgTok=imgs.list.length*VISION_TOKENS_PER_IMG;
  let pt=usage?usage.prompt_tokens:Math.ceil(prompt.length/4)+imgTok;
@@ -1218,7 +1354,7 @@ app.post('/v1/chat/completions',async(q,r)=>{try{
  /* Multi-batch: tambah usage semua batch (gambar+segmen) supaya kuota tidak undercharge. */
  if(manhuaExtraUsage){pt+=(manhuaExtraUsage.prompt_tokens||0);ct+=(manhuaExtraUsage.completion_tokens||0);tok+=(manhuaExtraUsage.total_tokens||0)}
  if(free){freeTokCharge(free.ip,free.did,tok);r.set('X-Arkael-Free-Left',String(Math.max(0,free.left-tok)))}
- if(pro&&pro.ai&&app.locals.aiCharge){const left=app.locals.aiCharge(auth,model,tok);r.set('X-Arkael-Tokens-Left',String(left))}
+ if(pro&&pro.ai&&app.locals.aiCharge){const left=app.locals.aiCharge(auth,chargeModel,tok);r.set('X-Arkael-Tokens-Left',String(left))}
  r.set('X-Arkael-Via',via);r.set('X-Arkael-Model',usedModel);if(tradeMode)r.set('X-Arkael-Trade','1');if(codingMode)r.set('X-Arkael-Mode','coding');if(makalahMode)r.set('X-Arkael-Mode','makalah');if(agamaMode)r.set('X-Arkael-Mode','agama');if(modeName==='manhua')r.set('X-Arkael-Mode','manhua');if(modeName==='trending')r.set('X-Arkael-Mode','trending');if(pro)r.set('X-Arkael-Pro','1');
  /* Panel manhua dikirim balik sebagai field `panels` (data URL) supaya klien
     web menampilkannya di chat. Narasi di choices tetap murni teks; klien API
