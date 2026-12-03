@@ -478,6 +478,7 @@ function comicImgUrls(html,base){
   while((tm=tagRe.exec(html))&&urls.length<60){
     const tag=tm[0];
     let src=(tag.match(/data-src\s*=\s*["']([^"']+)["']/i)||[])[1]
+          ||(tag.match(/data-url\s*=\s*["']([^"']+)["']/i)||[])[1]
           ||(tag.match(/(?:^|\s)src\s*=\s*["']([^"']+)["']/i)||[])[1];
     if(!src)continue;
     src=String(src).trim();
@@ -491,16 +492,44 @@ function comicImgUrls(html,base){
   }
   return urls;
 }
+/* Webtoon (m/webtoons.com, /viewer): panel episode ada di #_imageList sebagai
+   <img class="_images" data-url="...webtoon-phinf.pstatic.net...">. src-nya
+   hanya placeholder transparan, dan thumbnail episode lain (class
+   _thumbnailImages) harus diabaikan — jadi ambil HANYA class _images.
+   Gambar peringatan konten (…/warning.png) dilewati, bukan panel cerita.
+   CDN panel WAJIB header Referer webtoons.com, kalau tidak 403. */
+function webtoonImgUrls(html,base){
+  const urls=[],seen=new Set();
+  const tagRe=/<img\b[^>]*>/gi;let tm;
+  while((tm=tagRe.exec(html))&&urls.length<60){
+    const tag=tm[0];
+    const cls=(tag.match(/class\s*=\s*["']([^"']*)["']/i)||[])[1]||'';
+    if(!/(^|\s)_images(\s|$)/.test(cls))continue;
+    const m=tag.match(/data-url\s*=\s*["']([^"']+)["']/i);
+    if(!m)continue;
+    let abs;try{abs=new URL(m[1].trim(),base).toString()}catch(e){continue}
+    if(!/^https?:\/\//i.test(abs))continue;
+    if(/warning/i.test(abs.toLowerCase()))continue;
+    if(seen.has(abs))continue;seen.add(abs);
+    urls.push(abs);
+  }
+  return urls;
+}
+function isWebtoonViewer(u){
+  const h=String(u.hostname||'').toLowerCase();
+  return (h==='webtoons.com'||h.endsWith('.webtoons.com'))&&/\/viewer/i.test(u.pathname||'');
+}
 async function fetchComicImages(pageUrl){
   let u;try{u=new URL(pageUrl)}catch(e){return{error:'badurl'}}
   if(u.protocol!=='http:'&&u.protocol!=='https:')return{error:'badurl'};
   if(!(await linkHostIsPublic(u.hostname)))return{error:'blocked'};
   let html;
+  let finalUrl=u.toString();
   try{
     const r=await fetch(u.toString(),{signal:AbortSignal.timeout(LINK_FETCH_TIMEOUT_MS),headers:{'User-Agent':'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36','Accept':'text/html,application/xhtml+xml,text/plain,*/*;q=0.8'},redirect:'follow'});
     if(r.status===401||r.status===403||r.status===429)return{error:'blocked'};
     if(!r.ok)return{error:'fetch'};
-    const finalUrl=r.url||u.toString();
+    finalUrl=r.url||u.toString();
     if(/login|signin|sign-in/i.test(finalUrl))return{error:'nologin'};
     const ct=String(r.headers.get('content-type')||'').toLowerCase();
     if(ct&&!/text\/|html/.test(ct))return{error:'fetch'};
@@ -512,7 +541,7 @@ async function fetchComicImages(pageUrl){
       html=buf.toString('utf8')}
   }catch(e){return{error:'fetch'}}
   const title=(html.match(/<title[^>]*>([^<]*)<\/title>/i)||[])[1]||'';
-  const allImgs=comicImgUrls(html,u.toString());
+  const allImgs=isWebtoonViewer(u)?webtoonImgUrls(html,finalUrl):comicImgUrls(html,u.toString());
   if(!allImgs.length){
     if(/password/i.test(html)&&/login|sign[\s-]?in|masuk/i.test(html.slice(0,20000)))return{error:'nologin'};
     return{error:'noimages'};
@@ -523,7 +552,7 @@ async function fetchComicImages(pageUrl){
     if(images.length>=COMIC_MAX_IMG||tried>=20)break;
     tried++;
     try{
-      const r=await fetch(src,{signal:AbortSignal.timeout(8000),headers:{'User-Agent':'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36','Accept':'image/*','Referer':u.toString()},redirect:'follow'});
+      const r=await fetch(src,{signal:AbortSignal.timeout(8000),headers:{'User-Agent':'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36','Accept':'image/*','Referer':finalUrl},redirect:'follow'});
       if(!r.ok)continue;
       const ct=String(r.headers.get('content-type')||'').toLowerCase();
       const mt=ct.match(/image\/(jpeg|png|webp)/);
