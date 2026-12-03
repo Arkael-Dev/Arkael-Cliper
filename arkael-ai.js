@@ -929,9 +929,50 @@ function isWebtoonViewer(u){
   const h=String(u.hostname||'').toLowerCase();
   return (h==='webtoons.com'||h.endsWith('.webtoons.com'))&&/\/viewer/i.test(u.pathname||'');
 }
-/* URL episode/chapter berikutnya dari URL komik saat ini (tombol Lanjut).
-   Webtoon: ?episode_no=N → N+1. Komiku/umum: chapter-N (atau chapter/N)
-   terakhir di URL → N+1. Pola tidak dikenali → null (jangan mengarang URL). */
+/* Link chapter berikutnya dari HTML halaman chapter (sumber UTAMA tombol
+   Lanjut — lebih akurat daripada menebak URL dari aritmatika): komiku pakai
+   <a class="buttnext"> / class="next" / aria-label="Next"; pola umum
+   rel="next" atau class next-chapter / next-episode. Href relatif
+   di-resolve ke absolut; link ke halaman sendiri diabaikan. */
+function comicNextUrl(html,base){
+  const tagRe=/<a\b[^>]*>/gi;let tm;
+  while((tm=tagRe.exec(html))){
+    const tag=tm[0];
+    const href=(tag.match(/href\s*=\s*["']([^"']+)["']/i)||[])[1];
+    if(!href)continue;
+    const cls=(tag.match(/class\s*=\s*["']([^"']*)["']/i)||[])[1]||'';
+    const aria=(tag.match(/aria-label\s*=\s*["']([^"']*)["']/i)||[])[1]||'';
+    const rel=(tag.match(/rel\s*=\s*["']([^"']*)["']/i)||[])[1]||'';
+    const hit=/\b(buttnext|next|next-chapter|next-episode|nextchapter|nextepisode)\b/i.test(cls)
+      ||/^next$/i.test(aria.trim())
+      ||/\bnext\b/i.test(rel);
+    if(!hit)continue;
+    let abs;try{abs=new URL(href.trim(),base).toString()}catch(e){continue}
+    if(!/^https?:\/\//i.test(abs))continue;
+    if(abs===base)continue;
+    return abs;
+  }
+  return null;
+}
+/* Label tombol Lanjut dari URL episode berikutnya ("Chapter 2",
+   "Chapter 1.2", "Episode 5") — dipakai untuk link yang diekstrak dari
+   HTML halaman. Return null bila tidak bisa diparse. */
+function nextLabelFromUrl(pageUrl){
+  let u;try{u=new URL(pageUrl)}catch(e){return null}
+  const ep=u.searchParams.get('episode_no');
+  if(ep!==null&&/^\d+$/.test(ep))return'Episode '+ep;
+  const re=/chapter[-/](\d+)(?:[-.](\d+))?/gi;let last=null,mm;
+  while((mm=re.exec(pageUrl))!==null){last=mm}
+  if(!last)return null;
+  if(last[2]!==undefined)return'Chapter '+last[1]+'.'+parseInt(last[2],10);
+  return'Chapter '+parseInt(last[1],10);
+}
+/* URL episode/chapter berikutnya dari URL komik saat ini (tombol Lanjut —
+   FALLBACK bila HTML halaman tidak punya link next). Webtoon:
+   ?episode_no=N → N+1. Komiku/umum: segmen chapter-N atau chapter-N-M
+   terakhir di URL; SELURUH segmen diganti (termasuk sub-nomor):
+   chapter-0-1 → chapter-1, chapter-1-1 → chapter-1-2, chapter-1 →
+   chapter-2. Pola tidak dikenali → null (jangan mengarang URL). */
 function nextEpisodeUrl(pageUrl){
   let u;try{u=new URL(pageUrl)}catch(e){return null}
   const ep=u.searchParams.get('episode_no');
@@ -940,13 +981,21 @@ function nextEpisodeUrl(pageUrl){
     u.searchParams.set('episode_no',String(n));
     return{url:u.toString(),label:'Episode '+n};
   }
-  let last=null;const re=/chapter[-/](\d+)/gi;let mm;
+  const re=/chapter[-/](\d+)(?:[-.](\d+))?/gi;let last=null,mm;
   while((mm=re.exec(pageUrl))!==null){last=mm}
   if(!last)return null;
-  const n=parseInt(last[1],10)+1;
   const sep=last[0].indexOf('/')>=0?'/':'-';
-  const url=pageUrl.slice(0,last.index)+pageUrl.slice(last.index).replace(/chapter[-/]\d+/i,'chapter'+sep+n);
-  return{url,label:'Chapter '+n};
+  let nextSeg,nextLabel;
+  if(last[2]!==undefined){
+    const a=parseInt(last[1],10),b=parseInt(last[2],10);
+    if(a===0&&b===1){nextSeg='chapter'+sep+'1';nextLabel='Chapter 1'}
+    else{nextSeg='chapter'+sep+a+'-'+(b+1);nextLabel='Chapter '+a+'.'+(b+1)}
+  }else{
+    const n=parseInt(last[1],10)+1;
+    nextSeg='chapter'+sep+n;nextLabel='Chapter '+n;
+  }
+  const url=pageUrl.slice(0,last.index)+pageUrl.slice(last.index).replace(/chapter[-/]\d+(?:[-.]\d+)?/i,nextSeg);
+  return{url,label:nextLabel};
 }
 /* Kecilkan satu panel via ffmpeg (file temp, bukan pipe stdin — ffmpeg
    butuh seek saat probe input sehingga pipe:0 menggantung). Lebar maks
@@ -1076,7 +1125,7 @@ async function fetchComicImages(pageUrl,maxPanels){
     totalBytes+=im.data.length;
   }
   if(!images.length)return{error:'noimages'};
-  return{title:title.trim().slice(0,200),images,total:allImgs.length-skippedTiny,pageText};
+  return{title:title.trim().slice(0,200),images,total:allImgs.length-skippedTiny,pageText,nextUrl:comicNextUrl(html,finalUrl)};
 }
 /* Deteksi bahasa pesan terakhir pengguna (id/en) untuk aturan bahasa jawaban.
    Hitung kata penanda Indonesia vs Inggris; seri/kosong = Indonesia (default). */
@@ -1104,7 +1153,7 @@ function manhuaPrompt(ctx){
   const freeLimited=!allRead&&!!ctx.freeLimited;
   const storyInstr=freeLimited
     ?'Ceritakan kisah dari '+ctx.count+' gambar pertama ini (AWAL episode) secara berurutan dan mengalir — apa yang terjadi di awal episode, siapa karakternya, dan dialog pentingnya — tanpa pernah menyebut-nyebut panel. Ini HANYA AWAL episode, bukan seluruh episode: JANGAN mengarang kelanjutan yang tidak kamu lihat dan JANGAN berpura-pura ceritanya sudah selesai. Pakai teks halaman di atas untuk melengkapi konteks (nama tokoh, latar, sinopsis) bila gambarnya kurang jelas. Jangan mengarang isi yang tidak kamu lihat — kalau ada bagian yang tidak jelas, katakan terus terang. Akhiri dengan satu kalimat singkat: episode penuh (semua '+ctx.total+' gambar) hanya bisa dibaca pengguna PRO — beli paket token Pro lewat bot Telegram atau web Arkael AI (arkaelai.us.ci) untuk membaca episode ini sampai selesai.'
-    :'Ceritakan kisah SELURUH episode ini secara berurutan dan mengalir DARI AWAL SAMPAI AKHIR — jangan berhenti di pembuka saja: apa yang terjadi dari awal sampai akhir episode, siapa karakternya, dan dialog pentingnya — tanpa pernah menyebut-nyebut panel. Ceritanya harus LENGKAP dan selesai sampai akhir episode, bukan terpotong di tengah. Pakai teks halaman di atas untuk melengkapi konteks (nama tokoh, latar, sinopsis) bila gambarnya kurang jelas. Jangan mengarang isi yang tidak kamu lihat — kalau ada bagian yang tidak jelas, katakan terus terang. '+(ctx.hasNext?'Akhiri dengan satu kalimat singkat yang menanyakan apakah pengguna mau lanjut ke EPISODE BERIKUTNYA (episode selanjutnya — contoh: "Mau lanjut ke Episode 2?").':'Akhiri dengan tawaran untuk melanjutkan kalau pengguna mengirim tautan chapter berikutnya.');
+    :'Ceritakan kisah SELURUH episode ini secara berurutan dan mengalir DARI AWAL SAMPAI AKHIR — jangan berhenti di pembuka saja: apa yang terjadi dari awal sampai akhir episode, siapa karakternya, dan dialog pentingnya — tanpa pernah menyebut-nyebut panel. Ceritanya harus LENGKAP dan selesai sampai akhir episode, bukan terpotong di tengah. Pakai teks halaman di atas untuk melengkapi konteks (nama tokoh, latar, sinopsis) bila gambarnya kurang jelas. Jangan mengarang isi yang tidak kamu lihat — kalau ada bagian yang tidak jelas, katakan terus terang. '+(ctx.hasNext?'Akhiri dengan satu kalimat singkat yang menanyakan apakah pengguna mau lanjut ke EPISODE BERIKUTNYA (episode selanjutnya — contoh: "Mau lanjut ke Episode 2?"). JANGAN minta pengguna mengirim tautan/link — tombol Lanjut sudah tersedia di bawah narasi.':'Akhiri dengan tawaran singkat: pengguna bisa mengetuk tombol Lanjut bila tersedia, atau mengirim tautan chapter berikutnya.');
   return base+'\nDi bawah ini ada '+(allRead?('SEMUA '+ctx.count+' gambar dari '):(ctx.count+' gambar pertama dari '))+(ctx.title?('halaman "'+ctx.title+'"'):('komik yang dikirim'))+(!allRead?(' (total '+ctx.total+' gambar di halaman itu, tapi kamu hanya bisa membaca '+ctx.count+' gambar pertama)'):'')+(ctx.pageText?('\n\nTeks di halaman web itu (judul, sinopsis, info episode — baca juga ini, bukan cuma gambarnya):\n'+ctx.pageText):'')+'. '+storyInstr;
 }
 /* Multi-batch: episode panjang (di atas COMIC_BATCH_IMG panel) dibaca per
@@ -1145,8 +1194,8 @@ function manhuaStitchPrompt(ctx,segmentsText,failedParts,lang){
     ?(failedParts.length?('\n\nHonest note: part(s) '+failedParts.join(', ')+' could not be read, so there is a gap in the story there. In the narration, say honestly and briefly that that part was skipped — do not invent what happened there, just bridge from the previous part to the next.'):'')
     :(failedParts.length?('\n\nCatatan jujur: bagian '+failedParts.join(', ')+' tidak berhasil dibaca, jadi ada celah di cerita pada bagian itu. Di narasi, katakan dengan jujur dan singkat bahwa bagian itu terlewat — jangan mengarang apa yang terjadi di sana, cukup sambungkan dari bagian sebelumnya ke bagian berikutnya.'):'');
   const tail=en
-    ?(ctx.hasNext?'\n\nEnd with one short sentence asking whether the user wants to continue to the NEXT EPISODE (for example: "Want to continue to Episode 2?").':'\n\nEnd with an offer to continue if the user sends the link to the next chapter.')
-    :(ctx.hasNext?'\n\nAkhiri dengan satu kalimat singkat yang menanyakan apakah pengguna mau lanjut ke EPISODE BERIKUTNYA (contoh: "Mau lanjut ke Episode 2?").':'\n\nAkhiri dengan tawaran untuk melanjutkan kalau pengguna mengirim tautan chapter berikutnya.');
+    ?(ctx.hasNext?'\n\nEnd with one short sentence asking whether the user wants to continue to the NEXT EPISODE (for example: "Want to continue to Episode 2?"). Do NOT ask the user to send a link — the Continue button is already available below the narration.':'\n\nEnd with a short offer: the user can tap the Continue button if available, or send the link to the next chapter.')
+    :(ctx.hasNext?'\n\nAkhiri dengan satu kalimat singkat yang menanyakan apakah pengguna mau lanjut ke EPISODE BERIKUTNYA (contoh: "Mau lanjut ke Episode 2?"). JANGAN minta pengguna mengirim tautan/link — tombol Lanjut sudah tersedia di bawah narasi.':'\n\nAkhiri dengan tawaran singkat: pengguna bisa mengetuk tombol Lanjut bila tersedia, atau mengirim tautan chapter berikutnya.');
   return head+claim+fail+tail+'\n\n--- SEGMEN CERITA (berurutan) ---\n'+segmentsText;
 }
 /* Panggilan model untuk Manhua multi-batch (segmen + gabung): jalur SAMA seperti
@@ -1411,6 +1460,9 @@ app.post('/v1/chat/completions',async(q,r)=>{try{
      const manhuaPro=!free;
      const comic=await fetchComicImages(linkUrl,manhuaPro?0:MANHUA_FREE_MAX_PANELS);
      if(comic&&comic.images&&comic.images.length){
+       /* Link next dari HTML halaman (utama) — lebih akurat daripada tebakan
+          aritmatika nextEpisodeUrl() di atas. */
+       if(comic.nextUrl)manhuaNext={url:comic.nextUrl,label:nextLabelFromUrl(comic.nextUrl)||'Episode Berikutnya'};
        manhuaPanels=comic.images.slice(0,COMIC_CLIENT_PANELS);
        manhuaCtx={ok:true,title:comic.title,count:comic.images.length,total:comic.total,pageText:comic.pageText||'',hasNext:!!manhuaNext,freeLimited:!manhuaPro};
        if(comic.images.length>COMIC_BATCH_IMG){
