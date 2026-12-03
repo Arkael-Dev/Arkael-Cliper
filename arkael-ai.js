@@ -106,7 +106,7 @@ async function ai(p,key,model,prompt,base,json=true){
   {text, usage} supaya jatah gratis /v1 bisa dihitung dari token asli, bukan perkiraan. */
  normUsage=u=>{if(!u)return null;const p=+u.prompt_tokens||0,c=+u.completion_tokens||0,t=+u.total_tokens||(p+c);return(p||c||t)?{prompt_tokens:p,completion_tokens:c,total_tokens:t}:null},
  estTokens=(prompt,text)=>Math.max(1,Math.ceil((String(prompt||'').length+String(text||'').length)/4)),
- aiOAFull=async(base,key,model,prompt,msgs)=>{const u=String(base).replace(/\/+$/,'')+'/chat/completions',h={'Content-Type':'application/json'};if(key)h.Authorization='Bearer '+key;const r=await fetch(u,{method:'POST',headers:h,body:JSON.stringify({model,messages:msgs||[{role:'user',content:prompt}]}),signal:AbortSignal.timeout(+(process.env.ROUTER_TIMEOUT_MS||20000))}),j=await r.json().catch(()=>({}));if(!r.ok)throw new Error('HTTP '+r.status+' '+JSON.stringify(j.error||j).slice(0,200));const t=j&&j.choices&&j.choices[0]&&j.choices[0].message&&j.choices[0].message.content;if(!t)throw new Error('Router: jawaban kosong dari '+base);return{text:t,usage:normUsage(j.usage)}},
+ aiOAFull=async(base,key,model,prompt,msgs,maxTok,timeoutMs)=>{const u=String(base).replace(/\/+$/,'')+'/chat/completions',h={'Content-Type':'application/json'};if(key)h.Authorization='Bearer '+key;const r=await fetch(u,{method:'POST',headers:h,body:JSON.stringify({model,...(maxTok?{max_tokens:maxTok}:{}),messages:msgs||[{role:'user',content:prompt}]}),signal:AbortSignal.timeout(timeoutMs||+(process.env.ROUTER_TIMEOUT_MS||20000))}),j=await r.json().catch(()=>({}));if(!r.ok)throw new Error('HTTP '+r.status+' '+JSON.stringify(j.error||j).slice(0,200));const t=j&&j.choices&&j.choices[0]&&j.choices[0].message&&j.choices[0].message.content;if(!t)throw new Error('Router: jawaban kosong dari '+base);return{text:t,usage:normUsage(j.usage)}},
  /* Pecah teks jadi potongan kecil (~60 karakter, di batas kata) supaya jawaban
     non-streaming (mis. Gemini) tetap bisa dikirim sebagai chunk SSE. */
  emitSliced=(text,onChunk)=>{const s=String(text||'');let i=0;while(i<s.length){let j=Math.min(i+60,s.length);if(j<s.length){const sp=s.lastIndexOf(' ',j);if(sp>i+20)j=sp+1}onChunk(s.slice(i,j));i=j}},
@@ -115,10 +115,10 @@ async function ai(p,key,model,prompt,base,json=true){
     Timeout keseluruhan 120 detik supaya jawaban panjang tidak terpotong.
     Bila provider balas JSON biasa (bukan SSE), anggap non-streaming dan
     kirim isinya sebagai chunk. */
- aiOAStream=async(base,key,model,prompt,msgs,onChunk)=>{
+ aiOAStream=async(base,key,model,prompt,msgs,onChunk,maxTok,timeoutMs)=>{
    const u=String(base).replace(/\/+$/,'')+'/chat/completions',h={'Content-Type':'application/json','Accept':'text/event-stream'};
    if(key)h.Authorization='Bearer '+key;
-   const r=await fetch(u,{method:'POST',headers:h,body:JSON.stringify({model,stream:true,messages:msgs||[{role:'user',content:prompt}]}),signal:AbortSignal.timeout(120000)});
+   const r=await fetch(u,{method:'POST',headers:h,body:JSON.stringify({model,stream:true,...(maxTok?{max_tokens:maxTok}:{}),messages:msgs||[{role:'user',content:prompt}]}),signal:AbortSignal.timeout(timeoutMs||120000)});
    const ct=String(r.headers.get('content-type')||'');
    if(!r.ok){const t=await r.text().catch(()=> '');throw new Error('HTTP '+r.status+' '+t.slice(0,200))}
    if(!ct.includes('text/event-stream')){
@@ -161,45 +161,45 @@ async function ai(p,key,model,prompt,base,json=true){
  },
  aiOA=async(base,key,model,prompt)=>(await aiOAFull(base,key,model,prompt)).text,
  aiGeminiFull=async(key,model,prompt,json=true,imgs)=>{const u=`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,parts=[{text:prompt}];if(Array.isArray(imgs))for(const im of imgs)if(im&&im.mime&&im.data)parts.push({inlineData:{mimeType:im.mime,data:im.data}});b={contents:[{parts}]};if(json)b.generationConfig={responseMimeType:'application/json'};const r=await fetch(u,{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':key},body:JSON.stringify(b)}),j=await r.json();if(!r.ok)throw new Error(JSON.stringify(j.error||j).slice(0,300));const t=j.candidates[0].content.parts.filter(p=>!p.thought).map(p=>p.text||'').join('');const um=j.usageMetadata||{};return{text:t,usage:normUsage({prompt_tokens:um.promptTokenCount,completion_tokens:um.candidatesTokenCount,total_tokens:um.totalTokenCount})}},
- aiRouter=async (prompt,json=true,imgs,msgs)=>{let last=null;const retryable=/429|403|401|quota|RESOURCE_EXHAUSTED|API key|UNAVAILABLE|503|500|502|504|timeout|kosong/i;
+ aiRouter=async (prompt,json=true,imgs,msgs,maxTok,timeoutMs)=>{let last=null;const retryable=/429|403|401|quota|RESOURCE_EXHAUSTED|API key|UNAVAILABLE|503|500|502|504|timeout|kosong/i;
   for(let i=0;i<freeKeys().length;i++){try{const g=await aiGeminiFull(freeKeys()[i],freeModel(),prompt,json,imgs);return{via:'gemini',text:g.text,usage:g.usage}}catch(e){last=e;console.log('[router] gemini #'+(i+1)+' gagal: '+String(e.message).slice(0,100));if(!retryable.test(String(e.message)))break}}
-  if(!imgs&&openrouterKey()){const orModels=[process.env.OPENROUTER_MODEL||'nvidia/nemotron-3-ultra-550b-a55b:free',process.env.OPENROUTER_MODEL_2||'baidu/ernie-5.5-flash-preview:free'].filter((m,i,a)=>m&&a.indexOf(m)===i);for(const m of orModels){try{const o=await aiOAFull('https://openrouter.ai/api/v1',openrouterKey(),m,prompt);return{via:'openrouter',text:o.text,usage:o.usage}}catch(e){last=e;console.log('[router] openrouter '+m+' gagal: '+String(e.message).slice(0,100));if(!retryable.test(String(e.message)))break}}}
-  if(pollKey()){try{const o=await aiOAFull('https://gen.pollinations.ai/v1',pollKey(),process.env.POLLINATIONS_MODEL||'z-ai/glm-5.3-flash',prompt,msgs);return{via:'pollinations',text:o.text,usage:o.usage}}catch(e){last=e;console.log('[router] pollinations gagal: '+String(e.message).slice(0,100))}}
-  for(let i=0;i<openaiKeys().length;i++){try{const o=await aiOAFull('https://api.openai.com/v1',openaiKeys()[i],process.env.OPENAI_MODEL||'gpt-4o-mini',prompt,msgs);return{via:'openai',text:o.text,usage:o.usage}}catch(e){last=e;console.log('[router] openai #'+(i+1)+' gagal: '+String(e.message).slice(0,100));if(!retryable.test(String(e.message)))break}}
+  if(!imgs&&openrouterKey()){const orModels=[process.env.OPENROUTER_MODEL||'nvidia/nemotron-3-ultra-550b-a55b:free',process.env.OPENROUTER_MODEL_2||'baidu/ernie-5.5-flash-preview:free'].filter((m,i,a)=>m&&a.indexOf(m)===i);for(const m of orModels){try{const o=await aiOAFull('https://openrouter.ai/api/v1',openrouterKey(),m,prompt,undefined,maxTok,timeoutMs);return{via:'openrouter',text:o.text,usage:o.usage}}catch(e){last=e;console.log('[router] openrouter '+m+' gagal: '+String(e.message).slice(0,100));if(!retryable.test(String(e.message)))break}}}
+  if(pollKey()){try{const o=await aiOAFull('https://gen.pollinations.ai/v1',pollKey(),process.env.POLLINATIONS_MODEL||'z-ai/glm-5.3-flash',prompt,msgs,maxTok,timeoutMs);return{via:'pollinations',text:o.text,usage:o.usage}}catch(e){last=e;console.log('[router] pollinations gagal: '+String(e.message).slice(0,100))}}
+  for(let i=0;i<openaiKeys().length;i++){try{const o=await aiOAFull('https://api.openai.com/v1',openaiKeys()[i],process.env.OPENAI_MODEL||'gpt-4o-mini',prompt,msgs,maxTok,timeoutMs);return{via:'openai',text:o.text,usage:o.usage}}catch(e){last=e;console.log('[router] openai #'+(i+1)+' gagal: '+String(e.message).slice(0,100));if(!retryable.test(String(e.message)))break}}
   throw last||new Error('Router: tidak ada provider gratis yang tersedia')},
  /* Rantai streaming (urutan sama dengan aiRouter): Gemini (non-streaming,
     hasilnya dikirim sebagai chunk) -> OpenRouter (SSE) -> Pollinations (SSE)
     -> OpenAI (SSE). onChunk(delta, via, model) dipanggil per potongan.
     Bila provider gagal SETELAH ada chunk terkirim, langsung lempar (jangan
     pindah provider supaya jawaban tidak dobel). */
- aiRouterStream=async(prompt,imgs,msgs,onChunk)=>{
+ aiRouterStream=async(prompt,imgs,msgs,onChunk,maxTok,timeoutMs)=>{
    let last=null,sent=false;
    const retryable=/429|403|401|quota|RESOURCE_EXHAUSTED|API key|UNAVAILABLE|503|500|502|504|timeout|kosong/i;
    const wrap=(d,v,m)=>{sent=true;onChunk(d,v,m)};
    for(let i=0;i<freeKeys().length;i++){try{const g=await aiGeminiFull(freeKeys()[i],freeModel(),prompt,false,imgs);emitSliced(g.text,d=>wrap(d,'gemini',freeModel()));return{via:'gemini',text:g.text,usage:g.usage}}catch(e){last=e;console.log('[router-stream] gemini #'+(i+1)+' gagal: '+String(e.message).slice(0,100));if(sent)throw e;if(!retryable.test(String(e.message)))break}}
-   if(!imgs&&openrouterKey()){const orModels=[process.env.OPENROUTER_MODEL||'nvidia/nemotron-3-ultra-550b-a55b:free',process.env.OPENROUTER_MODEL_2||'baidu/ernie-5.5-flash-preview:free'].filter((m,i,a)=>m&&a.indexOf(m)===i);for(const m of orModels){try{const o=await aiOAStream('https://openrouter.ai/api/v1',openrouterKey(),m,prompt,null,d=>wrap(d,'openrouter',m));return{via:'openrouter',text:o.text,usage:o.usage}}catch(e){last=e;console.log('[router-stream] openrouter '+m+' gagal: '+String(e.message).slice(0,100));if(sent)throw e;if(!retryable.test(String(e.message)))break}}}
-   if(pollKey()){try{const o=await aiOAStream('https://gen.pollinations.ai/v1',pollKey(),process.env.POLLINATIONS_MODEL||'z-ai/glm-5.3-flash',prompt,msgs,d=>wrap(d,'pollinations',process.env.POLLINATIONS_MODEL||'z-ai/glm-5.3-flash'));return{via:'pollinations',text:o.text,usage:o.usage}}catch(e){last=e;console.log('[router-stream] pollinations gagal: '+String(e.message).slice(0,100));if(sent)throw e}}
-   for(let i=0;i<openaiKeys().length;i++){try{const o=await aiOAStream('https://api.openai.com/v1',openaiKeys()[i],process.env.OPENAI_MODEL||'gpt-4o-mini',prompt,msgs,d=>wrap(d,'openai',process.env.OPENAI_MODEL||'gpt-4o-mini'));return{via:'openai',text:o.text,usage:o.usage}}catch(e){last=e;console.log('[router-stream] openai #'+(i+1)+' gagal: '+String(e.message).slice(0,100));if(sent)throw e;if(!retryable.test(String(e.message)))break}}
+   if(!imgs&&openrouterKey()){const orModels=[process.env.OPENROUTER_MODEL||'nvidia/nemotron-3-ultra-550b-a55b:free',process.env.OPENROUTER_MODEL_2||'baidu/ernie-5.5-flash-preview:free'].filter((m,i,a)=>m&&a.indexOf(m)===i);for(const m of orModels){try{const o=await aiOAStream('https://openrouter.ai/api/v1',openrouterKey(),m,prompt,null,d=>wrap(d,'openrouter',m),maxTok,timeoutMs);return{via:'openrouter',text:o.text,usage:o.usage}}catch(e){last=e;console.log('[router-stream] openrouter '+m+' gagal: '+String(e.message).slice(0,100));if(sent)throw e;if(!retryable.test(String(e.message)))break}}}
+   if(pollKey()){try{const o=await aiOAStream('https://gen.pollinations.ai/v1',pollKey(),process.env.POLLINATIONS_MODEL||'z-ai/glm-5.3-flash',prompt,msgs,d=>wrap(d,'pollinations',process.env.POLLINATIONS_MODEL||'z-ai/glm-5.3-flash'),maxTok,timeoutMs);return{via:'pollinations',text:o.text,usage:o.usage}}catch(e){last=e;console.log('[router-stream] pollinations gagal: '+String(e.message).slice(0,100));if(sent)throw e}}
+   for(let i=0;i<openaiKeys().length;i++){try{const o=await aiOAStream('https://api.openai.com/v1',openaiKeys()[i],process.env.OPENAI_MODEL||'gpt-4o-mini',prompt,msgs,d=>wrap(d,'openai',process.env.OPENAI_MODEL||'gpt-4o-mini'),maxTok,timeoutMs);return{via:'openai',text:o.text,usage:o.usage}}catch(e){last=e;console.log('[router-stream] openai #'+(i+1)+' gagal: '+String(e.message).slice(0,100));if(sent)throw e;if(!retryable.test(String(e.message)))break}}
    throw last||new Error('Router: tidak ada provider gratis yang tersedia')},
  /*Rantai GRATIS (khusus /v1 tanpa kunci Pro): OpenRouter (model gratis $0) ->
   Gemini (free keys) -> Pollinations (bila ada key). SENGAJA tanpa AtmoRouter dan
   tanpa OpenAI — keduanya berbayar dari saldo/kredit user. Kalau semua opsi gratis
   gagal, lempar error yang jelas; JANGAN diam-diam memakai jalur berbayar.*/
- aiRouterFree=async (prompt,json=true,imgs,msgs)=>{let last=null;const retryable=/429|403|401|quota|RESOURCE_EXHAUSTED|API key|UNAVAILABLE|503|500|502|504|timeout|kosong/i;
-  if(!imgs&&openrouterKey()){const orModels=[process.env.OPENROUTER_MODEL||'nvidia/nemotron-3-ultra-550b-a55b:free',process.env.OPENROUTER_MODEL_2||'baidu/ernie-5.5-flash-preview:free'].filter((m,i,a)=>m&&a.indexOf(m)===i);for(const m of orModels){try{const o=await aiOAFull('https://openrouter.ai/api/v1',openrouterKey(),m,prompt);return{via:'openrouter',model:m,text:o.text,usage:o.usage}}catch(e){last=e;console.log('[router-free] openrouter '+m+' gagal: '+String(e.message).slice(0,100));if(!retryable.test(String(e.message)))break}}}
+ aiRouterFree=async (prompt,json=true,imgs,msgs,maxTok,timeoutMs)=>{let last=null;const retryable=/429|403|401|quota|RESOURCE_EXHAUSTED|API key|UNAVAILABLE|503|500|502|504|timeout|kosong/i;
+  if(!imgs&&openrouterKey()){const orModels=[process.env.OPENROUTER_MODEL||'nvidia/nemotron-3-ultra-550b-a55b:free',process.env.OPENROUTER_MODEL_2||'baidu/ernie-5.5-flash-preview:free'].filter((m,i,a)=>m&&a.indexOf(m)===i);for(const m of orModels){try{const o=await aiOAFull('https://openrouter.ai/api/v1',openrouterKey(),m,prompt,undefined,maxTok,timeoutMs);return{via:'openrouter',model:m,text:o.text,usage:o.usage}}catch(e){last=e;console.log('[router-free] openrouter '+m+' gagal: '+String(e.message).slice(0,100));if(!retryable.test(String(e.message)))break}}}
   for(let i=0;i<freeKeys().length;i++){try{const g=await aiGeminiFull(freeKeys()[i],freeModel(),prompt,json,imgs);return{via:'gemini',model:freeModel(),text:g.text,usage:g.usage}}catch(e){last=e;console.log('[router-free] gemini #'+(i+1)+' gagal: '+String(e.message).slice(0,100));if(!retryable.test(String(e.message)))break}}
-  if(pollKey()){try{const o=await aiOAFull('https://gen.pollinations.ai/v1',pollKey(),process.env.POLLINATIONS_MODEL||'z-ai/glm-5.3-flash',prompt,msgs);return{via:'pollinations',model:process.env.POLLINATIONS_MODEL||'z-ai/glm-5.3-flash',text:o.text,usage:o.usage}}catch(e){last=e;console.log('[router-free] pollinations gagal: '+String(e.message).slice(0,100))}}
+  if(pollKey()){try{const o=await aiOAFull('https://gen.pollinations.ai/v1',pollKey(),process.env.POLLINATIONS_MODEL||'z-ai/glm-5.3-flash',prompt,msgs,maxTok,timeoutMs);return{via:'pollinations',model:process.env.POLLINATIONS_MODEL||'z-ai/glm-5.3-flash',text:o.text,usage:o.usage}}catch(e){last=e;console.log('[router-free] pollinations gagal: '+String(e.message).slice(0,100))}}
   throw new Error('Semua provider gratis sedang sibuk. Coba lagi sebentar atau pakai API key Pro.'+(last?' (terakhir: '+String(last.message||last).slice(0,120)+')':''))},
  /* Rantai GRATIS streaming (urutan sama dengan aiRouterFree): OpenRouter (SSE)
     -> Gemini (non-streaming, dikirim sebagai chunk) -> Pollinations (SSE).
     SENGAJA tanpa AtmoRouter dan tanpa OpenAI. */
- aiRouterFreeStream=async(prompt,imgs,msgs,onChunk)=>{
+ aiRouterFreeStream=async(prompt,imgs,msgs,onChunk,maxTok,timeoutMs)=>{
    let last=null,sent=false;
    const retryable=/429|403|401|quota|RESOURCE_EXHAUSTED|API key|UNAVAILABLE|503|500|502|504|timeout|kosong/i;
    const wrap=(d,v,m)=>{sent=true;onChunk(d,v,m)};
-   if(!imgs&&openrouterKey()){const orModels=[process.env.OPENROUTER_MODEL||'nvidia/nemotron-3-ultra-550b-a55b:free',process.env.OPENROUTER_MODEL_2||'baidu/ernie-5.5-flash-preview:free'].filter((m,i,a)=>m&&a.indexOf(m)===i);for(const m of orModels){try{const o=await aiOAStream('https://openrouter.ai/api/v1',openrouterKey(),m,prompt,null,d=>wrap(d,'openrouter',m));return{via:'openrouter',model:m,text:o.text,usage:o.usage}}catch(e){last=e;console.log('[router-free-stream] openrouter '+m+' gagal: '+String(e.message).slice(0,100));if(sent)throw e;if(!retryable.test(String(e.message)))break}}}
+   if(!imgs&&openrouterKey()){const orModels=[process.env.OPENROUTER_MODEL||'nvidia/nemotron-3-ultra-550b-a55b:free',process.env.OPENROUTER_MODEL_2||'baidu/ernie-5.5-flash-preview:free'].filter((m,i,a)=>m&&a.indexOf(m)===i);for(const m of orModels){try{const o=await aiOAStream('https://openrouter.ai/api/v1',openrouterKey(),m,prompt,null,d=>wrap(d,'openrouter',m),maxTok,timeoutMs);return{via:'openrouter',model:m,text:o.text,usage:o.usage}}catch(e){last=e;console.log('[router-free-stream] openrouter '+m+' gagal: '+String(e.message).slice(0,100));if(sent)throw e;if(!retryable.test(String(e.message)))break}}}
    for(let i=0;i<freeKeys().length;i++){try{const g=await aiGeminiFull(freeKeys()[i],freeModel(),prompt,false,imgs);emitSliced(g.text,d=>wrap(d,'gemini',freeModel()));return{via:'gemini',model:freeModel(),text:g.text,usage:g.usage}}catch(e){last=e;console.log('[router-free-stream] gemini #'+(i+1)+' gagal: '+String(e.message).slice(0,100));if(sent)throw e;if(!retryable.test(String(e.message)))break}}
-   if(pollKey()){try{const o=await aiOAStream('https://gen.pollinations.ai/v1',pollKey(),process.env.POLLINATIONS_MODEL||'z-ai/glm-5.3-flash',prompt,msgs,d=>wrap(d,'pollinations',process.env.POLLINATIONS_MODEL||'z-ai/glm-5.3-flash'));return{via:'pollinations',model:process.env.POLLINATIONS_MODEL||'z-ai/glm-5.3-flash',text:o.text,usage:o.usage}}catch(e){last=e;console.log('[router-free-stream] pollinations gagal: '+String(e.message).slice(0,100));if(sent)throw e}}
+   if(pollKey()){try{const o=await aiOAStream('https://gen.pollinations.ai/v1',pollKey(),process.env.POLLINATIONS_MODEL||'z-ai/glm-5.3-flash',prompt,msgs,d=>wrap(d,'pollinations',process.env.POLLINATIONS_MODEL||'z-ai/glm-5.3-flash'),maxTok,timeoutMs);return{via:'pollinations',model:process.env.POLLINATIONS_MODEL||'z-ai/glm-5.3-flash',text:o.text,usage:o.usage}}catch(e){last=e;console.log('[router-free-stream] pollinations gagal: '+String(e.message).slice(0,100));if(sent)throw e}}
    throw new Error('Semua provider gratis sedang sibuk. Coba lagi sebentar atau pakai API key Pro.'+(last?' (terakhir: '+String(last.message||last).slice(0,120)+')':''))},
  aiX=async(p,key,model,prompt,base,json=true)=>{if(!isFree(key))return ai(p==='arkael'?'custom':p,key,model,prompt,p==='arkael'?'https://arkaelcliper.us.ci/v1':base,json);try{return(await aiRouter(prompt,json)).text}catch(e){throw new Error('Kunci gratis sedang sibuk. Coba lagi sebentar atau pakai API key sendiri.')}};
 /*jatah gratis Arkael AI — KHUSUS /v1 (web Arkael AI): 100rb token TOTAL tanpa
@@ -213,7 +213,7 @@ async function ai(p,key,model,prompt,base,json=true){
   Pemakaian disimpan di data/free-usage.json (pola sama seperti orders.json di pay.js)
   supaya TIDAK ikut ter-reset saat server restart; file hilang/rusak = mulai dari 0.
   Pemakaian dihitung dari usage upstream (prompt+completion); kalau provider tidak
-  mengembalikan usage, dipakai perkiraan chars/4. Panggilan gagal tidak dipotong.
+  mengembalikan usage, dipakai perkiraan chars/4 + 450 token per gambar. Panggilan gagal tidak dipotong.
   Batas global harian FREE_DAILY_TOKENS (default 2jt token/hari, env) = pengaman dompet
   kalau rantai jatuh ke OpenAI berbayar. Cek dulu (sebelum panggil router), potong
   sesudah berhasil — jadi pengguna tidak bayar untuk jawaban gagal. */
@@ -509,15 +509,44 @@ function firstUrlIn(text){
   return m[0].replace(/[.,;:!?]+$/,'');
 }
 /*===== AGEN MANHUA/KOMIK: baca panel komik dari tautan =====
-  Ambil maks 4 gambar panel pertama dari halaman komik (tanpa login) lalu
-  kirim ke model vision lewat jalur gambar yang sudah ada. Jujur: kalau
+  Baca SEMUA gambar episode — berapa pun jumlahnya, tiap Manhua beda-beda
+  (ada yang 40, 166, bahkan ratusan panel) — lalu kirim ke model vision
+  lewat jalur gambar yang sudah ada. TIDAK ADA batas akhir jumlah panel
+  sebagai batas cerita: kolektor URL (2000) dan pengaman memori (48MB)
+  hanyalah pengaman teknis, bukan batas cerita. Satu request model
+  menampung maks 60 panel (COMIC_BATCH_IMG, ukuran yang terbukti jalan);
+  episode lebih panjang dibaca per batch lalu digabung jadi SATU narasi
+  utuh oleh manhuaNarrateAll — bukan narasi per-batch yang terpisah.
+  Panel dikecilkan via ffmpeg (lebar maks 512px, JPEG q~68) supaya
+  payload vision + respons ke klien tetap masuk akal. Lebar 512 dipilih
+  karena panel asli ~690px: di 640px jumlah tile vision tetap 6 (tidak
+  hemat token), di 512px jadi 2 tile (±425 token/gambar). Jujur: kalau
   situs memblokir fetch / butuh login / tidak ada panel yang bisa dibaca,
   kembalikan error supaya AI bilang terus terang, bukan mengarang cerita. */
-const COMIC_MAX_IMG=4,COMIC_IMG_MAX_BYTES=800*1024;
+const COMIC_IMG_MAX_BYTES=800*1024,COMIC_MAX_URLS=2000;
+const COMIC_VIEW_MAX_W=512,COMIC_PANEL_MAX_BYTES=250*1024,COMIC_TOTAL_MAX_BYTES=48*1024*1024;
+const COMIC_DL_CONCURRENCY=10,COMIC_FFMPEG_CONCURRENCY=4;
+/* Multi-batch: COMIC_BATCH_IMG = panel per request model (60, terbukti jalan).
+   COMIC_CLIENT_PANELS = panel yang dikirim balik ke klien untuk ditampilkan
+   (batas TAMPILAN saja supaya respons tidak puluhan MB; narasi tetap dari
+   semua panel yang terbaca). COMIC_BATCH_CONCURRENCY = batch narasi paralel
+   (supaya episode panjang tidak menunggu batch satu per satu). */
+const COMIC_BATCH_IMG=60,COMIC_CLIENT_PANELS=60,COMIC_BATCH_CONCURRENCY=3;
+/* Perkiraan token vision per gambar 512px (gaya OpenAI high-detail: 85 +
+   170×tile 512px; 512×~922 ≈ 2 tile ≈ 425 token). Dipakai HANYA bila
+   provider tidak mengembalikan usage (fallback estTokens) supaya kuota
+   tidak undercharge saat kirim puluhan gambar. */
+const VISION_TOKENS_PER_IMG=450;
+/* Narasi episode penuh butuh jawaban panjang — tanpa max_tokens eksplisit,
+   panjang jawaban ikut default provider (bisa kepotong di tengah cerita).
+   Manhua memakai 8000 token output + timeout 240 dtk; mode lain tidak
+   berubah (maxTok/timeout tidak diisi). MANHUA_SEGMENT_MAX_TOKENS = maks
+   output tiap segmen narasi di multi-batch (satu batch = 60 panel). */
+const MANHUA_MAX_TOKENS=8000,MANHUA_TIMEOUT_MS=240000,MANHUA_SEGMENT_MAX_TOKENS=3000;
 function comicImgUrls(html,base){
   const urls=[],seen=new Set();
   const tagRe=/<img\b[^>]*>/gi;let tm;
-  while((tm=tagRe.exec(html))&&urls.length<60){
+  while((tm=tagRe.exec(html))&&urls.length<COMIC_MAX_URLS){
     const tag=tm[0];
     let src=(tag.match(/data-src\s*=\s*["']([^"']+)["']/i)||[])[1]
           ||(tag.match(/data-url\s*=\s*["']([^"']+)["']/i)||[])[1]
@@ -543,7 +572,7 @@ function comicImgUrls(html,base){
 function webtoonImgUrls(html,base){
   const urls=[],seen=new Set();
   const tagRe=/<img\b[^>]*>/gi;let tm;
-  while((tm=tagRe.exec(html))&&urls.length<60){
+  while((tm=tagRe.exec(html))&&urls.length<COMIC_MAX_URLS){
     const tag=tm[0];
     const cls=(tag.match(/class\s*=\s*["']([^"']*)["']/i)||[])[1]||'';
     if(!/(^|\s)_images(\s|$)/.test(cls))continue;
@@ -579,6 +608,29 @@ function nextEpisodeUrl(pageUrl){
   const sep=last[0].indexOf('/')>=0?'/':'-';
   const url=pageUrl.slice(0,last.index)+pageUrl.slice(last.index).replace(/chapter[-/]\d+/i,'chapter'+sep+n);
   return{url,label:'Chapter '+n};
+}
+/* Kecilkan satu panel via ffmpeg (file temp, bukan pipe stdin — ffmpeg
+   butuh seek saat probe input sehingga pipe:0 menggantung). Lebar maks
+   maxW px (tidak pernah upscale), JPEG q~68 (qscale 7). Kembalikan
+   {mime:'image/jpeg',data:Buffer} atau null bila ffmpeg gagal/tidak ada. */
+let ffmpegWarned=false;
+function comicDownscale(buf,maxW,q){
+  return new Promise((resolve)=>{
+    const tag=crypto.randomBytes(6).toString('hex');
+    const inp=path.join(os.tmpdir(),'mh-in-'+tag),out=path.join(os.tmpdir(),'mh-out-'+tag+'.jpg');
+    try{fs.writeFileSync(inp,buf)}catch(e){return resolve(null)}
+    execFile('ffmpeg',['-v','error','-i',inp,'-vf',"scale='min("+maxW+",iw)':-2",'-q:v',String(q),'-f','image2pipe','-vcodec','mjpeg',out],{timeout:15000},(err)=>{
+      let data=null;
+      try{data=fs.readFileSync(out)}catch(e){}
+      try{fs.unlinkSync(inp)}catch(e){}
+      try{fs.unlinkSync(out)}catch(e){}
+      if(err||!data||!data.length){
+        if(err&&!ffmpegWarned){ffmpegWarned=true;console.log('[manhua] ffmpeg gagal/tidak ada ('+String(err.message||err).slice(0,80)+'), panel dikirim apa adanya bila cukup kecil')}
+        return resolve(null);
+      }
+      resolve({mime:'image/jpeg',data});
+    });
+  });
 }
 async function fetchComicImages(pageUrl){
   let u;try{u=new URL(pageUrl)}catch(e){return{error:'badurl'}}
@@ -617,27 +669,64 @@ async function fetchComicImages(pageUrl){
     if(/password/i.test(html)&&/login|sign[\s-]?in|masuk/i.test(html.slice(0,20000)))return{error:'nologin'};
     return{error:'noimages'};
   }
+  /* Unduh SEMUA panel (tanpa batas jumlah) secara paralel, lalu kecilkan
+     tiap panel via ffmpeg (512px, q68; ulang 384px bila masih >250KB).
+     Urutan panel dipertahankan. Bila ffmpeg tidak ada, panel dipakai apa
+     adanya selama ≤300KB. Total dijaga ≤48MB — PENGAMAN MEMORI saja
+     (~960 panel ukuran tipikal), bukan batas cerita; panel yang melebihi
+     batas tidak ikut, tapi judul/total tetap dilaporkan apa adanya supaya
+     prompt jujur (count<total → "N gambar pertama dari total M"). */
+  const UA='Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36';
+  const raw=new Array(allImgs.length).fill(null);
+  let next=0,collected=0,skippedTiny=0; // skippedTiny = strip kosong/pemisah (<3KB) — bukan panel cerita, tidak dihitung di total
+  await Promise.all(Array.from({length:Math.min(COMIC_DL_CONCURRENCY,allImgs.length)},async()=>{
+    for(;;){
+      const i=next++;if(i>=allImgs.length)break;
+      /* Unduh 1 panel, retry 1x bila fetch gagal (jaringan/CDN flaky) supaya
+         episode panjang tidak kehilangan panel karena satu kegagalan sesaat.
+         Validasi isi (bukan gambar / ukuran tidak valid) TIDAK di-retry. */
+      for(let attempt=0;attempt<2;attempt++){
+        try{
+          const fi=await fetchPublicFollow(allImgs[i],{timeoutMs:8000,headers:{'User-Agent':UA,'Accept':'image/*','Referer':finalUrl}});
+          if(fi.error||!fi.res||!fi.res.ok)continue; // gagal fetch — coba lagi
+          const r=fi.res;
+          const ct=String(r.headers.get('content-type')||'').toLowerCase();
+          const mt=ct.match(/image\/(jpeg|png|webp)/);if(!mt)break; // bukan gambar — jangan retry
+          const ab=await r.arrayBuffer();
+          if(!ab||!ab.byteLength||ab.byteLength>COMIC_IMG_MAX_BYTES)break; // ukuran tidak valid — jangan retry
+          if(ab.byteLength<3072){skippedTiny++;break} // strip kosong/pemisah (<3KB) — bukan panel cerita, jangan hitung di total
+          raw[i]={mime:'image/'+mt[1],data:Buffer.from(ab)};collected++;
+          break; // berhasil
+        }catch(e){continue} // exception — coba lagi
+      }
+    }
+  }));
+  const downloaded=raw.filter(Boolean); // semua panel yang berhasil diunduh, tanpa batas jumlah
+  const scaled=new Array(downloaded.length).fill(null);
+  let di=0;
+  await Promise.all(Array.from({length:Math.min(COMIC_FFMPEG_CONCURRENCY,downloaded.length)},async()=>{
+    for(;;){
+      const i=di++;if(i>=downloaded.length)break;
+      const orig=downloaded[i];
+      let best=await comicDownscale(orig.data,COMIC_VIEW_MAX_W,7);
+      if(best&&best.data.length>COMIC_PANEL_MAX_BYTES){
+        const smaller=await comicDownscale(orig.data,384,9);
+        if(smaller&&smaller.data.length<best.data.length)best=smaller;
+      }
+      if(!best){if(orig.data.length<=300*1024)best={mime:orig.mime,data:orig.data};else continue}
+      scaled[i]=best;
+    }
+  }));
   const images=[];
-  let tried=0;
-  for(const src of allImgs){
-    if(images.length>=COMIC_MAX_IMG||tried>=20)break;
-    tried++;
-    try{
-      const fi=await fetchPublicFollow(src,{timeoutMs:8000,headers:{'User-Agent':'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36','Accept':'image/*','Referer':finalUrl}});
-      if(fi.error)continue;
-      const r=fi.res;
-      if(!r.ok)continue;
-      const ct=String(r.headers.get('content-type')||'').toLowerCase();
-      const mt=ct.match(/image\/(jpeg|png|webp)/);
-      if(!mt)continue;
-      const ab=await r.arrayBuffer();
-      if(!ab||!ab.byteLength||ab.byteLength>COMIC_IMG_MAX_BYTES)continue;
-      if(ab.byteLength<3072)continue; // lewati ikon/logo kecil (<3KB) — bukan panel komik
-      images.push({mime:'image/'+mt[1],data:Buffer.from(ab).toString('base64')});
-    }catch(e){continue}
+  let totalBytes=0;
+  for(const im of scaled){
+    if(!im)continue;
+    if(images.length&&totalBytes+im.data.length>COMIC_TOTAL_MAX_BYTES)break;
+    images.push({mime:im.mime,data:im.data.toString('base64')});
+    totalBytes+=im.data.length;
   }
   if(!images.length)return{error:'noimages'};
-  return{title:title.trim().slice(0,200),images,total:allImgs.length,pageText};
+  return{title:title.trim().slice(0,200),images,total:allImgs.length-skippedTiny,pageText};
 }
 /* Deteksi bahasa pesan terakhir pengguna (id/en) untuk aturan bahasa jawaban.
    Hitung kata penanda Indonesia vs Inggris; seri/kosong = Indonesia (default). */
@@ -657,7 +746,177 @@ function manhuaPrompt(ctx){
     if(ctx.error==='nolink')return base+'\nPengguna belum mengirim tautan komik. Minta mereka mengirim tautan (link) halaman komik/manhua yang bisa dibuka tanpa login — contohnya tautan chapter dari situs baca komik. Setelah ada tautannya, kamu akan menceritakan kisahnya sebagai cerita yang mengalir.';
     return base+'\nTautan yang dikirim TIDAK BISA DIBUKA ('+(ctx.error==='blocked'?'situsnya memblokir akses otomatis':ctx.error==='nologin'?'halaman itu butuh login':ctx.error==='noimages'?'tidak ada panel komik yang bisa dibaca di halaman itu':'halaman tidak ditemukan atau tidak bisa dijangkau — kemungkinan tautannya salah (misalnya ada angka/nomor yang salah ketik)')+'). Katakan dengan jujur bahwa tautan itu tidak bisa dibuka, JANGAN mengarang isi ceritanya, dan minta pengguna memeriksa kembali tautannya lalu mengirim tautan lain yang bisa dibuka tanpa login.';
   }
-  return base+'\nDi bawah ini ada '+ctx.count+' gambar pertama dari '+(ctx.title?('halaman "'+ctx.title+'"'):('komik yang dikirim'))+(ctx.total>ctx.count?(' (total '+ctx.total+' gambar di halaman itu, tapi kamu hanya bisa membaca '+ctx.count+' gambar pertama)'):'')+(ctx.pageText?('\n\nTeks di halaman web itu (judul, sinopsis, info episode — baca juga ini, bukan cuma gambarnya):\n'+ctx.pageText):'')+'. Ceritakan kisahnya secara berurutan dan mengalir: apa yang terjadi, siapa karakternya, dan dialog pentingnya — tanpa pernah menyebut-nyebut panel. Pakai teks halaman di atas untuk melengkapi konteks (nama tokoh, latar, sinopsis) bila gambarnya kurang jelas. Jangan mengarang isi yang tidak kamu lihat — kalau ada bagian yang tidak jelas, katakan terus terang. '+(ctx.hasNext?'Akhiri dengan satu kalimat singkat yang menanyakan apakah pengguna mau lanjut ke EPISODE BERIKUTNYA (episode selanjutnya — contoh: "Mau lanjut ke Episode 2?").':'Akhiri dengan tawaran untuk melanjutkan kalau pengguna mengirim tautan chapter berikutnya.');
+  const allRead=ctx.total<=ctx.count;
+  return base+'\nDi bawah ini ada '+(allRead?('SEMUA '+ctx.count+' gambar dari '):(ctx.count+' gambar pertama dari '))+(ctx.title?('halaman "'+ctx.title+'"'):('komik yang dikirim'))+(!allRead?(' (total '+ctx.total+' gambar di halaman itu, tapi kamu hanya bisa membaca '+ctx.count+' gambar pertama)'):'')+(ctx.pageText?('\n\nTeks di halaman web itu (judul, sinopsis, info episode — baca juga ini, bukan cuma gambarnya):\n'+ctx.pageText):'')+'. Ceritakan kisah SELURUH episode ini secara berurutan dan mengalir DARI AWAL SAMPAI AKHIR — jangan berhenti di pembuka saja: apa yang terjadi dari awal sampai akhir episode, siapa karakternya, dan dialog pentingnya — tanpa pernah menyebut-nyebut panel. Ceritanya harus LENGKAP dan selesai sampai akhir episode, bukan terpotong di tengah. Pakai teks halaman di atas untuk melengkapi konteks (nama tokoh, latar, sinopsis) bila gambarnya kurang jelas. Jangan mengarang isi yang tidak kamu lihat — kalau ada bagian yang tidak jelas, katakan terus terang. '+(ctx.hasNext?'Akhiri dengan satu kalimat singkat yang menanyakan apakah pengguna mau lanjut ke EPISODE BERIKUTNYA (episode selanjutnya — contoh: "Mau lanjut ke Episode 2?").':'Akhiri dengan tawaran untuk melanjutkan kalau pengguna mengirim tautan chapter berikutnya.');
+}
+/* Multi-batch: episode panjang (di atas COMIC_BATCH_IMG panel) dibaca per
+   batch, tiap batch dinarasikan jadi satu segmen cerita, lalu semua segmen
+   digabung jadi SATU narasi utuh (manhuaStitchPrompt). Segmen TIDAK BOLEH
+   diberi pembuka/penutup sendiri ("Bagian ini menceritakan..." /
+   "Di bagian ini...") dan TIDAK BOLEH mengakhiri episode — segmen hanyalah
+   potongan cerita yang mengalir, supaya hasil gabungannya terbaca sebagai
+   satu cerita utuh, bukan kumpulan ringkasan per-batch. */
+function manhuaSegmentPrompt(ctx,partIdx,partCount,lang){
+  const en=lang==='en';
+  const base=en?'[MANHUA/COMIC AGENT — STORY SEGMENT]\nYou are the Arkael AI Manhua/Comic Agent. Your task: narrate this PART of a comic/manhua episode as a FLOWING story, like a storyteller — not a panel-by-panel description. NEVER write labels like "Panel 1", "Panel 2" or similar, and NEVER discuss the images one by one ("in the first panel...", "the next panel shows..."). The panels are only story material; what you write is the story flow itself. Answer in the user\'s language (English here), in a flowing, pleasant storytelling style.'
+    :'[AGEN MANHUA/KOMIK — SEGMEN CERITA]\nKamu adalah Agen Manhua/Komik Arkael AI. Tugasmu: menceritakan BAGIAN ini dari sebuah episode komik/manhua sebagai CERITA YANG MENGALIR, seperti pendongeng — bukan uraian per panel. DILARANG menulis label "Panel 1", "Panel 2" atau sejenisnya, dan DILARANG membahas gambar satu per satu ("di panel pertama...", "panel berikutnya menunjukkan..."). Gambar panel hanya bahan cerita; yang kamu tulis adalah alur ceritanya saja. Jawab dalam bahasa yang dipakai pengguna (Bahasa Indonesia di sini), dengan gaya bercerita yang mengalir dan enak dibaca.';
+  const range='Bagian '+(partIdx+1)+' dari '+partCount+' episode yang sama ('+ctx.count+' gambar di bagian ini'+(ctx.total>ctx.count?(', dari total '+ctx.total+' gambar episode itu'):'')+')';
+  const rangeEn='Part '+(partIdx+1)+' of '+partCount+' of the same episode ('+ctx.count+' images in this part'+(ctx.total>ctx.count?(', out of '+ctx.total+' images in the whole episode'):'')+')';
+  const rules=en
+    ?'\n\n'+rangeEn+(ctx.title?(' from "'+ctx.title+'"'):'')+'. Narrate ONLY this part of the story, in order, flowing — what happens in this part, who the characters are, and the important dialogue — without ever mentioning panels. Do NOT open with an introduction ("This part tells...") and do NOT close with a conclusion or a question about the next episode — this is only the middle of the story, it must read as a plain continuation. Do not invent anything you did not see; if something is unclear, say so honestly.'
+    :'\n\n'+range+(ctx.title?(' dari "'+ctx.title+'"'):'')+'. Ceritakan HANYA bagian ini dari cerita, secara berurutan dan mengalir — apa yang terjadi di bagian ini, siapa karakternya, dan dialog pentingnya — tanpa pernah menyebut-nyebut panel. JANGAN dibuka dengan pengantar ("Bagian ini menceritakan...") dan JANGAN ditutup dengan kesimpulan atau pertanyaan soal episode berikutnya — ini hanya bagian tengah cerita, harus terbaca sebagai kelanjutan biasa. Jangan mengarang isi yang tidak kamu lihat — kalau ada bagian yang tidak jelas, katakan terus terang.';
+  const pageEn=(partIdx===0&&ctx.pageText)?('\n\nPage text for context (title, synopsis, episode info — use it to complete names, setting and synopsis when the images are unclear):\n'+ctx.pageText):'';
+  const pageId=(partIdx===0&&ctx.pageText)?('\n\nTeks di halaman web itu untuk konteks (judul, sinopsis, info episode — pakai untuk melengkapi nama tokoh, latar, dan sinopsis bila gambarnya kurang jelas):\n'+ctx.pageText):'';
+  return base+rules+(en?pageEn:pageId);
+}
+/* Gabung segmen-segmen narasi (satu episode yang sama) jadi SATU narasi utuh.
+   Segmen sudah berupa cerita mengalir; tugas stitch hanya menyambungnya
+   dengan rapi — hapus pengulangan, jaga kesinambungan alur dan nama tokoh,
+   dan pastikan cerita selesai sampai akhir episode. Klaim jumlah jujur:
+   bila semua panel episode terbaca → "SEMUA N gambar"; bila ada yang
+   terlewat (batas memori / batch gagal) → sebut jujur berapa yang terbaca. */
+function manhuaStitchPrompt(ctx,segmentsText,failedParts,lang){
+  const en=lang==='en';
+  const allRead=ctx.total<=ctx.count;
+  const head=en?'[MANHUA/COMIC AGENT — COMBINE INTO ONE STORY]\nYou are the Arkael AI Manhua/Comic Agent. Below are story segments from ONE AND THE SAME comic/manhua episode, already narrated part by part in order. Combine them into ONE SINGLE flowing narration covering the WHOLE episode from START TO FINISH — like a storyteller, not a panel-by-panel description. NEVER write labels like "Panel 1", "Panel 2" or similar, and NEVER discuss the images one by one. Remove repetitions between segments, keep the plot and character names consistent, and make sure the story is COMPLETE and finishes at the end of the episode, not cut off in the middle. Answer in the user\'s language (English here), in a flowing, pleasant storytelling style.'
+    :'[AGEN MANHUA/KOMIK — GABUNG JADI SATU CERITA]\nKamu adalah Agen Manhua/Komik Arkael AI. Di bawah ini ada segmen-segmen cerita dari SATU episode komik/manhua yang sama, sudah diceritakan per bagian secara berurutan. Gabungkan semuanya menjadi SATU narasi utuh yang mengalir dan mencakup SELURUH episode DARI AWAL SAMPAI AKHIR — seperti pendongeng, bukan uraian per panel. DILARANG menulis label "Panel 1", "Panel 2" atau sejenisnya, dan DILARANG membahas gambar satu per satu. Hapus pengulangan antar segmen, jaga kesinambungan alur dan nama tokoh, dan pastikan ceritanya LENGKAP dan selesai sampai akhir episode, bukan terpotong di tengah. Jawab dalam bahasa yang dipakai pengguna (Bahasa Indonesia di sini), dengan gaya bercerita yang mengalir dan enak dibaca.';
+  const claim=en
+    ?'\n\nThe segments below come from '+(allRead?('ALL '+ctx.count+' images of '):(ctx.count+' images (the first '+ctx.count+' of '+ctx.total+' images) of '))+(ctx.title?('the episode "'+ctx.title+'"'):'this episode')+'.'
+    :'\n\nSegmen di bawah ini berasal dari '+(allRead?('SEMUA '+ctx.count+' gambar '):(ctx.count+' gambar (gambar pertama dari total '+ctx.total+' gambar) '))+(ctx.title?('episode "'+ctx.title+'"'):'episode ini')+'.';
+  const fail=en
+    ?(failedParts.length?('\n\nHonest note: part(s) '+failedParts.join(', ')+' could not be read, so there is a gap in the story there. In the narration, say honestly and briefly that that part was skipped — do not invent what happened there, just bridge from the previous part to the next.'):'')
+    :(failedParts.length?('\n\nCatatan jujur: bagian '+failedParts.join(', ')+' tidak berhasil dibaca, jadi ada celah di cerita pada bagian itu. Di narasi, katakan dengan jujur dan singkat bahwa bagian itu terlewat — jangan mengarang apa yang terjadi di sana, cukup sambungkan dari bagian sebelumnya ke bagian berikutnya.'):'');
+  const tail=en
+    ?(ctx.hasNext?'\n\nEnd with one short sentence asking whether the user wants to continue to the NEXT EPISODE (for example: "Want to continue to Episode 2?").':'\n\nEnd with an offer to continue if the user sends the link to the next chapter.')
+    :(ctx.hasNext?'\n\nAkhiri dengan satu kalimat singkat yang menanyakan apakah pengguna mau lanjut ke EPISODE BERIKUTNYA (contoh: "Mau lanjut ke Episode 2?").':'\n\nAkhiri dengan tawaran untuk melanjutkan kalau pengguna mengirim tautan chapter berikutnya.');
+  return head+claim+fail+tail+'\n\n--- SEGMEN CERITA (berurutan) ---\n'+segmentsText;
+}
+/* Panggilan model untuk Manhua multi-batch (segmen + gabung): jalur SAMA seperti
+   /v1 — gratis = rantai gratis (aiRouterFree), Pro/dev = AtmoRouter dulu lalu
+   rantai lama (aiRouter). route = {free:boolean, atmoId:string|null}.
+   Kembalikan {text, usage, via, model}. */
+const manhuaCallText=async(callPrompt,callImgs,callMsgs,maxTok,timeoutMs,route)=>{
+  if(route.free){
+    const r=await aiRouterFree(callPrompt,false,callImgs,callMsgs,maxTok,timeoutMs);
+    return{text:r.text,usage:r.usage,via:r.via,model:r.model};
+  }
+  if(route.atmoId){
+    try{
+      const o=await aiOAFull(ATMO_BASE(),atmoKey(),route.atmoId,callPrompt,callMsgs,maxTok,timeoutMs);
+      return{text:o.text,usage:o.usage,via:'atmo',model:route.atmoId};
+    }catch(e){console.log('[manhua] atmo gagal, fallback rantai lama: '+String(e.message).slice(0,100))}
+  }
+  const r=await aiRouter(callPrompt,false,callImgs,callMsgs,maxTok,timeoutMs);
+  return{text:r.text,usage:r.usage,via:r.via,model:r.model};
+};
+/* Streaming untuk stitch akhir (satu-satunya panggilan multi-batch yang
+   di-stream ke klien). Fallback Atmo→rantai lama hanya bila belum ada chunk
+   terkirim (kalau sudah ada chunk, lempar supaya jawaban tidak dobel). */
+const manhuaCallStream=async(callPrompt,callImgs,callMsgs,onDelta,maxTok,timeoutMs,route)=>{
+  let sent=false;
+  const wrap=(d,v,m)=>{sent=true;onDelta(d,v,m)};
+  if(route.free){
+    const r=await aiRouterFreeStream(callPrompt,callImgs,callMsgs,wrap,maxTok,timeoutMs);
+    return{text:r.text,usage:r.usage,via:r.via,model:r.model};
+  }
+  if(route.atmoId){
+    try{
+      const o=await aiOAStream(ATMO_BASE(),atmoKey(),route.atmoId,callPrompt,callMsgs,d=>wrap(d,'atmo',route.atmoId),maxTok,timeoutMs);
+      return{text:o.text,usage:o.usage,via:'atmo',model:route.atmoId};
+    }catch(e){if(sent)throw e;console.log('[manhua] atmo stream gagal, fallback rantai lama: '+String(e.message).slice(0,100))}
+  }
+  const r=await aiRouterStream(callPrompt,callImgs,callMsgs,wrap,maxTok,timeoutMs);
+  return{text:r.text,usage:r.usage,via:r.via,model:r.model};
+};
+/* Perkiraan usage bila provider tidak mengembalikan usage (fallback):
+   prompt chars/4 + 450 token per gambar (VISION_TOKENS_PER_IMG) untuk input,
+   completion chars/4 untuk output. Dipakai supaya kuota tidak undercharge
+   saat multi-batch mengirim puluhan/ratusan gambar. */
+const manhuaEstUsage=(callPrompt,callImgs,callText)=>{
+  const pt=Math.max(1,Math.ceil(String(callPrompt||'').length/4))+((callImgs||[]).length*VISION_TOKENS_PER_IMG);
+  const ct=Math.max(1,Math.ceil(String(callText||'').length/4));
+  return{prompt_tokens:pt,completion_tokens:ct,total_tokens:pt+ct};
+};
+/* Orkestrator multi-batch Manhua: baca SEMUA panel episode (berapa pun
+   jumlahnya) lalu gabungkan jadi SATU narasi utuh.
+   - panels.length <= COMIC_BATCH_IMG → return null (pemanggil pakai jalur
+     request-tunggal yang sudah ada; tidak ada biaya tambahan).
+   - Lebih dari itu: potong jadi batch 60 panel, narasikan tiap batch secara
+     paralel (maks COMIC_BATCH_CONCURRENCY), lalu gabungkan semua segmen
+     lewat satu panggilan stitch. Stitch di-stream ke klien bila opts.stream.
+   - Batch yang gagal (setelah 1x retry) tidak menggagalkan semuanya: segmen
+     itu dicatat di failedParts dan stitch diminta menjembatani celahnya
+     dengan jujur.
+   - Kembalikan {text, usage, via, model, extraUsage, batches, failedParts}.
+     usage = usage panggilan stitch (dipakai sebagai usage utama jawaban);
+     extraUsage = total usage semua batch (ditambahkan ke tagihan supaya
+     kuota tidak undercharge). Bila provider tidak memberi usage, keduanya
+     diisi perkiraan manhuaEstUsage.
+   - route = {free, atmoId}; lang = 'id'|'en' (aturan bahasa jawaban);
+     opts = {stream:boolean, onDelta:function} (onDelta untuk stitch).
+   - userText = pesan asli pengguna tanpa link (mis. permintaan gaya cerita)
+     — disisipkan ke stitch supaya permintaan khusus tetap dipenuhi. */
+async function manhuaNarrateAll(panels,ctx,userText,lang,route,opts){
+  const list=Array.isArray(panels)?panels:[];
+  if(list.length<=COMIC_BATCH_IMG)return null;
+  const batches=[];
+  for(let i=0;i<list.length;i+=COMIC_BATCH_IMG)batches.push(list.slice(i,i+COMIC_BATCH_IMG));
+  const segments=new Array(batches.length).fill(null);
+  const failedParts=[];
+  const extraUsage={prompt_tokens:0,completion_tokens:0,total_tokens:0};
+  const addUsage=(u,callPrompt,callImgs,callText)=>{
+    const x=u||manhuaEstUsage(callPrompt,callImgs,callText);
+    extraUsage.prompt_tokens+=x.prompt_tokens||0;
+    extraUsage.completion_tokens+=x.completion_tokens||0;
+    extraUsage.total_tokens+=x.total_tokens||0;
+  };
+  /* Narasikan tiap batch (paralel, maks COMIC_BATCH_CONCURRENCY). */
+  let bi=0;
+  const runBatch=async(idx)=>{
+    const batch=batches[idx];
+    const segCtx={ok:true,title:ctx.title,count:batch.length,total:ctx.total,pageText:ctx.pageText||'',hasNext:false};
+    const segPrompt=manhuaSegmentPrompt(segCtx,idx,batches.length,lang);
+    const segMsgs=[{role:'user',content:[{type:'text',text:segPrompt}].concat(batch.map(im=>({type:'image_url',image_url:{url:'data:'+im.mime+';base64,'+im.data}})))}];
+    for(let attempt=0;attempt<2;attempt++){
+      try{
+        const r=await manhuaCallText(segPrompt,batch,segMsgs,MANHUA_SEGMENT_MAX_TOKENS,MANHUA_TIMEOUT_MS,route);
+        if(!r.text||!String(r.text).trim())throw new Error('Router: jawaban kosong');
+        segments[idx]=String(r.text).trim();
+        addUsage(r.usage,segPrompt,batch,segments[idx]);
+        return;
+      }catch(e){
+        console.log('[manhua] batch '+(idx+1)+'/'+batches.length+' gagal (percobaan '+(attempt+1)+'): '+String(e.message||e).slice(0,100));
+        if(attempt===0)continue;
+      }
+    }
+    failedParts.push('bagian '+(idx+1)+' (panel '+(idx*COMIC_BATCH_IMG+1)+'-'+(idx*COMIC_BATCH_IMG+batch.length)+')');
+  };
+  await Promise.all(Array.from({length:Math.min(COMIC_BATCH_CONCURRENCY,batches.length)},async()=>{
+    for(;;){const idx=bi++;if(idx>=batches.length)break;await runBatch(idx)}
+  }));
+  const gotSegments=segments.map((s,i)=>s===null?null:'[Segmen '+(i+1)+']\n'+s).filter(Boolean);
+  if(!gotSegments.length)throw new Error('Semua batch narasi Manhua gagal. Coba lagi sebentar.');
+  const stitchCtx={ok:true,title:ctx.title,count:list.length,total:ctx.total,pageText:'',hasNext:!!ctx.hasNext};
+  let stitchPrompt=manhuaStitchPrompt(stitchCtx,gotSegments.join('\n\n'),failedParts,lang);
+  if(userText&&String(userText).trim())stitchPrompt+='\n\nPermintaan pengguna untuk narasi ini: '+String(userText).trim();
+  let stitch;
+  for(let attempt=0;attempt<2;attempt++){
+    try{
+      if(opts&&opts.stream&&typeof opts.onDelta==='function'){
+        stitch=await manhuaCallStream(stitchPrompt,null,null,opts.onDelta,MANHUA_MAX_TOKENS,MANHUA_TIMEOUT_MS,route);
+      }else{
+        stitch=await manhuaCallText(stitchPrompt,null,null,MANHUA_MAX_TOKENS,MANHUA_TIMEOUT_MS,route);
+      }
+      if(!stitch.text||!String(stitch.text).trim())throw new Error('Router: jawaban kosong');
+      break;
+    }catch(e){
+      console.log('[manhua] stitch gagal (percobaan '+(attempt+1)+'): '+String(e.message||e).slice(0,100));
+      if(attempt===0)continue;
+      throw e;
+    }
+  }
+  const stitchUsage=stitch.usage||manhuaEstUsage(stitchPrompt,null,stitch.text);
+  return{text:String(stitch.text).trim(),usage:stitchUsage,via:stitch.via,model:stitch.model,extraUsage,batches:batches.length,failedParts};
 }
 /*===== AGEN TRENDING ANIME/FILM =====
   Ambil daftar judul yang lagi ramai dari sumber publik (tanpa login):
@@ -748,26 +1007,39 @@ app.post('/v1/chat/completions',async(q,r)=>{try{
  }
  let prompt=msgs.map(m=>(m.role==='system'?'[system] ':'')+msgText(m)).join('\n');
  const modeName=String(body.mode||'').toLowerCase();
+ const mTok=modeName==='manhua'?MANHUA_MAX_TOKENS:0,mTO=modeName==='manhua'?MANHUA_TIMEOUT_MS:0; // Manhua: jawaban panjang (8000 token) + timeout 240 dtk supaya cerita selesai; mode lain 0 = perilaku lama
  const imgs=msgImgs(msgs);
+ const userImgCount=imgs.list.length; // lampiran gambar user (maks 4) — panel Manhua punya batas sendiri (COMIC_BATCH_IMG per request, multi-batch bila lebih)
  /* Browsing: bila pesan user terakhir berisi tautan, ambil isi halamannya
     sebagai konteks (best-effort — gagal fetch tidak menggagalkan chat).
     Agen Manhua mengganti fetch teks dengan unduh panel komik (gambar). */
  const lastUserMsg=[...msgs].reverse().find(m=>m.role==='user');
  const linkUrl=lastUserMsg?firstUrlIn(msgText(lastUserMsg)):null;
- let manhuaPanels=null; // panel komik yang berhasil diunduh (dikirim balik ke klien web)
+ let manhuaPanels=null; // panel komik yang berhasil diunduh (dikirim balik ke klien web, maks COMIC_CLIENT_PANELS — batas tampilan saja)
  let manhuaNext=null; // episode/chapter berikutnya (tombol Lanjut di klien)
+ let manhuaMulti=null; // multi-batch (episode >60 panel): {panels, ctx, userText, lang} — narasi lewat manhuaNarrateAll
+ let manhuaExtraUsage=null; // usage semua batch (ditambah ke tagihan) — diisi manhuaNarrateAll
  if(modeName==='manhua'){
    let manhuaCtx;
    if(linkUrl){
      manhuaNext=nextEpisodeUrl(linkUrl);
      const comic=await fetchComicImages(linkUrl);
      if(comic&&comic.images&&comic.images.length){
-       comic.images.forEach(im=>{if(imgs.list.length<4)imgs.list.push(im)});
-       manhuaPanels=comic.images;
+       manhuaPanels=comic.images.slice(0,COMIC_CLIENT_PANELS);
        manhuaCtx={ok:true,title:comic.title,count:comic.images.length,total:comic.total,pageText:comic.pageText||'',hasNext:!!manhuaNext};
-     } else { manhuaCtx={ok:false,error:comic?comic.error:'fetch'}; manhuaNext=null; /* episode ini gagal dibaca → jangan tawarkan lanjut */ }
-   } else manhuaCtx={ok:false,error:'nolink'};
-   prompt=manhuaPrompt(manhuaCtx)+'\n\n'+prompt;
+       if(comic.images.length>COMIC_BATCH_IMG){
+         /* Episode panjang: narasi multi-batch (manhuaNarrateAll). Panel TIDAK
+            dimasukkan ke imgs.list — satu request model tidak muat. userText =
+            pesan asli pengguna tanpa link (untuk stitch). */
+         const mLang=detectUserLang(lastUserMsg?msgText(lastUserMsg):'');
+         const userText=String(lastUserMsg?msgText(lastUserMsg):'').replace(/https?:\/\/\S+/gi,' ').trim();
+         manhuaMulti={panels:comic.images,ctx:manhuaCtx,userText,lang:mLang};
+       } else {
+         comic.images.forEach(im=>imgs.list.push(im)); // episode pendek (≤60 panel): satu request, panel ikut imgs.list
+         prompt=manhuaPrompt(manhuaCtx)+'\n\n'+prompt;
+       }
+     } else { manhuaCtx={ok:false,error:comic?comic.error:'fetch'}; manhuaNext=null; /* episode ini gagal dibaca → jangan tawarkan lanjut */ prompt=manhuaPrompt(manhuaCtx)+'\n\n'+prompt; }
+   } else { manhuaCtx={ok:false,error:'nolink'}; prompt=manhuaPrompt(manhuaCtx)+'\n\n'+prompt; }
  } else if(linkUrl){
    const link=await fetchLinkText(linkUrl);
    if(link)prompt+='\n\n[Konten dari '+link.url+']:\n'+link.text;
@@ -779,7 +1051,7 @@ app.post('/v1/chat/completions',async(q,r)=>{try{
    prompt=trendingPrompt(wibStamp(),tdata)+'\n\n'+prompt;
  }
  if(imgs.bad)return r.status(400).json({error:{message:'Gambar lampiran tidak valid. Kirim JPG/PNG/WebP sebagai gambar (bukan tautan).',type:'invalid_request'}});
- if(imgs.list.length>4)return r.status(400).json({error:{message:'Maksimal 4 gambar per pesan.',type:'invalid_request'}});
+ if(userImgCount>4)return r.status(400).json({error:{message:'Maksimal 4 gambar per pesan.',type:'invalid_request'}});
  /* Bahasa jawaban ikut bahasa pesan terakhir pengguna (deteksi server-side,
     disuntik sebagai aturan eksplisit di atas supaya model tidak default ke
     Bahasa Indonesia saat pengguna menulis Inggris/bahasa lain). */
@@ -805,10 +1077,16 @@ app.post('/v1/chat/completions',async(q,r)=>{try{
       Bila gagal SETELAH ada chunk, kirim event error SSE lalu [DONE]. */
    const sseId='arkael-'+id(),sseCreated=Math.floor(Date.now()/1000);
    let sentAny=false,streamVia=null,streamUsage=null,streamText='';
-   const setSseHeaders=()=>{r.set('Content-Type','text/event-stream');r.set('Cache-Control','no-cache');r.set('Connection','keep-alive');r.set('X-Accel-Buffering','no');if(streamVia)r.set('X-Arkael-Via',streamVia);r.set('X-Arkael-Model',usedModel);if(tradeMode)r.set('X-Arkael-Trade','1');if(codingMode)r.set('X-Arkael-Mode','coding');if(makalahMode)r.set('X-Arkael-Mode','makalah');if(agamaMode)r.set('X-Arkael-Mode','agama');if(modeName==='manhua')r.set('X-Arkael-Mode','manhua');if(modeName==='trending')r.set('X-Arkael-Mode','trending');if(pro)r.set('X-Arkael-Pro','1')};
+   let sseHeadersSent=false; // idempotent: multi-batch memanggilnya lebih awal untuk keep-alive
+   const setSseHeaders=()=>{if(sseHeadersSent)return;sseHeadersSent=true;r.set('Content-Type','text/event-stream');r.set('Cache-Control','no-cache');r.set('Connection','keep-alive');r.set('X-Accel-Buffering','no');if(streamVia)r.set('X-Arkael-Via',streamVia);r.set('X-Arkael-Model',usedModel);if(tradeMode)r.set('X-Arkael-Trade','1');if(codingMode)r.set('X-Arkael-Mode','coding');if(makalahMode)r.set('X-Arkael-Mode','makalah');if(agamaMode)r.set('X-Arkael-Mode','agama');if(modeName==='manhua')r.set('X-Arkael-Mode','manhua');if(modeName==='trending')r.set('X-Arkael-Mode','trending');if(pro)r.set('X-Arkael-Pro','1')};
    const onDelta=(d,v,m)=>{if(!d)return;if(v)streamVia=v;if(m)usedModel=m;if(!sentAny){setSseHeaders();sentAny=true}streamText+=d;r.write('data: '+JSON.stringify({id:sseId,object:'chat.completion.chunk',created:sseCreated,model,choices:[{index:0,delta:{role:'assistant',content:d},finish_reason:null}]})+'\n\n')};
    const finishStream=()=>{
-     const pt=streamUsage?streamUsage.prompt_tokens:Math.ceil(prompt.length/4),tok=streamUsage&&streamUsage.total_tokens?streamUsage.total_tokens:estTokens(prompt,streamText),ct=streamUsage?streamUsage.completion_tokens:Math.max(0,tok-pt);
+     const imgTok=imgs.list.length*VISION_TOKENS_PER_IMG;
+     let pt=streamUsage?streamUsage.prompt_tokens:Math.ceil(prompt.length/4)+imgTok;
+     let tok=streamUsage&&streamUsage.total_tokens?streamUsage.total_tokens:estTokens(prompt,streamText)+imgTok;
+     let ct=streamUsage?streamUsage.completion_tokens:Math.max(0,tok-pt);
+     /* Multi-batch: tambah usage semua batch (gambar+segmen) supaya kuota tidak undercharge. */
+     if(manhuaExtraUsage){pt+=(manhuaExtraUsage.prompt_tokens||0);ct+=(manhuaExtraUsage.completion_tokens||0);tok+=(manhuaExtraUsage.total_tokens||0)}
      if(free){freeTokCharge(free.ip,free.did,tok)}
      if(pro&&pro.ai&&app.locals.aiCharge){app.locals.aiCharge(auth,model,tok)}
      if(!sentAny)setSseHeaders();
@@ -822,11 +1100,27 @@ app.post('/v1/chat/completions',async(q,r)=>{try{
      r.write('data: [DONE]\n\n');r.end();
    };
    try{
-     if(free){const resS=await aiRouterFreeStream(prompt,imgs.list.length?imgs.list:null,upMsgs,onDelta);streamUsage=resS.usage}
+     if(manhuaMulti){
+       /* Episode panjang: narasi multi-batch, stitch di-stream ke klien.
+          Keep-alive SSE (komentar ": ping") selama fase batch — tanpa ini
+          koneksi yang diam selagi model membaca puluhan/ratusan panel bisa
+          ditutup proxy (>100 dtk). Klien mengabaikan baris komentar SSE. */
+       setSseHeaders();
+       const keepAlive=setInterval(()=>{try{r.write(': ping\n\n')}catch(e){}},25000);
+       try{
+         const route={free:!!free,atmoId:(atmoKey()&&atmoId)?atmoId:null};
+         const resM=await manhuaNarrateAll(manhuaMulti.panels,manhuaMulti.ctx,manhuaMulti.userText,manhuaMulti.lang,route,{stream:true,onDelta});
+         if(!resM)throw new Error('Manhua multi-batch: tidak ada hasil');
+         streamUsage=resM.usage;if(resM.via)streamVia=resM.via;if(resM.model)usedModel=resM.model;
+         manhuaExtraUsage=resM.extraUsage;
+         console.log('[manhua] multi-batch selesai: '+resM.batches+' batch, '+manhuaMulti.panels.length+' panel'+(resM.failedParts.length?', gagal: '+resM.failedParts.join('; '):''));
+       }finally{clearInterval(keepAlive)}
+     }
+     else if(free){const resS=await aiRouterFreeStream(prompt,imgs.list.length?imgs.list:null,upMsgs,onDelta,mTok,mTO);streamUsage=resS.usage}
      else{
        let streamed=false;
-       if(atmoKey()&&atmoId){try{const o=await aiOAStream(ATMO_BASE(),atmoKey(),atmoId,prompt,upMsgs,d=>onDelta(d,'atmo',atmoId));streamUsage=o.usage;streamed=true}catch(e){console.log('[arkaelrouter] atmo stream gagal, fallback rantai lama: '+String(e.message).slice(0,100));if(sentAny)throw e}}
-       if(!streamed){const resS=await aiRouterStream(prompt,imgs.list.length?imgs.list:null,upMsgs,onDelta);streamUsage=resS.usage}
+       if(atmoKey()&&atmoId){try{const o=await aiOAStream(ATMO_BASE(),atmoKey(),atmoId,prompt,upMsgs,d=>onDelta(d,'atmo',atmoId),mTok,mTO);streamUsage=o.usage;streamed=true}catch(e){console.log('[arkaelrouter] atmo stream gagal, fallback rantai lama: '+String(e.message).slice(0,100));if(sentAny)throw e}}
+       if(!streamed){const resS=await aiRouterStream(prompt,imgs.list.length?imgs.list:null,upMsgs,onDelta,mTok,mTO);streamUsage=resS.usage}
      }
      if(!streamText)throw new Error('Router: jawaban kosong');
      finishStream();
@@ -834,9 +1128,16 @@ app.post('/v1/chat/completions',async(q,r)=>{try{
      if(sentAny){
        try{r.write('data: '+JSON.stringify({error:{message:String(e.message||e).slice(0,300),type:'router_error'}})+'\n\n')}catch(_){}
        try{r.write('data: [DONE]\n\n');r.end()}catch(_){}
+     }else if(manhuaMulti){
+       /* Multi-batch gagal sebelum ada chunk: JANGAN fallback ke jalur biasa
+          (upMsgs tidak berisi panel — model akan mengarang tanpa gambar). */
+       const m2=String(e.message||e);
+       console.log('[arkaelrouter] manhua multi-batch gagal total: '+m2.slice(0,120));
+       if(sseHeadersSent){try{r.write('data: '+JSON.stringify({error:{message:m2.slice(0,300),type:'router_error'}})+'\n\n')}catch(_){}try{r.write('data: [DONE]\n\n');r.end()}catch(_){}}
+       else return r.status(500).json({error:{message:m2.slice(0,300),type:'router_error'}});
      }else{
        try{
-         const res2=free?await aiRouterFree(prompt,false,imgs.list.length?imgs.list:null,upMsgs):await aiRouter(prompt,false,imgs.list.length?imgs.list:null,upMsgs);
+         const res2=free?await aiRouterFree(prompt,false,imgs.list.length?imgs.list:null,upMsgs,mTok,mTO):await aiRouter(prompt,false,imgs.list.length?imgs.list:null,upMsgs,mTok,mTO);
          streamVia=res2.via;streamUsage=res2.usage;if(res2.model)usedModel=res2.model;
          emitSliced(res2.text,d=>onDelta(d,streamVia,usedModel));
          if(!streamText)throw new Error('Router: jawaban kosong');
@@ -850,11 +1151,26 @@ app.post('/v1/chat/completions',async(q,r)=>{try{
    }
    return;
  }
- if(free){/*GRATIS (tanpa kunci / ARKAEL-GRATIS): OpenRouter gratis dulu — jangan sentuh saldo AtmoRouter / kredit OpenAI user*/
-  const resF=await aiRouterFree(prompt,false,imgs.list.length?imgs.list:null,upMsgs);via=resF.via;text=resF.text;usage=resF.usage;usedModel=resF.model}
- else if(atmoKey()&&atmoId){try{const o=await aiOAFull(ATMO_BASE(),atmoKey(),atmoId,prompt,upMsgs);via='atmo';text=o.text;usage=o.usage;usedModel=atmoId}catch(e){console.log('[arkaelrouter] atmo '+atmoId+' gagal, fallback rantai lama: '+String(e.message).slice(0,100))}}
- if(text===undefined){const res2=await aiRouter(prompt,false,imgs.list.length?imgs.list:null,upMsgs);via=res2.via;text=res2.text;usage=res2.usage}
- const pt=usage?usage.prompt_tokens:Math.ceil(prompt.length/4),tok=usage&&usage.total_tokens?usage.total_tokens:estTokens(prompt,text),ct=usage?usage.completion_tokens:Math.max(0,tok-pt);
+ if(manhuaMulti){
+  /* Episode panjang (non-streaming): narasi multi-batch, hasilnya dipakai
+     sebagai jawaban (stitch, bukan request-tunggal). */
+  const route={free:!!free,atmoId:(atmoKey()&&atmoId)?atmoId:null};
+  const resM=await manhuaNarrateAll(manhuaMulti.panels,manhuaMulti.ctx,manhuaMulti.userText,manhuaMulti.lang,route,{stream:false});
+  if(!resM)throw new Error('Manhua multi-batch: tidak ada hasil');
+  via=resM.via;text=resM.text;usage=resM.usage;if(resM.model)usedModel=resM.model;
+  manhuaExtraUsage=resM.extraUsage;
+  console.log('[manhua] multi-batch selesai: '+resM.batches+' batch, '+manhuaMulti.panels.length+' panel'+(resM.failedParts.length?', gagal: '+resM.failedParts.join('; '):''));
+ }
+ else if(free){/*GRATIS (tanpa kunci / ARKAEL-GRATIS): OpenRouter gratis dulu — jangan sentuh saldo AtmoRouter / kredit OpenAI user*/
+  const resF=await aiRouterFree(prompt,false,imgs.list.length?imgs.list:null,upMsgs,mTok,mTO);via=resF.via;text=resF.text;usage=resF.usage;usedModel=resF.model}
+ else if(atmoKey()&&atmoId){try{const o=await aiOAFull(ATMO_BASE(),atmoKey(),atmoId,prompt,upMsgs,mTok,mTO);via='atmo';text=o.text;usage=o.usage;usedModel=atmoId}catch(e){console.log('[arkaelrouter] atmo '+atmoId+' gagal, fallback rantai lama: '+String(e.message).slice(0,100))}}
+ if(text===undefined){const res2=await aiRouter(prompt,false,imgs.list.length?imgs.list:null,upMsgs,mTok,mTO);via=res2.via;text=res2.text;usage=res2.usage}
+ const imgTok=imgs.list.length*VISION_TOKENS_PER_IMG;
+ let pt=usage?usage.prompt_tokens:Math.ceil(prompt.length/4)+imgTok;
+ let tok=usage&&usage.total_tokens?usage.total_tokens:estTokens(prompt,text)+imgTok;
+ let ct=usage?usage.completion_tokens:Math.max(0,tok-pt);
+ /* Multi-batch: tambah usage semua batch (gambar+segmen) supaya kuota tidak undercharge. */
+ if(manhuaExtraUsage){pt+=(manhuaExtraUsage.prompt_tokens||0);ct+=(manhuaExtraUsage.completion_tokens||0);tok+=(manhuaExtraUsage.total_tokens||0)}
  if(free){freeTokCharge(free.ip,free.did,tok);r.set('X-Arkael-Free-Left',String(Math.max(0,free.left-tok)))}
  if(pro&&pro.ai&&app.locals.aiCharge){const left=app.locals.aiCharge(auth,model,tok);r.set('X-Arkael-Tokens-Left',String(left))}
  r.set('X-Arkael-Via',via);r.set('X-Arkael-Model',usedModel);if(tradeMode)r.set('X-Arkael-Trade','1');if(codingMode)r.set('X-Arkael-Mode','coding');if(makalahMode)r.set('X-Arkael-Mode','makalah');if(agamaMode)r.set('X-Arkael-Mode','agama');if(modeName==='manhua')r.set('X-Arkael-Mode','manhua');if(modeName==='trending')r.set('X-Arkael-Mode','trending');if(pro)r.set('X-Arkael-Pro','1');
