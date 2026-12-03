@@ -66,8 +66,8 @@ function statusView(){
 
 function plansView(){
  if(me.access&&!showPlans)return E('div',{s:'text-align:center'},E('button',{type:'button',c:'gh',onclick:()=>{showPlans=true;render()}},IC('<path d="M5 12h14"/><path d="M12 5v14"/>'),t('Perpanjang / beli paket lagi','Renew / buy another plan')));
- return E('div',{},ctRow(),methodRow(),E('div',{c:'pk'},me.plans.map(p=>E('button',{type:'button',c:'pc'+(p.k==='minggu'?' best':''),onclick:()=>start(p.k)},
-  E('b',{t:p.n}),E('span',{c:'pr',t:rp(p.p)}),E('small',{t:(DESC[p.k]||['',''])[en()?1:0]}),E('span',{c:'by',t:t('Beli sekarang','Buy now')})))))}
+ return E('div',{},E('div',{c:'pk'},me.plans.map(p=>E('button',{type:'button',c:'pc'+(p.k==='minggu'?' best':''),onclick:()=>start(p.k)},
+  E('b',{t:p.n}),E('span',{c:'pr',t:rp(p.p)}),E('small',{t:(DESC[p.k]||['',''])[en()?1:0]}),E('span',{c:'by',t:t('Beli sekarang','Buy now')})))),methodRow(),ctRow())}
 
 function methodRow(){if(MS.length<2)return null;
  const hint=method==='shopee'?t('Konfirmasi ShopeePay kadang lebih lambat. Setelah bayar, kirim screenshot bukti di bawah QR supaya token langsung aktif.','ShopeePay confirmation can be slower. After paying, upload your payment screenshot under the QR so your token activates right away.'):t('Biasanya terkonfirmasi otomatis dalam hitungan detik.','Usually confirmed automatically within seconds.');
@@ -99,7 +99,7 @@ async function paid(tok){pid++;LS.removeItem('ac_order');cur={tok};tokVal=shownT
 
 const lib=()=>window.QRCode?Promise.resolve():new Promise(ok=>{const s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js';s.onload=s.onerror=ok;document.head.append(s)});
 function payView(){
- if(cur.late)return E('div',{c:'pay'},E('div',{s:'font-size:15px;margin:6px 0;color:#ffe08a',t:'⏳ '+t('Waktu QRIS sudah habis.','The QRIS has expired.')}),
+ if(cur.late)return E('div',{c:'pay'},E('div',{s:'font-size:15px;margin:6px 0;color:#ffe08a',t:t('Waktu QRIS sudah habis.','The QRIS has expired.')}),
   E('div',{s:'font-size:13px;color:#a6abd6;margin:8px 0 12px',t:t('Kalau kamu SUDAH membayar tapi token belum muncul di web, hubungi bot Telegram atau admin kami dengan bukti transfer (lihat di bawah). Jangan bayar ulang QR ini.','If you ALREADY paid but no token shows on the web, contact our Telegram bot or the admin with your receipt (see below). Do not pay this QR again.')}),
   proofRow(),E('button',{type:'button',c:'gh',t:t('← Pilih paket lain','← Pick another plan'),onclick:()=>{pid++;LS.removeItem('ac_order');view='plans';cur=null;say('');render()}}));
  const q=E('div',{c:'qr'});

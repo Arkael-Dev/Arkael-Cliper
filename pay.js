@@ -350,7 +350,7 @@ const tgFile=async fid=>{const j=await api('getFile',{file_id:fid});if(!j.ok||!j
 const tgProof=async m=>{const c=m.chat.id,f=m.from||{},say=x=>api('sendMessage',{chat_id:c,text:x}),ph=m.photo?m.photo[m.photo.length-1]:m.document;
  const mine=o=>!o.dev&&(String(o.chat)===String(c)||(o.ct&&TU[String(o.ct).replace(/^@/,'').toLowerCase()]===c));
  const rec=()=>Object.values(O).filter(o=>mine(o)&&(((o.st==='pending'||o.st==='expired')&&Date.now()-o.t<DAY)||(o.st==='paid'&&Date.now()-o.t<DAY)));
- if(!rec().length)return say('Kamu belum punya pesanan yang menunggu pembayaran. Ketik /paket untuk memilih paket.');
+ if(!rec().length)return say('Kamu belum punya pesanan yang menunggu pembayaran.\n\nKalau belinya di web: pastikan kontak Telegram diisi pakai @username dan kamu sudah tekan Start di bot ini, lalu kirim ulang bukti bayarnya.\n\nAtau ketik /paket untuk memilih paket.');
  api('sendChatAction',{chat_id:c,action:'typing'});
  const g=await tgFile(ph.file_id);if(!g)return say('Gambar tidak bisa diambil (maksimal 5 MB). Kirim ulang sebagai foto atau screenshot.');
  const x=(g.path.split('.').pop()||'').toLowerCase(),mime=x==='png'?'image/png':x==='webp'?'image/webp':'image/jpeg';
