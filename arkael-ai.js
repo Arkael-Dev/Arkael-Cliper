@@ -64,6 +64,9 @@ async function ai(p,key,model,prompt,base,json=true){
  baidu/ernie-5.5-flash-preview:free (2 utama rantai gratis) + 10 fallback (orFreeModels):
  Lightning, Super VL (vision), Gemma 4 31B/26B, Particle-1, Flint latest/v1.1,
  LFM3, Nano Omni, openrouter/free; tool-call gratis pakai scaledown/toolcall.
+ RUNCRATE_API_KEY (gratis mingguan, reset Senin; 5 model teks: Qwen3.8-Flash,
+ GPT-OSS-120B, DeepSeek V4.1 Flash, GLM 5.3 Flash, GLM 5.3 — langkah Runcrate
+ setelah OpenRouter di rantai gratis; dilewati bila ada gambar).
  Key JANGAN dikirim lewat chat — isi langsung di VPS lewat .env / systemd Environment. */
 /*AtmoRouter (untuk web Arkael AI): provider berbayar per token, OpenAI-compatible,
   base https://atmorouter.dev/v1. Env: ATMO_ROUTER_API_KEY (alias ATMOROUTER_API_KEY),
@@ -309,6 +312,69 @@ async function ai(p,key,model,prompt,base,json=true){
    orcaCool(5*60*1000);
    return null;
  },
+ /*===== RUNCRATE - sumber model gratis tambahan di rantai gratis =====
+  Runcrate = router OpenAI-compatible. Base URL https://api.runcrate.ai/v1 -
+  terverifikasi dari tokengratis.id/provider/runcrate dan tes langsung POST
+  /v1/chat/completions dengan key palsu -> 401 (endpoint hidup, base URL benar);
+  GET /v1/models mengembalikan 116 model (harga publik tidak $0 - jatah gratis
+  di level akun, bukan harga $0).
+  Env: RUNCRATE_API_KEY (sudah aktif di /etc/clipweb.env VPS, 3 Des 2026).
+  Kalau env tidak ada, Runcrate dilewati diam-diam (rantai lama tetap jalan).
+  Model gratis (5, jatah MINGGUAN bersama, reset Senin, daftar GitHub 30+ hari,
+  tanpa kartu kredit - satu kunci dipakai bersama semua pengguna gratis):
+  - Qwen/Qwen3.8-Flash (1M konteks) - BARU buat Arkael AI
+  - openai/gpt-oss-120b (131K konteks) - BARU buat Arkael AI (model open-weight OpenAI)
+  - deepseek-ai/DeepSeek-V4.1-Flash (1M) - redundansi (sudah ada via OpenRouter/OrcaRouter)
+  - zai-org/GLM-5.3-Flash (1M) - redundansi
+  - zai-org/GLM-5.3 (1M) - redundansi
+  Kelima model TEKS saja (tidak ada vision) - request bergambar MELEWATI Runcrate.
+  Tool-call: kelima model mendukung function calling secara native (Qwen, gpt-oss,
+  DeepSeek, GLM), tapi dukungan tools di gateway Runcrate BELUM dites live; bila
+  Runcrate balas 400 untuk tools, langkah ini dilewati (lanjut provider berikut).
+  URUTAN: Runcrate SETELAH OpenRouter, SEBELUM Gemini di rantai gratis
+  (OrcaRouter -> OpenRouter -> Runcrate -> Gemini -> Pollinations).
+  CIRCUIT BREAKER: 429/kuota (jatah mingguan habis) -> lanjut model berikut,
+  lalu cooldown 60 menit; 401 (kunci tidak valid) -> cooldown 24 jam + log;
+  400 -> lewati Runcrate (kemungkinan tools tidak didukung gateway); gagal lain
+  -> lanjut model berikut, lalu cooldown 5 menit.
+  NAMA "Runcrate" TIDAK muncul di teks web user; hanya di log server + via
+  internal 'runcrate'. */
+ RC_BASE=()=>String(process.env.RUNCRATE_BASE||'https://api.runcrate.ai/v1').replace(/\/+$/,''),
+ rcKey=()=>String(process.env.RUNCRATE_API_KEY||'').trim(),
+ RC_FREE_MODELS=['Qwen/Qwen3.8-Flash','openai/gpt-oss-120b','deepseek-ai/DeepSeek-V4.1-Flash','zai-org/GLM-5.3-Flash','zai-org/GLM-5.3'],
+ rcState={until:0},
+ rcUsable=()=>!!rcKey()&&Date.now()>=rcState.until,
+ rcCool=ms=>{rcState.until=Date.now()+ms;console.log('[runcrate] cooldown '+(ms/60000)+' menit')},
+ rcIsQuota=e=>/429|quota|rate.?limit|too many|exceeded/i.test(String(e&&e.message||e)),
+ /* Satu langkah Runcrate di rantai gratis. Kembalikan {via,model,text,toolCalls,usage}
+    atau null bila Runcrate tidak tersedia/gagal (pemanggil lanjut ke Gemini).
+    Bila gagal SETELAH ada chunk streaming terkirim, lempar (jangan pindah
+    provider supaya jawaban tidak dobel) - sama seperti langkah lain. */
+ rcTryFree=async(prompt,imgs,msgs,maxTok,timeoutMs,stream,onChunk,tools,toolChoice,onToolDelta)=>{
+   if(!rcUsable())return null;
+   if(imgs&&imgs.length)return null; /* model Runcrate gratis teks saja, tanpa vision */
+   let streamed=false,quota=false;
+   const wrap=(d,v,m)=>{streamed=true;if(onChunk)onChunk(d,v,m)};
+   const wrapTool=(tc)=>{streamed=true;if(onToolDelta)onToolDelta(tc)};
+   for(const m of RC_FREE_MODELS){
+     try{
+       if(stream){
+         const o=await aiOAStream(RC_BASE(),rcKey(),m,prompt,msgs,d=>wrap(d,'runcrate',m),maxTok,timeoutMs,tools,toolChoice,tc=>wrapTool(tc));
+         return{via:'runcrate',model:m,text:o.text,toolCalls:o.toolCalls,usage:o.usage};
+       }
+       const o=await aiOAFull(RC_BASE(),rcKey(),m,prompt,msgs,maxTok,timeoutMs,tools,toolChoice);
+       return{via:'runcrate',model:m,text:o.text,toolCalls:o.toolCalls,usage:o.usage};
+     }catch(e){
+       console.log('[runcrate] '+m+' gagal: '+String(e.message).slice(0,100));
+       if(streamed)throw e;
+       if(/401|invalid.*key|unauthorized/i.test(String(e.message))){rcCool(24*60*60*1000);console.log('[runcrate] kunci tidak valid - periksa RUNCRATE_API_KEY di /etc/clipweb.env VPS');return null}
+       if(/^HTTP 400\b/i.test(String(e.message))){console.log('[runcrate] 400 - kemungkinan tools tidak didukung gateway, lewati Runcrate');return null}
+       if(rcIsQuota(e))quota=true;
+     }
+   }
+   rcCool(quota?60*60*1000:5*60*1000);
+   return null;
+ },
  aiRouter=async (prompt,json=true,imgs,msgs,maxTok,timeoutMs,tools,toolChoice,onToolDelta)=>{let last=null;const retryable=/429|403|401|quota|RESOURCE_EXHAUSTED|API key|UNAVAILABLE|503|500|502|504|timeout|kosong/i;const useTools=Array.isArray(tools)&&tools.length>0;const wrapTool=(tc)=>{if(onToolDelta)onToolDelta(tc)};
   /* OrcaRouter dulu (alias smart-route), lalu rantai lama. Gagal -> lanjut, tidak lempar. */
   try{const orca=await orcaTryFree(prompt,imgs,msgs,maxTok,timeoutMs,false,null,tools,toolChoice);if(orca)return{via:orca.via,text:orca.text,toolCalls:orca.toolCalls,usage:orca.usage}}catch(e){last=e;console.log('[router] orca gagal: '+String(e.message).slice(0,100))}
@@ -364,8 +430,8 @@ async function ai(p,key,model,prompt,base,json=true){
    if(tier==='simple'){const a=useTools?1:0,t=m[a];m[a]=m[a+1];m[a+1]=t}
    return m;
  },
- /*Rantai GRATIS (khusus /v1 tanpa kunci Pro): OpenRouter (model gratis $0) ->
-  Gemini (free keys) -> Pollinations (bila ada key). SENGAJA tanpa AtmoRouter dan
+ /*Rantai GRATIS (khusus /v1 tanpa kunci Pro): OrcaRouter -> OpenRouter (model gratis $0) ->
+  Runcrate -> Gemini (free keys) -> Pollinations (bila ada key). SENGAJA tanpa AtmoRouter dan
   tanpa OpenAI — keduanya berbayar dari saldo/kredit user. Kalau semua opsi gratis
   gagal, lempar error yang jelas; JANGAN diam-diam memakai jalur berbayar.*/
  aiRouterFree=async (prompt,json=true,imgs,msgs,maxTok,timeoutMs,tier,tools,toolChoice)=>{let last=null;const retryable=/429|403|401|quota|RESOURCE_EXHAUSTED|API key|UNAVAILABLE|503|500|502|504|timeout|kosong/i;const useTools=Array.isArray(tools)&&tools.length>0;
@@ -378,12 +444,15 @@ async function ai(p,key,model,prompt,base,json=true){
      lanjut ke model berikut (logika retryable lama); gagal non-retryable
      berhenti. */
   if(openrouterKey()){const hasImgs=!!(imgs&&imgs.length);const orModels=orFreeModels(tier,useTools,hasImgs);for(const m of orModels){try{const o=await aiOAFull('https://openrouter.ai/api/v1',openrouterKey(),m,prompt,(useTools||hasImgs)?msgs:undefined,maxTok,timeoutMs,tools,toolChoice);return{via:'openrouter',model:m,text:o.text,toolCalls:o.toolCalls,usage:o.usage}}catch(e){last=e;console.log('[router-free] openrouter '+m+' gagal: '+String(e.message).slice(0,100));if(!retryable.test(String(e.message)))break}}}
+  /* Runcrate (setelah OpenRouter, sebelum Gemini): 5 model gratis mingguan;
+     dilewati bila ada gambar (teks saja) atau env tidak ada. Gagal -> lanjut Gemini. */
+  try{const rc=await rcTryFree(prompt,imgs,msgs,maxTok,timeoutMs,false,null,tools,toolChoice);if(rc)return{via:rc.via,model:rc.model,text:rc.text,toolCalls:rc.toolCalls,usage:rc.usage}}catch(e){last=e;console.log('[router-free] runcrate gagal: '+String(e.message).slice(0,100))}
   if(!useTools)for(let i=0;i<freeKeys().length;i++){try{const g=await aiGeminiFull(freeKeys()[i],freeModel(),prompt,json,imgs);return{via:'gemini',model:freeModel(),text:g.text,usage:g.usage}}catch(e){last=e;console.log('[router-free] gemini #'+(i+1)+' gagal: '+String(e.message).slice(0,100));if(!retryable.test(String(e.message)))break}}
   if(!useTools&&pollKey()){try{const o=await aiOAFull('https://gen.pollinations.ai/v1',pollKey(),process.env.POLLINATIONS_MODEL||'z-ai/glm-5.3-flash',prompt,msgs,maxTok,timeoutMs);return{via:'pollinations',model:process.env.POLLINATIONS_MODEL||'z-ai/glm-5.3-flash',text:o.text,usage:o.usage}}catch(e){last=e;console.log('[router-free] pollinations gagal: '+String(e.message).slice(0,100))}}
   throw new Error((useTools?'Tool calling gagal di semua provider gratis. Coba model lain atau pakai API key Pro.':'Semua provider gratis sedang sibuk. Coba lagi sebentar atau pakai API key Pro.')+(last?' (terakhir: '+String(last.message||last).slice(0,120)+')':''))},
- /* Rantai GRATIS streaming (urutan sama dengan aiRouterFree): OpenRouter (SSE)
-    -> Gemini (non-streaming, dikirim sebagai chunk) -> Pollinations (SSE).
-    SENGAJA tanpa AtmoRouter dan tanpa OpenAI. */
+ /* Rantai GRATIS streaming (urutan sama dengan aiRouterFree): OrcaRouter (SSE)
+    -> OpenRouter (SSE) -> Runcrate (SSE) -> Gemini (non-streaming, dikirim
+    sebagai chunk) -> Pollinations (SSE). SENGAJA tanpa AtmoRouter dan tanpa OpenAI. */
  aiRouterFreeStream=async(prompt,imgs,msgs,onChunk,maxTok,timeoutMs,tier,tools,toolChoice,onToolDelta)=>{
    let last=null,sent=false;
    const useTools=Array.isArray(tools)&&tools.length>0;
@@ -393,6 +462,8 @@ async function ai(p,key,model,prompt,base,json=true){
    /* OrcaRouter dulu (streaming). Gagal sebelum chunk -> lanjut rantai lama; gagal sesudah chunk -> lempar. */
    try{const orca=await orcaTryFree(prompt,imgs,msgs,maxTok,timeoutMs,true,(d,v,m)=>wrap(d,v,m),tools,toolChoice,tc=>wrapTool(tc));if(orca)return{via:orca.via,model:orca.model,text:orca.text,toolCalls:orca.toolCalls,usage:orca.usage}}catch(e){last=e;console.log('[router-free-stream] orca gagal: '+String(e.message).slice(0,100));if(sent)throw e}
    if(openrouterKey()){const hasImgs=!!(imgs&&imgs.length);const orModels=orFreeModels(tier,useTools,hasImgs);for(const m of orModels){try{const o=await aiOAStream('https://openrouter.ai/api/v1',openrouterKey(),m,prompt,(useTools||hasImgs)?msgs:null,d=>wrap(d,'openrouter',m),maxTok,timeoutMs,tools,toolChoice,tc=>wrapTool(tc));return{via:'openrouter',model:m,text:o.text,toolCalls:o.toolCalls,usage:o.usage}}catch(e){last=e;console.log('[router-free-stream] openrouter '+m+' gagal: '+String(e.message).slice(0,100));if(sent)throw e;if(!retryable.test(String(e.message)))break}}}
+   /* Runcrate (streaming, setelah OpenRouter, sebelum Gemini). Gagal sebelum chunk -> lanjut Gemini; gagal sesudah chunk -> lempar. */
+   try{const rc=await rcTryFree(prompt,imgs,msgs,maxTok,timeoutMs,true,(d,v,m)=>wrap(d,v,m),tools,toolChoice,tc=>wrapTool(tc));if(rc)return{via:rc.via,model:rc.model,text:rc.text,toolCalls:rc.toolCalls,usage:rc.usage}}catch(e){last=e;console.log('[router-free-stream] runcrate gagal: '+String(e.message).slice(0,100));if(sent)throw e}
    if(!useTools)for(let i=0;i<freeKeys().length;i++){try{const g=await aiGeminiFull(freeKeys()[i],freeModel(),prompt,false,imgs);emitSliced(g.text,d=>wrap(d,'gemini',freeModel()));return{via:'gemini',model:freeModel(),text:g.text,usage:g.usage}}catch(e){last=e;console.log('[router-free-stream] gemini #'+(i+1)+' gagal: '+String(e.message).slice(0,100));if(sent)throw e;if(!retryable.test(String(e.message)))break}}
    if(!useTools&&pollKey()){try{const o=await aiOAStream('https://gen.pollinations.ai/v1',pollKey(),process.env.POLLINATIONS_MODEL||'z-ai/glm-5.3-flash',prompt,msgs,d=>wrap(d,'pollinations',process.env.POLLINATIONS_MODEL||'z-ai/glm-5.3-flash'),maxTok,timeoutMs);return{via:'pollinations',model:process.env.POLLINATIONS_MODEL||'z-ai/glm-5.3-flash',text:o.text,usage:o.usage}}catch(e){last=e;console.log('[router-free-stream] pollinations gagal: '+String(e.message).slice(0,100));if(sent)throw e}}
    throw new Error((useTools?'Tool calling gagal di semua provider gratis. Coba model lain atau pakai API key Pro.':'Semua provider gratis sedang sibuk. Coba lagi sebentar atau pakai API key Pro.')+(last?' (terakhir: '+String(last.message||last).slice(0,120)+')':''))},
@@ -447,8 +518,8 @@ app.use('/v1',(q,r,next)=>{const o=String(q.headers.origin||'');if(o&&V1_ORIGINS
 /*ArkaelRouter: endpoint OpenAI-compatible di https://arkaelcliper.us.ci/v1
  Nama di luar: Arkael AI / ArkaelRouter. Di dalam: kunci Pro/dev = AtmoRouter (kalau key
  terpasang dan model terpetakan) -> aiRouter() (Gemini -> OpenRouter gratis -> Pollinations
- -> OpenAI); GRATIS (tanpa kunci / ARKAEL-GRATIS) = aiRouterFree() (OpenRouter gratis ->
- Gemini -> Pollinations) — tanpa AtmoRouter/OpenAI supaya saldo/kredit user tidak terpakai.
+ -> OpenAI); GRATIS (tanpa kunci / ARKAEL-GRATIS) = aiRouterFree() (OrcaRouter -> OpenRouter gratis ->
+ Runcrate -> Gemini -> Pollinations) — tanpa AtmoRouter/OpenAI supaya saldo/kredit user tidak terpakai.
  Pakai di Cursor / Cline / OpenCode: base_url https://arkaelcliper.us.ci/v1, model arkael-ai.
  Keamanan: urutan cek key — 1) ARKAEL_ROUTER_KEY (dev, tanpa batas), 2) API Key Pro pembeli
  (arkael-..., dicek ke data/orders.json via app.locals.proKey, masa berlaku = paket, paket 1 klip
