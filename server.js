@@ -541,6 +541,14 @@ async function fetchComicImages(pageUrl){
       html=buf.toString('utf8')}
   }catch(e){return{error:'fetch'}}
   const title=(html.match(/<title[^>]*>([^<]*)<\/title>/i)||[])[1]||'';
+  // Teks halaman (sinopsis + info episode) supaya AI tidak hanya membaca
+  // panel gambar, tapi juga teks di web: judul, sinopsis, info episode.
+  let pageText='';
+  const md=(html.match(/<meta[^>]+(?:property=[\"']og:description[\"']|name=[\"']description[\"'])[^>]+content=[\"']([^\"']+)[\"']/i)||html.match(/<meta[^>]+content=[\"']([^\"']+)[\"'][^>]+(?:property=[\"']og:description[\"']|name=[\"']description[\"'])/i)||[])[1]||'';
+  if(md)pageText=md.trim().slice(0,800);
+  const bodyTxt=htmlToText(html).replace(/\n+/g,' ').replace(/ {2,}/g,' ').trim();
+  if(bodyTxt){const ex=bodyTxt.slice(0,1500);pageText=pageText?(pageText+'\n'+ex):ex}
+  pageText=pageText.trim().slice(0,2000);
   const allImgs=isWebtoonViewer(u)?webtoonImgUrls(html,finalUrl):comicImgUrls(html,u.toString());
   if(!allImgs.length){
     if(/password/i.test(html)&&/login|sign[\s-]?in|masuk/i.test(html.slice(0,20000)))return{error:'nologin'};
@@ -564,7 +572,7 @@ async function fetchComicImages(pageUrl){
     }catch(e){continue}
   }
   if(!images.length)return{error:'noimages'};
-  return{title:title.trim().slice(0,200),images,total:allImgs.length};
+  return{title:title.trim().slice(0,200),images,total:allImgs.length,pageText};
 }
 function manhuaPrompt(ctx){
   const base='[AGEN MANHUA/KOMIK ARKAEL AI]\nKamu adalah Agen Manhua/Komik Arkael AI. Tugasmu: membacakan kisah komik/manhua dari panel-panel gambar yang dilampirkan. Jawab dalam Bahasa Indonesia, dengan gaya bercerita yang mengalir dan enak dibaca.';
@@ -573,7 +581,7 @@ function manhuaPrompt(ctx){
     if(ctx.error==='nolink')return base+'\nPengguna belum mengirim tautan komik. Minta mereka mengirim tautan (link) halaman komik/manhua yang bisa dibuka tanpa login — contohnya tautan chapter dari situs baca komik. Setelah ada tautannya, kamu akan membacakan kisahnya dari panel-panelnya.';
     return base+'\nTautan yang dikirim TIDAK BISA DIBUKA ('+(ctx.error==='blocked'?'situsnya memblokir akses otomatis':ctx.error==='nologin'?'halaman itu butuh login':ctx.error==='noimages'?'tidak ada panel komik yang bisa dibaca di halaman itu':'gagal mengambil halaman')+'). Katakan dengan jujur bahwa tautan itu tidak bisa dibuka, JANGAN mengarang isi ceritanya, dan minta pengguna mengirim tautan lain yang bisa dibuka tanpa login.';
   }
-  return base+'\nDi bawah ini ada '+ctx.count+' panel pertama dari '+(ctx.title?('halaman "'+ctx.title+'"'):('komik yang dikirim'))+(ctx.total>ctx.count?(' (total '+ctx.total+' panel di halaman itu, tapi kamu hanya bisa membaca '+ctx.count+' panel pertama)'):'')+'. Ceritakan kisahnya secara berurutan dari panel pertama: apa yang terjadi, siapa karakternya, dan dialog penting di tiap panel. Jangan mengarang isi panel yang tidak kamu lihat — kalau ada bagian yang tidak jelas, katakan terus terang. Akhiri dengan tawaran untuk melanjutkan kalau pengguna mengirim tautan chapter berikutnya.';
+  return base+'\nDi bawah ini ada '+ctx.count+' panel pertama dari '+(ctx.title?('halaman "'+ctx.title+'"'):('komik yang dikirim'))+(ctx.total>ctx.count?(' (total '+ctx.total+' panel di halaman itu, tapi kamu hanya bisa membaca '+ctx.count+' panel pertama)'):'')+(ctx.pageText?('\n\nTeks di halaman web itu (judul, sinopsis, info episode — baca juga ini, bukan cuma gambarnya):\n'+ctx.pageText):'')+'. Ceritakan kisahnya secara berurutan dari panel pertama: apa yang terjadi, siapa karakternya, dan dialog penting di tiap panel. Pakai teks halaman di atas untuk melengkapi konteks (nama tokoh, latar, sinopsis) bila panelnya kurang jelas. Jangan mengarang isi panel yang tidak kamu lihat — kalau ada bagian yang tidak jelas, katakan terus terang. Akhiri dengan tawaran untuk melanjutkan kalau pengguna mengirim tautan chapter berikutnya.';
 }
 /*===== AGEN TRENDING ANIME/FILM =====
   Ambil daftar judul yang lagi ramai dari sumber publik (tanpa login):
@@ -668,7 +676,7 @@ app.post('/v1/chat/completions',async(q,r)=>{try{
      const comic=await fetchComicImages(linkUrl);
      if(comic&&comic.images&&comic.images.length){
        comic.images.forEach(im=>{if(imgs.list.length<4)imgs.list.push(im)});
-       manhuaCtx={ok:true,title:comic.title,count:comic.images.length,total:comic.total};
+       manhuaCtx={ok:true,title:comic.title,count:comic.images.length,total:comic.total,pageText:comic.pageText||''};
      } else manhuaCtx={ok:false,error:comic?comic.error:'fetch'};
    } else manhuaCtx={ok:false,error:'nolink'};
    prompt=manhuaPrompt(manhuaCtx)+'\n\n'+prompt;
