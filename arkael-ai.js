@@ -99,7 +99,7 @@ async function ai(p,key,model,prompt,base,json=true){
   'gemini-4-hydrogen':'nebula/gemini-4-hydrogen', /* Seimbang 4x, $0.06/$0.06 per 1jt, konteks 1jt — harga dari katalog AtmoRouter 3 Des 2026 */
   'gpt-6.2-sol':'nebula/gpt-6.2-sol', /* Seimbang 13x, $0.06/$0.24 per 1jt, konteks 628K — harga dari katalog AtmoRouter 3 Des 2026 */
   'claude-sonnet-5.5':'ag/claude-sonnet-5-5', /* Spesial Sonnet 15x; resmi $2/$10 per 1jt, AtmoRouter diskon 80% jadi $0,40/$2,00; hanya kunci paket Spesial Sonnet */
- /* Model Muse (Meta, provider mai) — khusus paket Spesial ProMax (Rp30.000, 10 jt, 30 hari).
+ /* Model Muse (Meta, provider mai) — khusus paket Spesial ProMax (Rp50.000, 10 jt, 30 hari).
     Multiplier dihitung dari biaya (blended=(in+out)/2, M≈12,5×blended, acuan Sonnet 15x markup ~2,27x).
     ID dikonfirmasi GET /v1/models AtmoRouter publik 3 Des 2026. */
  'muse-ember-1.0':'mai/muse-ember-1.0', /* ProMax 1x, $0,025/$0,125 per 1jt — Muse paling hemat */
@@ -161,6 +161,10 @@ async function ai(p,key,model,prompt,base,json=true){
  openrouterKey=()=>String(process.env.OPENROUTER_API_KEY||process.env.OPENROUTER_KEY||'').trim(),
  openaiKeys=()=>{const e=process.env;return[...String(e.OPENAI_KEYS||'').split(','),e.OPENAI_API_KEY,e.OPENAI_KEY].map(x=>String(x||'').trim()).filter((x,i,a)=>x&&a.indexOf(x)===i)},
  routerStatus=()=>({gemini:freeKeys().length,pollinations:!!pollKey(),openrouter:!!openrouterKey(),openai:openaiKeys().length,atmo:!!atmoKey(),models:{gemini:freeModel(),pollinations:process.env.POLLINATIONS_MODEL||'z-ai/glm-5.3-flash',openrouter:process.env.OPENROUTER_MODEL||'nvidia/nemotron-3-ultra-550b-a55b:free',openai:process.env.OPENAI_MODEL||'gpt-4o-mini',atmo:atmoDefaultModel()}}),
+ /*Tampilan publik routerStatus untuk /api/free-ai (S1): HANYA 3 field yang dibaca
+   script Clipper #freeaijs (gemini/pollinations/openai) — tanpa openrouter/atmo
+   dan tanpa objek models (ID model upstream + nama provider backend rahasia).*/
+ routerStatusPublic=()=>({gemini:freeKeys().length,pollinations:!!pollKey(),openai:openaiKeys().length}),
 /*usage: OpenAI-compatible mengembalikan j.usage {prompt_tokens, completion_tokens,
   total_tokens}; Gemini mengembalikan usageMetadata. aiOAFull/aiGeminiFull mengembalikan
   {text, usage} supaya jatah gratis /v1 bisa dihitung dari token asli, bukan perkiraan. */
@@ -572,8 +576,11 @@ const FUF=path.join(__dirname,'data','free-usage.json'),
   if(used>=freeTokLim()||usedD>=freeTokLim())throw new Error('Jatah gratis kamu sudah habis ('+freeTokLim().toLocaleString('id-ID')+' token). Beli paket token untuk lanjut.');
   return{ip,did,left:Math.min(freeTokLim()-used,freeTokLim()-usedD)}},
  freeTokCharge=(ip,did,tokens)=>{const n=Math.max(0,Math.round(+tokens||0));if(!n)return;FU2[ip]=(FU2[ip]||0)+n;if(did){FD2[did]=(FD2[did]||0)+n;freeDeviceSave()}FT2.n+=n;freeUsageSave()};
-app.get('/api/free-ai',(q,r)=>r.json({on:freeKeys().length>0||!!pollKey()||!!openrouterKey()||openaiKeys().length>0,per:+process.env.FREE_PER_IP||3,router:routerStatus()}));
-app.get('/api/router-status',(q,r)=>r.json(routerStatus()));
+app.get('/api/free-ai',(q,r)=>r.json({on:freeKeys().length>0||!!pollKey()||!!openrouterKey()||openaiKeys().length>0,per:+process.env.FREE_PER_IP||3,router:routerStatusPublic()}));
+/*/api/router-status DIHAPUS (S1): endpoint publik tanpa auth yang membocorkan
+  routerStatus() lengkap (nama provider backend + ID model upstream). Tidak ada
+  pemakai — frontend tidak memakainya, diag.py tidak memakainya. Status router
+  lengkap tetap tersedia lewat /api/admin/diag (Bearer ARKAEL_ROUTER_KEY).*/
 /*CORS untuk /v1: web Arkael AI (https://arkaelai.us.ci) memanggil /v1 dari browser,
   jadi server harus mengirim Access-Control-Allow-Origin + menjawab OPTIONS preflight
   (chat web mengirim header Authorization -> preflight wajib). Hanya origin yang
@@ -594,7 +601,7 @@ app.use('/v1',(q,r,next)=>{const o=String(q.headers.origin||'');if(o&&V1_ORIGINS
  data/free-usage.json; batas global harian FREE_DAILY_TOKENS). Model "arkael-ai" = model
  AtmoRouter termurah (default zai/glm-5.3-flash, env ATMO_ROUTER_MODEL); model katalog
  (glm-5.3-flash, dst.) dipetakan di ATMO_MODELS — ID AtmoRouter di sana perlu konfirmasi. */
-app.get('/v1/models',(q,r)=>r.json({object:'list',data:[{id:'arkael-ai',object:'model',owned_by:'arkael',description:'Arkael AI — router otomatis (AtmoRouter, Gemini, OpenRouter, Pollinations, OpenAI)'},{id:'auto',object:'model',owned_by:'arkael'},...atmoCatalog().map(m=>({id:m,object:'model',owned_by:'atmo',description:'Arkael AI via AtmoRouter'+(atmoKey()?'':' (butuh ATMO_ROUTER_API_KEY di VPS)')}))]}));
+app.get('/v1/models',(q,r)=>r.json({object:'list',data:[{id:'arkael-ai',object:'model',owned_by:'arkael',description:'Arkael AI — router otomatis'},{id:'auto',object:'model',owned_by:'arkael'},...atmoCatalog().map(m=>({id:m,object:'model',owned_by:'arkael'}))]}));
 /*===== AGEN TRADING ARKAEL AI — analisis + riset dari DATA PASAR LIVE =====
   HANYA analisis & edukasi: TIDAK ada eksekusi trading, TIDAK ada broker,
   TIDAK ada uang yang bergerak. Dipakai bila body.trade===true di /v1.
@@ -1408,9 +1415,9 @@ app.post('/v1/chat/completions',async(q,r)=>{try{
  if(pro&&!pro.ai&&!pro.dev&&!pro.campaign)return r.status(403).json({error:{message:'Kunci ini dari paket Arkael Clipper, bukan kunci Arkael AI — /v1 hanya untuk kunci token AI. Beli paket token AI lewat bot Telegram atau web Arkael AI (arkaelai.us.ci).',type:'forbidden'}});
  if(pro&&pro.ai){
   const mm2=String(model||'').toLowerCase();
-  if(mm2==='claude-sonnet-5.5'&&!pro.aiSonnet)return r.status(403).json({error:{message:'Claude Sonnet hanya untuk paket Spesial Sonnet (10 jt token, Rp30.000, 30 hari). Beli lewat bot Telegram atau web Arkael AI.',type:'forbidden'}});
+  if(mm2==='claude-sonnet-5.5'&&!pro.aiSonnet)return r.status(403).json({error:{message:'Claude Sonnet hanya untuk paket Spesial Sonnet (10 jt token, Rp50.000, 30 hari). Beli lewat bot Telegram atau web Arkael AI.',type:'forbidden'}});
   if(pro.aiSonnet&&mm2!=='claude-sonnet-5.5')return r.status(403).json({error:{message:'Paket Spesial Sonnet hanya untuk Claude Sonnet 5.5.',type:'forbidden'}});
-  if((app.locals.aiPromaxModels||[]).includes(mm2)&&!pro.aiPromax)return r.status(403).json({error:{message:'Model Muse hanya untuk paket Spesial ProMax (10 jt token, Rp30.000, 30 hari). Beli lewat bot Telegram atau web Arkael AI.',type:'forbidden'}});
+  if((app.locals.aiPromaxModels||[]).includes(mm2)&&!pro.aiPromax)return r.status(403).json({error:{message:'Model Muse hanya untuk paket Spesial ProMax (10 jt token, Rp50.000, 30 hari). Beli lewat bot Telegram atau web Arkael AI.',type:'forbidden'}});
   if(pro.aiPromax&&!(app.locals.aiPromaxModels||[]).includes(mm2))return r.status(403).json({error:{message:'Paket Spesial ProMax hanya untuk model Muse.',type:'forbidden'}});
   if(pro.aiHemat&&mm2!=='arkael-ai'&&mm2!=='auto'&&!(app.locals.aiHematModels||[]).includes(mm2))return r.status(403).json({error:{message:'Paket Spesial Hemat hanya untuk 3 model Hemat: GLM 5.3 Flash, DeepSeek V4.1 Flash, MiniMax M2.5.',type:'forbidden'}});
   if((pro.aiLeft||0)<=0)return r.status(402).json({error:{message:'Kuota token kunci ini sudah habis. Beli paket token lagi lewat bot Telegram.',type:'insufficient_quota'}});
