@@ -174,6 +174,58 @@ function vtt(t){const o=[];let last='';for(const blk of t.split(/\n\n+/)){const 
  normUsage=u=>{if(!u)return null;const p=+u.prompt_tokens||0,c=+u.completion_tokens||0,t=+u.total_tokens||(p+c);return(p||c||t)?{prompt_tokens:p,completion_tokens:c,total_tokens:t}:null},
  estTokens=(prompt,text)=>Math.max(1,Math.ceil((String(prompt||'').length+String(text||'').length)/4)),
  aiOAFull=async(base,key,model,prompt,msgs)=>{const u=String(base).replace(/\/+$/,'')+'/chat/completions',h={'Content-Type':'application/json'};if(key)h.Authorization='Bearer '+key;const r=await fetch(u,{method:'POST',headers:h,body:JSON.stringify({model,messages:msgs||[{role:'user',content:prompt}]}),signal:AbortSignal.timeout(+(process.env.ROUTER_TIMEOUT_MS||20000))}),j=await r.json().catch(()=>({}));if(!r.ok)throw new Error('HTTP '+r.status+' '+JSON.stringify(j.error||j).slice(0,200));const t=j&&j.choices&&j.choices[0]&&j.choices[0].message&&j.choices[0].message.content;if(!t)throw new Error('Router: jawaban kosong dari '+base);return{text:t,usage:normUsage(j.usage)}},
+ /* Pecah teks jadi potongan kecil (~60 karakter, di batas kata) supaya jawaban
+    non-streaming (mis. Gemini) tetap bisa dikirim sebagai chunk SSE. */
+ emitSliced=(text,onChunk)=>{const s=String(text||'');let i=0;while(i<s.length){let j=Math.min(i+60,s.length);if(j<s.length){const sp=s.lastIndexOf(' ',j);if(sp>i+20)j=sp+1}onChunk(s.slice(i,j));i=j}},
+ /* Streaming OpenAI-compatible (SSE): POST stream:true, baca body sebagai SSE
+    (baris "data: {...}", akhir "[DONE]"), panggil onChunk(delta) per token.
+    Timeout keseluruhan 120 detik supaya jawaban panjang tidak terpotong.
+    Bila provider balas JSON biasa (bukan SSE), anggap non-streaming dan
+    kirim isinya sebagai chunk. */
+ aiOAStream=async(base,key,model,prompt,msgs,onChunk)=>{
+   const u=String(base).replace(/\/+$/,'')+'/chat/completions',h={'Content-Type':'application/json','Accept':'text/event-stream'};
+   if(key)h.Authorization='Bearer '+key;
+   const r=await fetch(u,{method:'POST',headers:h,body:JSON.stringify({model,stream:true,messages:msgs||[{role:'user',content:prompt}]}),signal:AbortSignal.timeout(120000)});
+   const ct=String(r.headers.get('content-type')||'');
+   if(!r.ok){const t=await r.text().catch(()=> '');throw new Error('HTTP '+r.status+' '+t.slice(0,200))}
+   if(!ct.includes('text/event-stream')){
+     const j=await r.json().catch(()=>({}));
+     const t=j&&j.choices&&j.choices[0]&&j.choices[0].message&&j.choices[0].message.content;
+     if(!t)throw new Error('Router: jawaban kosong dari '+base);
+     emitSliced(t,onChunk);return{text:t,usage:normUsage(j.usage)};
+   }
+   const reader=r.body.getReader(),dec=new TextDecoder();
+   let buf='',full='',usage=null,done=false;
+   try{
+     for(;;){
+       const rd=await reader.read();
+       if(rd.done)break;
+       buf+=dec.decode(rd.value,{stream:true});
+       let idx;
+       while((idx=buf.indexOf('\n\n'))>=0){
+         const raw=buf.slice(0,idx);buf=buf.slice(idx+2);
+         const lines=raw.split('\n');
+         for(const line of lines){
+           const s=line.trim();
+           if(s.indexOf('data:')!==0)continue;
+           const data=s.slice(5).trim();
+           if(data==='[DONE]'){done=true;break}
+           let j;try{j=JSON.parse(data)}catch(e){continue}
+           if(j&&j.usage)usage=normUsage(j.usage);
+           const ch=j&&j.choices&&j.choices[0];
+           const delta=ch&&ch.delta&&ch.delta.content;
+           if(delta){full+=delta;onChunk(delta);continue}
+           const mc=ch&&ch.message&&ch.message.content;
+           if(mc){full+=mc;onChunk(mc)}
+         }
+         if(done)break;
+       }
+       if(done)break;
+     }
+   } finally { try{reader.cancel()}catch(e){} }
+   if(!full)throw new Error('Router: jawaban kosong dari '+base);
+   return{text:full,usage};
+ },
  aiOA=async(base,key,model,prompt)=>(await aiOAFull(base,key,model,prompt)).text,
  aiGeminiFull=async(key,model,prompt,json=true,imgs)=>{const u=`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,parts=[{text:prompt}];if(Array.isArray(imgs))for(const im of imgs)if(im&&im.mime&&im.data)parts.push({inlineData:{mimeType:im.mime,data:im.data}});b={contents:[{parts}]};if(json)b.generationConfig={responseMimeType:'application/json'};const r=await fetch(u,{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':key},body:JSON.stringify(b)}),j=await r.json();if(!r.ok)throw new Error(JSON.stringify(j.error||j).slice(0,300));const t=j.candidates[0].content.parts.filter(p=>!p.thought).map(p=>p.text||'').join('');const um=j.usageMetadata||{};return{text:t,usage:normUsage({prompt_tokens:um.promptTokenCount,completion_tokens:um.candidatesTokenCount,total_tokens:um.totalTokenCount})}},
  aiRouter=async (prompt,json=true,imgs,msgs)=>{let last=null;const retryable=/429|403|401|quota|RESOURCE_EXHAUSTED|API key|UNAVAILABLE|503|500|502|504|timeout|kosong/i;
@@ -182,6 +234,20 @@ function vtt(t){const o=[];let last='';for(const blk of t.split(/\n\n+/)){const 
   if(pollKey()){try{const o=await aiOAFull('https://gen.pollinations.ai/v1',pollKey(),process.env.POLLINATIONS_MODEL||'z-ai/glm-5.3-flash',prompt,msgs);return{via:'pollinations',text:o.text,usage:o.usage}}catch(e){last=e;console.log('[router] pollinations gagal: '+String(e.message).slice(0,100))}}
   for(let i=0;i<openaiKeys().length;i++){try{const o=await aiOAFull('https://api.openai.com/v1',openaiKeys()[i],process.env.OPENAI_MODEL||'gpt-4o-mini',prompt,msgs);return{via:'openai',text:o.text,usage:o.usage}}catch(e){last=e;console.log('[router] openai #'+(i+1)+' gagal: '+String(e.message).slice(0,100));if(!retryable.test(String(e.message)))break}}
   throw last||new Error('Router: tidak ada provider gratis yang tersedia')},
+ /* Rantai streaming (urutan sama dengan aiRouter): Gemini (non-streaming,
+    hasilnya dikirim sebagai chunk) -> OpenRouter (SSE) -> Pollinations (SSE)
+    -> OpenAI (SSE). onChunk(delta, via, model) dipanggil per potongan.
+    Bila provider gagal SETELAH ada chunk terkirim, langsung lempar (jangan
+    pindah provider supaya jawaban tidak dobel). */
+ aiRouterStream=async(prompt,imgs,msgs,onChunk)=>{
+   let last=null,sent=false;
+   const retryable=/429|403|401|quota|RESOURCE_EXHAUSTED|API key|UNAVAILABLE|503|500|502|504|timeout|kosong/i;
+   const wrap=(d,v,m)=>{sent=true;onChunk(d,v,m)};
+   for(let i=0;i<freeKeys().length;i++){try{const g=await aiGeminiFull(freeKeys()[i],freeModel(),prompt,false,imgs);emitSliced(g.text,d=>wrap(d,'gemini',freeModel()));return{via:'gemini',text:g.text,usage:g.usage}}catch(e){last=e;console.log('[router-stream] gemini #'+(i+1)+' gagal: '+String(e.message).slice(0,100));if(sent)throw e;if(!retryable.test(String(e.message)))break}}
+   if(!imgs&&openrouterKey()){const orModels=[process.env.OPENROUTER_MODEL||'nvidia/nemotron-3-ultra-550b-a55b:free',process.env.OPENROUTER_MODEL_2||'baidu/ernie-5.5-flash-preview:free'].filter((m,i,a)=>m&&a.indexOf(m)===i);for(const m of orModels){try{const o=await aiOAStream('https://openrouter.ai/api/v1',openrouterKey(),m,prompt,null,d=>wrap(d,'openrouter',m));return{via:'openrouter',text:o.text,usage:o.usage}}catch(e){last=e;console.log('[router-stream] openrouter '+m+' gagal: '+String(e.message).slice(0,100));if(sent)throw e;if(!retryable.test(String(e.message)))break}}}
+   if(pollKey()){try{const o=await aiOAStream('https://gen.pollinations.ai/v1',pollKey(),process.env.POLLINATIONS_MODEL||'z-ai/glm-5.3-flash',prompt,msgs,d=>wrap(d,'pollinations',process.env.POLLINATIONS_MODEL||'z-ai/glm-5.3-flash'));return{via:'pollinations',text:o.text,usage:o.usage}}catch(e){last=e;console.log('[router-stream] pollinations gagal: '+String(e.message).slice(0,100));if(sent)throw e}}
+   for(let i=0;i<openaiKeys().length;i++){try{const o=await aiOAStream('https://api.openai.com/v1',openaiKeys()[i],process.env.OPENAI_MODEL||'gpt-4o-mini',prompt,msgs,d=>wrap(d,'openai',process.env.OPENAI_MODEL||'gpt-4o-mini'));return{via:'openai',text:o.text,usage:o.usage}}catch(e){last=e;console.log('[router-stream] openai #'+(i+1)+' gagal: '+String(e.message).slice(0,100));if(sent)throw e;if(!retryable.test(String(e.message)))break}}
+   throw last||new Error('Router: tidak ada provider gratis yang tersedia')},
  /*Rantai GRATIS (khusus /v1 tanpa kunci Pro): OpenRouter (model gratis $0) ->
   Gemini (free keys) -> Pollinations (bila ada key). SENGAJA tanpa AtmoRouter dan
   tanpa OpenAI — keduanya berbayar dari saldo/kredit user. Kalau semua opsi gratis
@@ -191,6 +257,17 @@ function vtt(t){const o=[];let last='';for(const blk of t.split(/\n\n+/)){const 
   for(let i=0;i<freeKeys().length;i++){try{const g=await aiGeminiFull(freeKeys()[i],freeModel(),prompt,json,imgs);return{via:'gemini',model:freeModel(),text:g.text,usage:g.usage}}catch(e){last=e;console.log('[router-free] gemini #'+(i+1)+' gagal: '+String(e.message).slice(0,100));if(!retryable.test(String(e.message)))break}}
   if(pollKey()){try{const o=await aiOAFull('https://gen.pollinations.ai/v1',pollKey(),process.env.POLLINATIONS_MODEL||'z-ai/glm-5.3-flash',prompt,msgs);return{via:'pollinations',model:process.env.POLLINATIONS_MODEL||'z-ai/glm-5.3-flash',text:o.text,usage:o.usage}}catch(e){last=e;console.log('[router-free] pollinations gagal: '+String(e.message).slice(0,100))}}
   throw new Error('Semua provider gratis sedang sibuk. Coba lagi sebentar atau pakai API key Pro.'+(last?' (terakhir: '+String(last.message||last).slice(0,120)+')':''))},
+ /* Rantai GRATIS streaming (urutan sama dengan aiRouterFree): OpenRouter (SSE)
+    -> Gemini (non-streaming, dikirim sebagai chunk) -> Pollinations (SSE).
+    SENGAJA tanpa AtmoRouter dan tanpa OpenAI. */
+ aiRouterFreeStream=async(prompt,imgs,msgs,onChunk)=>{
+   let last=null,sent=false;
+   const retryable=/429|403|401|quota|RESOURCE_EXHAUSTED|API key|UNAVAILABLE|503|500|502|504|timeout|kosong/i;
+   const wrap=(d,v,m)=>{sent=true;onChunk(d,v,m)};
+   if(!imgs&&openrouterKey()){const orModels=[process.env.OPENROUTER_MODEL||'nvidia/nemotron-3-ultra-550b-a55b:free',process.env.OPENROUTER_MODEL_2||'baidu/ernie-5.5-flash-preview:free'].filter((m,i,a)=>m&&a.indexOf(m)===i);for(const m of orModels){try{const o=await aiOAStream('https://openrouter.ai/api/v1',openrouterKey(),m,prompt,null,d=>wrap(d,'openrouter',m));return{via:'openrouter',model:m,text:o.text,usage:o.usage}}catch(e){last=e;console.log('[router-free-stream] openrouter '+m+' gagal: '+String(e.message).slice(0,100));if(sent)throw e;if(!retryable.test(String(e.message)))break}}}
+   for(let i=0;i<freeKeys().length;i++){try{const g=await aiGeminiFull(freeKeys()[i],freeModel(),prompt,false,imgs);emitSliced(g.text,d=>wrap(d,'gemini',freeModel()));return{via:'gemini',model:freeModel(),text:g.text,usage:g.usage}}catch(e){last=e;console.log('[router-free-stream] gemini #'+(i+1)+' gagal: '+String(e.message).slice(0,100));if(sent)throw e;if(!retryable.test(String(e.message)))break}}
+   if(pollKey()){try{const o=await aiOAStream('https://gen.pollinations.ai/v1',pollKey(),process.env.POLLINATIONS_MODEL||'z-ai/glm-5.3-flash',prompt,msgs,d=>wrap(d,'pollinations',process.env.POLLINATIONS_MODEL||'z-ai/glm-5.3-flash'));return{via:'pollinations',model:process.env.POLLINATIONS_MODEL||'z-ai/glm-5.3-flash',text:o.text,usage:o.usage}}catch(e){last=e;console.log('[router-free-stream] pollinations gagal: '+String(e.message).slice(0,100));if(sent)throw e}}
+   throw new Error('Semua provider gratis sedang sibuk. Coba lagi sebentar atau pakai API key Pro.'+(last?' (terakhir: '+String(last.message||last).slice(0,120)+')':''))},
  aiX=async(p,key,model,prompt,base,json=true)=>{if(!isFree(key))return ai(p==='arkael'?'custom':p,key,model,prompt,p==='arkael'?'https://arkaelcliper.us.ci/v1':base,json);try{return(await aiRouter(prompt,json)).text}catch(e){throw new Error('Kunci gratis sedang sibuk. Coba lagi sebentar atau pakai API key sendiri.')}};
 /*jatah gratis Arkael AI — KHUSUS /v1 (web Arkael AI): 100rb token TOTAL tanpa
   kedaluwarsa (token tidak hangus — ASUMSI, PERLU dikonfirmasi user: total vs per hari).
@@ -655,7 +732,6 @@ function trendingPrompt(dateStr,data){
 app.post('/v1/chat/completions',async(q,r)=>{try{
  const body=q.body||{},msgs=Array.isArray(body.messages)?body.messages:[],model=String(body.model||'arkael-ai');
  if(!msgs.length) return r.status(400).json({error:{message:'messages kosong',type:'invalid_request'}});
- if(body.stream) return r.status(400).json({error:{message:'ArkaelRouter belum mendukung streaming, pakai stream:false',type:'invalid_request'}});
  const rk=String(process.env.ARKAEL_ROUTER_KEY||'').trim(),auth=String(q.headers.authorization||'').replace(/^Bearer\s+/i,'').trim();
  let pro=null,free=null;
  let did=didOf(q);if(!didValid(did)){did=crypto.randomUUID();r.set('Set-Cookie','arkael-did='+did+'; Max-Age=31536000; Path=/; SameSite=None; Secure')}r.set('X-Arkael-DID',did);
@@ -721,6 +797,57 @@ app.post('/v1/chat/completions',async(q,r)=>{try{
  if(modeName==='chat')prompt=chatIdentityPrompt()+'\n\n'+prompt;
  let via,text,usage=null,usedModel=model;
  const atmoId=atmoModelFor(model);
+ if(body.stream===true){
+   /* === STREAMING (SSE) === Header SSE + X-Arkael-* baru diset saat chunk
+      pertama ditulis (sebelum write pertama, header masih bisa diubah).
+      Bila semua provider gagal SEBELUM ada chunk, fallback ke jalur
+      non-streaming lalu kirim hasilnya sebagai chunk SSE; bila itu pun
+      gagal, balas JSON error biasa (klien menanganinya sebagai error).
+      Bila gagal SETELAH ada chunk, kirim event error SSE lalu [DONE]. */
+   const sseId='arkael-'+id(),sseCreated=Math.floor(Date.now()/1000);
+   let sentAny=false,streamVia=null,streamUsage=null,streamText='';
+   const setSseHeaders=()=>{r.set('Content-Type','text/event-stream');r.set('Cache-Control','no-cache');r.set('Connection','keep-alive');r.set('X-Accel-Buffering','no');if(streamVia)r.set('X-Arkael-Via',streamVia);r.set('X-Arkael-Model',usedModel);if(tradeMode)r.set('X-Arkael-Trade','1');if(codingMode)r.set('X-Arkael-Mode','coding');if(makalahMode)r.set('X-Arkael-Mode','makalah');if(agamaMode)r.set('X-Arkael-Mode','agama');if(modeName==='manhua')r.set('X-Arkael-Mode','manhua');if(modeName==='trending')r.set('X-Arkael-Mode','trending');if(pro)r.set('X-Arkael-Pro','1')};
+   const onDelta=(d,v,m)=>{if(!d)return;if(v)streamVia=v;if(m)usedModel=m;if(!sentAny){setSseHeaders();sentAny=true}streamText+=d;r.write('data: '+JSON.stringify({id:sseId,object:'chat.completion.chunk',created:sseCreated,model,choices:[{index:0,delta:{role:'assistant',content:d},finish_reason:null}]})+'\n\n')};
+   const finishStream=()=>{
+     const pt=streamUsage?streamUsage.prompt_tokens:Math.ceil(prompt.length/4),tok=streamUsage&&streamUsage.total_tokens?streamUsage.total_tokens:estTokens(prompt,streamText),ct=streamUsage?streamUsage.completion_tokens:Math.max(0,tok-pt);
+     if(free){freeTokCharge(free.ip,free.did,tok)}
+     if(pro&&pro.ai&&app.locals.aiCharge){app.locals.aiCharge(auth,model,tok)}
+     if(!sentAny)setSseHeaders();
+     /* Panel Manhua (bila ada) dikirim sebagai event SSE sendiri sebelum [DONE],
+        supaya klien streaming tetap menampilkannya di chat. */
+     if(manhuaPanels&&manhuaPanels.length)r.write('data: '+JSON.stringify({panels:manhuaPanels.map(im=>'data:'+im.mime+';base64,'+im.data)})+'\n\n');
+     r.write('data: '+JSON.stringify({id:sseId,object:'chat.completion.chunk',created:sseCreated,model,choices:[],usage:{prompt_tokens:pt,completion_tokens:ct,total_tokens:tok}})+'\n\n');
+     r.write('data: [DONE]\n\n');r.end();
+   };
+   try{
+     if(free){const resS=await aiRouterFreeStream(prompt,imgs.list.length?imgs.list:null,upMsgs,onDelta);streamUsage=resS.usage}
+     else{
+       let streamed=false;
+       if(atmoKey()&&atmoId){try{const o=await aiOAStream(ATMO_BASE(),atmoKey(),atmoId,prompt,upMsgs,d=>onDelta(d,'atmo',atmoId));streamUsage=o.usage;streamed=true}catch(e){console.log('[arkaelrouter] atmo stream gagal, fallback rantai lama: '+String(e.message).slice(0,100));if(sentAny)throw e}}
+       if(!streamed){const resS=await aiRouterStream(prompt,imgs.list.length?imgs.list:null,upMsgs,onDelta);streamUsage=resS.usage}
+     }
+     if(!streamText)throw new Error('Router: jawaban kosong');
+     finishStream();
+   }catch(e){
+     if(sentAny){
+       try{r.write('data: '+JSON.stringify({error:{message:String(e.message||e).slice(0,300),type:'router_error'}})+'\n\n')}catch(_){}
+       try{r.write('data: [DONE]\n\n');r.end()}catch(_){}
+     }else{
+       try{
+         const res2=free?await aiRouterFree(prompt,false,imgs.list.length?imgs.list:null,upMsgs):await aiRouter(prompt,false,imgs.list.length?imgs.list:null,upMsgs);
+         streamVia=res2.via;streamUsage=res2.usage;if(res2.model)usedModel=res2.model;
+         emitSliced(res2.text,d=>onDelta(d,streamVia,usedModel));
+         if(!streamText)throw new Error('Router: jawaban kosong');
+         finishStream();
+       }catch(e2){
+         const m2=String(e2.message||e2);
+         console.log('[arkaelrouter] stream gagal total: '+m2.slice(0,120));
+         return r.status(/habis|Kunci gratis/i.test(m2)?429:500).json({error:{message:m2.slice(0,300),type:'router_error'}});
+       }
+     }
+   }
+   return;
+ }
  if(free){/*GRATIS (tanpa kunci / ARKAEL-GRATIS): OpenRouter gratis dulu — jangan sentuh saldo AtmoRouter / kredit OpenAI user*/
   const resF=await aiRouterFree(prompt,false,imgs.list.length?imgs.list:null,upMsgs);via=resF.via;text=resF.text;usage=resF.usage;usedModel=resF.model}
  else if(atmoKey()&&atmoId){try{const o=await aiOAFull(ATMO_BASE(),atmoKey(),atmoId,prompt,upMsgs);via='atmo';text=o.text;usage=o.usage;usedModel=atmoId}catch(e){console.log('[arkaelrouter] atmo '+atmoId+' gagal, fallback rantai lama: '+String(e.message).slice(0,100))}}
