@@ -154,7 +154,7 @@ function vtt(t){const o=[];let last='';for(const blk of t.split(/\n\n+/)){const 
   'mistral-medium-3.5':'mv/mistral-medium-3-5',
   'gpt-6-luna':'cx/gpt-6-luna', /* Seimbang 13x, $0.00475/$0.02375 per 1jt, konteks 400K — provider Codex, BUKAN oai/gpt-6-luna ($0.025); ID dikonfirmasi GET /v1/models AtmoRouter 3 Des 2026 */
   'grok-4.7':'grok/grok-4.7', /* di pricing: grok/grok-4.7-build-fast $0.01/$0.03 per 1jt */
-  'claude-sonnet-5.5':'ag/claude-sonnet-5-5', /* termurah sebenarnya via AZ $0.26/$1.3 — ID 'az/claude-sonnet-5-5' belum dikonfirmasi; Sonnet dijual terpisah, bukan paket token standar */
+  'claude-sonnet-5.5':'ag/claude-sonnet-5-5', /* Spesial Sonnet 15x; resmi $2/$10 per 1jt, AtmoRouter diskon 80% jadi $0,40/$2,00; hanya kunci paket Spesial Sonnet */
  },
  atmoModelFor=m=>{if(!m||m==='auto')return atmoDefaultModel();const v=ATMO_MODELS[String(m).toLowerCase()];return v===undefined?null:(v||atmoDefaultModel())},
  atmoCatalog=()=>Object.keys(ATMO_MODELS).filter(k=>k!=='arkael-ai'),
@@ -397,8 +397,9 @@ app.post('/v1/chat/completions',async(q,r)=>{try{
  } else free=freeTokCheck(q,did); /* tanpa key = jatah gratis 100rb token/IP (total) */
  if(free&&model==='claude-sonnet-5.5')return r.status(403).json({error:{message:'Claude Sonnet hanya untuk kunci Pro — beli paket Sonnet lewat bot Telegram.',type:'forbidden'}});
  if(pro&&pro.ai){
-  if(model==='claude-sonnet-5.5')return r.status(403).json({error:{message:'Claude Sonnet tidak termasuk paket token — harganya terpisah. Chat bot Telegram untuk harga paket Sonnet.',type:'forbidden'}});
   const mm2=String(model||'').toLowerCase();
+  if(mm2==='claude-sonnet-5.5'&&!pro.aiSonnet)return r.status(403).json({error:{message:'Claude Sonnet hanya untuk paket Spesial Sonnet (10 jt token, Rp30.000, 30 hari). Beli lewat bot Telegram atau web Arkael AI.',type:'forbidden'}});
+  if(pro.aiSonnet&&mm2!=='claude-sonnet-5.5')return r.status(403).json({error:{message:'Paket Spesial Sonnet hanya untuk Claude Sonnet 5.5.',type:'forbidden'}});
   if(pro.aiHemat&&mm2!=='arkael-ai'&&mm2!=='auto'&&!(app.locals.aiHematModels||[]).includes(mm2))return r.status(403).json({error:{message:'Paket Spesial Hemat hanya untuk 3 model Hemat: GLM 5.3 Flash, DeepSeek V4.1 Flash, MiniMax M2.5.',type:'forbidden'}});
   if((pro.aiLeft||0)<=0)return r.status(402).json({error:{message:'Kuota token kunci ini sudah habis. Beli paket token lagi lewat bot Telegram.',type:'insufficient_quota'}});
  }
