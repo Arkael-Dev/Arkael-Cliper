@@ -53,7 +53,18 @@ const upSafe=n=>String(n||'video').replace(/[^A-Za-z0-9._-]+/g,'_').replace(/^\.
 const upGet=u=>{const m=String(u||'').match(/^upload:(u_[a-z0-9]+)$/);if(!m)return null;
  try{const meta=JSON.parse(fs.readFileSync(path.join(UP,m[1]+'.json'),'utf8'));const file=path.join(UP,m[1]+'.'+meta.ext);
   if(!fs.existsSync(file))return null;return{...meta,file}}catch(e){return null}};
-app.post('/api/upload',(q,r)=>{const name=upSafe(decodeURIComponent(String(q.query.name||'video.mp4'))),ext=(name.split('.').pop()||'mp4').toLowerCase();
+/*C5 — batasi penyalahgunaan endpoint berat tanpa kunci (preview/frame/upload/wm).
+  Tanpa ini siapa pun bisa membanjiri VPS dengan yt-dlp/ffmpeg/upload tanpa batas.
+  BUKAN gate token: langkah ini dipakai SEBELUM beli (coba dulu baru bayar), jadi
+  yang dibatasi laju per IP + jumlah job bersamaan, bukan akses. Pola sama
+  seperti chatLim/capOk. */
+const RLH={};
+const rlOk=(k,max,win)=>{const n=Date.now();RLH[k]=(RLH[k]||[]).filter(t=>n-t<win);if(RLH[k].length>=max)return false;RLH[k].push(n);return true};
+const rlIp=q=>'rl:'+chatIp(q);
+let prevRun=0,frameRun=0; /* job pratinjau/frame yang sedang jalan (batas global) */
+const RL429='Terlalu sering, tunggu sebentar.',BUSY429='Server sedang sibuk, coba lagi sebentar.';
+app.post('/api/upload',(q,r)=>{if(!rlOk(rlIp(q)+':up',5,3600e3))return r.status(429).json({error:RL429});
+ const name=upSafe(decodeURIComponent(String(q.query.name||'video.mp4'))),ext=(name.split('.').pop()||'mp4').toLowerCase();
  if(!UPEXT[ext])return r.status(400).json({error:'Format video tidak didukung (MP4/MOV/MKV/WebM/AVI).'});
  const uid='u_'+id(),file=path.join(UP,uid+'.'+ext),ws=fs.createWriteStream(file);let size=0,dead=false;
  const fail=(c,m)=>{if(dead)return;dead=true;try{ws.destroy()}catch(e){}try{fs.unlinkSync(file)}catch(e){}if(!r.writableEnded)r.status(c).json({error:m})};
@@ -68,7 +79,8 @@ app.post('/api/upload',(q,r)=>{const name=upSafe(decodeURIComponent(String(q.que
 const wmGet=u=>{const m=String(u||'').match(/^wm:(w_[a-z0-9]+)$/);if(!m)return null;
  try{const meta=JSON.parse(fs.readFileSync(path.join(UP,m[1]+'.json'),'utf8'));const file=path.join(UP,m[1]+'.'+meta.ext);
   if(!fs.existsSync(file))return null;return{...meta,file}}catch(e){return null}};
-app.post('/api/wm',(q,r)=>{const name=upSafe(decodeURIComponent(String(q.query.name||'logo.png'))),ext=(name.split('.').pop()||'png').toLowerCase();
+app.post('/api/wm',(q,r)=>{if(!rlOk(rlIp(q)+':wm',10,6e4))return r.status(429).json({error:RL429});
+ const name=upSafe(decodeURIComponent(String(q.query.name||'logo.png'))),ext=(name.split('.').pop()||'png').toLowerCase();
  if(!WMEXT[ext])return r.status(400).json({error:'Format logo tidak didukung (PNG/JPG/WebP).'});
  const wid='w_'+id(),file=path.join(UP,wid+'.'+ext),ws=fs.createWriteStream(file);let size=0,dead=false;
  const fail=(c,m)=>{if(dead)return;dead=true;try{ws.destroy()}catch(e){}try{fs.unlinkSync(file)}catch(e){}if(!r.writableEnded)r.status(c).json({error:m})};
@@ -216,12 +228,14 @@ app.post('/api/analyze',async(q,r)=>{try{
  const prompt=`Kamu editor klip viral TikTok/Shorts. Video: "${info.title}" (durasi ${mm(info.duration||0)}).\nBagian paling sering diputar ulang: ${hm||'tidak ada data'}.\n${query?'Cari momen: '+query+'\n':''}Transkrip:\n${tr.slice(0,200000)||'(tidak ada transkrip)'}\n\nPilih ${jumlah}, tiap klip sekitar ${d}, tanpa tumpang tindih. Info channel: ${info.channel||info.uploader||'-'}. Tag video: ${(info.tags||[]).slice(0,15).join(', ')||'-'}.\nBalas HANYA JSON: {"clips":[{"start":detik,"end":detik,"title":"judul singkat","reason":"alasan singkat","title_en":"short title","reason_en":"short reason","score":1-10}],"hashtags":["#tag1","#tag2"]}. Isi hashtags dengan ${hn} hashtag yang cocok dengan niche channel dan isi video untuk TikTok/Shorts/Reels, campur yang luas dan spesifik, tanpa spasi. WAJIB: title dan reason SELALU dalam bahasa Indonesia, title_en dan reason_en SELALU dalam bahasa Inggris, apa pun bahasa transkripnya.`;
  const txt=await aiMod.completeViaKey(provider,key,model,prompt+aturan+wajib+(mode==='podcast'?'\n\nAkhir (end) setiap klip WAJIB tepat setelah kalimat terakhir selesai diucapkan. Jangan pernah memotong pembicara di tengah kalimat atau tengah cerita; lebih baik klip sedikit lebih panjang.':'')+hookP(plat),q.body.base);
  /*tags*/{const o=JSON.parse(txt.match(/\{[\s\S]*\}/)[0]);r.json({title:info.title,channel:info.channel||info.uploader||'',clips:endSnap(fix(o.clips||[]),WD,long?(+dur||420):+dur>=60?Math.max(65,+dur):0),hashtags:fixTags(o.hashtags,plat)})}}catch(e){r.status(500).json({error:e.message})}});
-app.post('/api/frame',async(q,r)=>{try{const{url,t}=q.body;const up0=upGet(url);if(!up0&&!okUrl(url))throw new Error('URL tidak valid');
+app.post('/api/frame',async(q,r)=>{if(!rlOk(rlIp(q)+':fr',30,6e4))return r.status(429).json({error:RL429});
+ if(frameRun>=4)return r.status(429).json({error:BUSY429});
+ frameRun++;try{const{url,t}=q.body;const up0=upGet(url);if(!up0&&!okUrl(url))throw new Error('URL tidak valid');
  const nm='f_'+id(),v=path.join(OUT,nm+'.mp4'),s=Math.max(0,Math.floor(+t||0));
  if(up0){await sh('ffmpeg',['-y','-ss',String(s),'-i',up0.file,'-frames:v','1','-q:v','3',path.join(OUT,nm+'.jpg')]);}
  else{await sh('yt-dlp',['--no-playlist','--download-sections',`*${s}-${s+3}`,'-f','b[height<=720]/bv*[height<=720]+ba/b','--merge-output-format','mp4','-o',v,'--',url]);
   await sh('ffmpeg',['-y','-ss','1','-i',v,'-frames:v','1','-q:v','3',path.join(OUT,nm+'.jpg')]);fs.unlinkSync(v);}
- r.json({img:'/out/'+nm+'.jpg'})}catch(e){r.status(500).json({error:e.message})}});
+ r.json({img:'/out/'+nm+'.jpg'})}catch(e){r.status(500).json({error:e.message})}finally{frameRun--}});
 const crop=r=>`crop=iw*${r.w}:ih*${r.h}:iw*${r.x}:ih*${r.y}`;
 const fill=(W,H,a=.5)=>`scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H}:(iw-ow)*${a}:(ih-oh)/2`;
 const whole=(W,H)=>`scale=${W}:${H}:force_original_aspect_ratio=decrease,pad=${W}:${H}:(ow-iw)/2:(oh-ih)/2`;
@@ -481,8 +495,10 @@ app.post('/api/render',(q,r)=>{const{url,start,end,cfg}=q.body;if(!upGet(url)&&!
   try{app.locals.notifyRender&&app.locals.notifyRender(q,J.file)}catch(x){}
   jlog(j,J.warn?'Selesai, tapi TANPA subtitle (lihat peringatan).':'Selesai. File siap diunduh.');if(J.warn)errlog.job(j,'render-warn',{url,start:s0(start),end:s0(end),cfg})
  }catch(x){try{fs.unlinkSync(v)}catch(y){}if(voFile)try{fs.unlinkSync(voFile)}catch(y){}if(J.status!=='cancelled'){J.status='error';J.error=x.message;jlog(j,'GAGAL: '+x.message);DIAG.counts.renderErr++;diagJob('render',J,{start:s0(start),end:s0(end)});errlog.job(j,'render',{url,start:s0(start),end:s0(end),cfg})}}})()});
-app.post('/api/preview',(q,r)=>{const{url,start,end}=q.body;if(!upGet(url)&&!okUrl(url))return r.status(400).json({error:'URL tidak valid'});
- const j=id();jobs[j]=mkjob();jobs[j].url=url;r.json({id:j});
+app.post('/api/preview',(q,r)=>{if(!rlOk(rlIp(q)+':pv',10,6e4))return r.status(429).json({error:RL429});
+ if(prevRun>=2)return r.status(429).json({error:BUSY429});
+ const{url,start,end}=q.body;if(!upGet(url)&&!okUrl(url))return r.status(400).json({error:'URL tidak valid'});
+ const j=id();jobs[j]=mkjob();jobs[j].url=url;r.json({id:j});prevRun++;
  (async()=>{const J=jobs[j],v=path.join(OUT,'p_'+j+'.mp4');try{
   const s=Math.max(0,Math.floor(+start)),e=Math.max(s+3,Math.ceil(+end)),T=e-s;J.ps=s;
   J.stage='preview';jlog(j,'Mengambil pratinjau '+mm(s)+' - '+mm(e)+' (720p) ...');
@@ -496,7 +512,7 @@ app.post('/api/preview',(q,r)=>{const{url,start,end}=q.body;if(!upGet(url)&&!okU
    try{const vf=v+'.fast.mp4';await runp(j,'ffmpeg',['-y','-v','error','-i',v,'-c','copy','-movflags','+faststart',vf],()=>{J.last=Date.now()});fs.renameSync(vf,v);}catch(x){try{fs.unlinkSync(v+'.fast.mp4')}catch(y){}}}
   if(J.status==='cancelled')return;
   J.status='done';J.pct=100;J.file='/out/p_'+j+'.mp4';jlog(j,'Pratinjau siap.')
- }catch(x){if(J.status!=='cancelled'){J.status='error';J.error=x.message;jlog(j,'GAGAL: '+x.message);DIAG.counts.previewErr++;diagJob('preview',J,{start:s0(start),end:s0(end)});errlog.job(j,'preview',{url,start:s0(start),end:s0(end)})}}})()});
+ }catch(x){if(J.status!=='cancelled'){J.status='error';J.error=x.message;jlog(j,'GAGAL: '+x.message);DIAG.counts.previewErr++;diagJob('preview',J,{start:s0(start),end:s0(end)});errlog.job(j,'preview',{url,start:s0(start),end:s0(end)})}}})().finally(()=>{prevRun--})});
 /*fitur 2: kata caption untuk pratinjau (tanpa terjemahan — pratinjau tampilkan teks asli, render yang menerjemahkan)*/
 const CAPC=new Map(),CAPH={};
 const capOk=q=>{const ip=String(q.headers['cf-connecting-ip']||String(q.headers['x-forwarded-for']||'').split(',')[0]||q.ip||'x').trim(),n=Date.now();CAPH[ip]=(CAPH[ip]||[]).filter(t=>n-t<6e4);if(CAPH[ip].length>=30)return false;CAPH[ip].push(n);return true};
