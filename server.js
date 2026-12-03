@@ -7,15 +7,15 @@ const DIAG={jobs:[],client:[],counts:{renderOk:0,renderErr:0,previewErr:0,analyz
 const diagPush=(a,e)=>{a.push({t:Date.now(),...e});if(a.length>100)a.shift()};
 const diagJob=(kind,J,extra={})=>{diagPush(DIAG.jobs,{kind,stage:J.stage||'',err:String(J.error||J.warn||'').slice(0,300),url:String(J.url||'').slice(0,200),dur:Math.round((Date.now()-(J.t0||Date.now()))/1000),...extra})};
 fs.mkdirSync(OUT,{recursive:true});
-/*vhost Arkael AI: domain arkaelai.us.ci dilayani dari ARKAEL_AI_DIR (clone repo Arkael-Ai).
-  Dipasang SEBELUM static Clipper agar '/' tidak direbut public/index.html.
-  Kalau direktori/file belum ada, express.static meneruskan ke handler Clipper normal (tanpa 500).*/
-const AI_HOST=String(process.env.ARKAEL_AI_HOST||'arkaelai.us.ci').trim().toLowerCase(),AI_DIR=String(process.env.ARKAEL_AI_DIR||'/home/clip/arkael-ai');
-const aiStatic=express.static(AI_DIR,{index:'index.html',setHeaders:(res,p)=>{if(/\.html?$/i.test(p))res.setHeader('Cache-Control','no-cache')}});
-app.use((q,r,next)=>{if(String(q.hostname||'').toLowerCase()!==AI_HOST)return next();aiStatic(q,r,()=>next())});
-app.use('/api/zip',express.raw({type:'application/zip',limit:'12mb'}));
-app.use('/v1/chat/completions',express.json({limit:'5mb'}));
-app.use(express.json({limit:'1mb'}));/*jobify*/const _post=app.post.bind(app);app.post=(p,h)=>{if(p!=='/api/analyze'&&p!=='/api/frame')return _post(p,h);return _post(p,(q,r)=>{const j=id();jobs[j]={status:'run'};r.json({id:j});const f={c:200,status(c){this.c=c;return this},json(o){if(this.c>=400){jobs[j]={status:'error',error:o.error};DIAG.counts.analyzeErr++;diagPush(DIAG.jobs,{kind:p==='/api/frame'?'frame':'analyze',stage:'',err:String(o.error||'').slice(0,300),url:String((q.body&&q.body.url)||'').slice(0,200),dur:0})}else jobs[j]={status:'done',result:o}}};h(q,f)})};app.use(express.static('public',{setHeaders:(res,p)=>{if(/\.html?$/i.test(p))res.setHeader('Cache-Control','no-cache')}}));app.use('/out',express.static(OUT,{setHeaders:(res)=>{res.setHeader('X-Robots-Tag','noindex, nofollow')}}));
+/*id + chatIp dipakai modul AI (arkael-ai.js) — didefinisikan di sini supaya
+  modul bisa dimuat sebelum static Clipper (vhost AI harus duluan).*/
+const id=()=>Math.random().toString(36).slice(2,9);
+const chatIp=q=>String(q.headers['cf-connecting-ip']||String(q.headers['x-forwarded-for']||'').split(',')[0]||q.ip||'x').trim();
+/*Backend Arkael AI (router /v1, agen-agen, /api/tts, /api/image, /api/zip)
+  dipisah ke arkael-ai.js — server tetap satu proses. Modul ini memasang
+  vhost Arkael AI + parser + express.json + semua route AI. */
+const aiMod=require('./arkael-ai')(app,{id,chatIp});
+/*jobify*/const _post=app.post.bind(app);app.post=(p,h)=>{if(p!=='/api/analyze'&&p!=='/api/frame')return _post(p,h);return _post(p,(q,r)=>{const j=id();jobs[j]={status:'run'};r.json({id:j});const f={c:200,status(c){this.c=c;return this},json(o){if(this.c>=400){jobs[j]={status:'error',error:o.error};DIAG.counts.analyzeErr++;diagPush(DIAG.jobs,{kind:p==='/api/frame'?'frame':'analyze',stage:'',err:String(o.error||'').slice(0,300),url:String((q.body&&q.body.url)||'').slice(0,200),dur:0})}else jobs[j]={status:'done',result:o}}};h(q,f)})};app.use(express.static('public',{setHeaders:(res,p)=>{if(/\.html?$/i.test(p))res.setHeader('Cache-Control','no-cache')}}));app.use('/out',express.static(OUT,{setHeaders:(res)=>{res.setHeader('X-Robots-Tag','noindex, nofollow')}}));
 require('./pay')(app,jobs);const errlog=require('./errlog')(jobs);
 const RC=(()=>{try{return require('child_process').execFileSync('yt-dlp',['--help'],{encoding:'utf8',maxBuffer:1<<26}).includes('--remote-components')}catch(e){return false}})();
 const ytJs=a=>process.env.YTDLP_JS?['--js-runtimes','node',...(RC?['--remote-components','ejs:github']:[]),...a]:a;
@@ -33,7 +33,7 @@ const sh=(c,a,timeout)=>new Promise((ok,no)=>{let done=false;const ms=timeout||6
  child.on('error',e=>finish(e));
  child.on('close',code=>finish(code===0?null:new Error('exit '+code)));
  const t=setTimeout(()=>{if(done)return;done=true;killTree(child);no(new Error('Timeout: '+c+' tidak merespons dalam '+Math.round(ms/1000)+' detik'))},ms)});
-const okUrl=u=>{try{const x=new URL(u);return /^https?:$/.test(x.protocol)&&/(^|\.)(youtube\.com|youtu\.be|twitch\.tv|drive\.google\.com)$/.test(x.hostname)}catch(e){return false}},id=()=>Math.random().toString(36).slice(2,9);
+const okUrl=u=>{try{const x=new URL(u);return /^https?:$/.test(x.protocol)&&/(^|\.)(youtube\.com|youtu\.be|twitch\.tv|drive\.google\.com)$/.test(x.hostname)}catch(e){return false}};
 const mm=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
 const PN={tiktok:'TikTok',reels:'Instagram Reels',shorts:'YouTube Shorts',long:'YouTube'};
 const PR={tiktok:'satu kalimat singkat yang memancing komentar, lalu 4-5 hashtag',reels:'1-2 kalimat santai dan personal, lalu 5 hashtag',shorts:'judul jelas maksimal 70 karakter, lalu #Shorts dan 2 hashtag',long:'judul YouTube menarik maksimal 70 karakter, baris kosong, lalu deskripsi 2 kalimat'};
@@ -86,18 +86,6 @@ app.get('/api/notice',(q,r)=>{try{
   if(j&&j.show&&typeof j.text==='string'&&j.text.trim())return r.json({show:true,text:j.text.trim().slice(0,300)});
   return r.json({show:false});
 }catch(e){return r.json({show:false})}});
-async function customUrl(base){let x;try{x=new URL(String(base||'').trim().replace(/\/+$/,'').replace(/\/chat\/completions$/,'')+'/chat/completions')}catch(e){throw new Error('Base URL tidak valid')}
- if(x.protocol!=='https:'||x.port)throw new Error('Base URL harus https tanpa port khusus');
- const ips=await require('dns').promises.lookup(x.hostname,{all:true});
- if(ips.some(({address:a})=>!/^(\d+\.){3}\d+$/.test(a)?!/^[23]/.test(a):/^(0|10|127|169\.254|192\.168|172\.(1[6-9]|2\d|3[01])|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])|22[4-9]|2[345]\d)\./.test(a)))throw new Error('Base URL mengarah ke jaringan internal, ditolak');
- return x.href}
-async function ai(p,key,model,prompt,base,json=true){
- let u,h={'Content-Type':'application/json'},b,pick;
- if(p==='gemini'){u=`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;h['x-goog-api-key']=key;b={contents:[{parts:[{text:prompt}]}]};if(json)b.generationConfig={responseMimeType:'application/json'};pick=j=>j.candidates[0].content.parts.filter(p=>!p.thought).map(p=>p.text||'').join('')}
- else if(p==='anthropic'){u='https://api.anthropic.com/v1/messages';h['x-api-key']=key;h['anthropic-version']='2023-06-01';b={model,max_tokens:16000,messages:[{role:'user',content:prompt}]};pick=j=>j.content.filter(p=>p.type==='text').map(p=>p.text).join('')}
- else{u=p==='openai'?'https://api.openai.com/v1/chat/completions':p==='deepseek'?'https://api.deepseek.com/chat/completions':p==='custom'?await customUrl(base):'https://openrouter.ai/api/v1/chat/completions';h.Authorization='Bearer '+key;b={model,messages:[{role:'user',content:prompt}]};pick=j=>j.choices[0].message.content}
- const r=await fetch(u,{method:'POST',redirect:'error',headers:h,body:JSON.stringify(b)}),j=await r.json();
- if(!r.ok)throw new Error(JSON.stringify(j.error||j).slice(0,300));return pick(j)}
 function vtt(t){const o=[];let last='';for(const blk of t.split(/\n\n+/)){const m=blk.match(/(\d+):(\d+):(\d+)\.\d+ -->/);if(!m)continue;const s=(+m[1])*3600+(+m[2])*60+(+m[3]);const tx=blk.split('\n').filter(l=>!l.includes('-->')).join(' ').replace(/<[^>]+>/g,'').replace(/\s+/g,' ').trim();if(tx&&tx!==last){o.push(`[${mm(s)}] ${tx}`);last=tx}}return o.join('\n')}
 /*endsnap*/function endSnap(cl,W,min){
  if(!W||!W.length)return cl;
@@ -109,787 +97,6 @@ function vtt(t){const o=[];let last='';for(const blk of t.split(/\n\n+/)){const 
   for(let j=i;j<W.length&&W[j].t0<y+20;j++)if(bd(j))return{...k,end:pad(j)};
   for(let j=i-1;j>=0&&W[j].t0>y-20;j--)if(bd(j)&&pad(j)>=x+min&&pad(j)>x+3)return{...k,end:pad(j)};
   return k})}
-/*freeai*/const FREEMARK='ARKAEL-GRATIS',isFree=k=>String(k||'').trim().toUpperCase()===FREEMARK,
- freeKeys=()=>{const e=process.env;return[...String(e.GEMINI_KEYS||'').split(','),e.GEMINI_KEY,e.GEMINI_KEY_2,e.GEMINI_KEY_3,e.GEMINI_KEY_4,e.GEMINI_KEY_5,e.GEMINI_API_KEY].map(x=>String(x||'').trim()).filter((x,i,a)=>x&&a.indexOf(x)===i)},
- FU={},FT={d:'',n:0},freeModel=()=>process.env.FREE_MODEL||process.env.AI_MODEL||'gemini-3.5-flash-lite',
- freeGate=(q,provider)=>{if(!freeKeys().length&&!pollKey()&&!openaiKeys().length)throw new Error('Kunci gratis belum tersedia. Pakai API key sendiri.');
-  const d=new Date(Date.now()+7*36e5).toISOString().slice(0,10),ip=String(q.headers['cf-connecting-ip']||String(q.headers['x-forwarded-for']||'').split(',')[0]||q.ip||'x').trim();
-  if(FT.d!==d){FT.d=d;FT.n=0;for(const k in FU)delete FU[k]}
-  if(FT.n>=(+process.env.FREE_DAILY||200))throw new Error('Jatah kunci gratis hari ini sudah habis untuk semua pengguna. Coba besok atau pakai API key sendiri.');
-  if((FU[ip]||0)>=(+process.env.FREE_PER_IP||3))throw new Error('Jatah kunci gratis kamu hari ini habis ('+(+process.env.FREE_PER_IP||3)+'x). Coba besok atau pakai API key sendiri.');
-  FU[ip]=(FU[ip]||0)+1;FT.n++},
-/*router-pribadi: gabung semua key gratis jadi 1 jalur fallback.
- Urutan: Gemini (terjemahan ID terbaik) -> OpenRouter (model gratis $0) -> Pollinations -> OpenAI (berbayar, pakai saldo OpenAI).
- Semua OpenAI-compatible, tanpa Docker / tanpa service baru, supaya VPS murah tetap ringan.
- Env: GEMINI_KEYS / GEMINI_KEY (sudah ada), POLLINATIONS_KEY (WAJIB key — anonim dites 1 Des 2026:
- cuma 'hi' yang lolos, prompt asli 401 'A valid API key is required'; kalau ada key, pakai
- POLLINATIONS_MODEL default z-ai/glm-5.3-flash),
- OPENAI_API_KEY (berbayar - OpenAI tidak ada tier gratis untuk API, perlu saldo di platform.openai.com),
- OPENAI_MODEL default gpt-4o-mini (paling hemat), POLLINATIONS_MODEL, ROUTER_TIMEOUT_MS (default 20000).
- OPENROUTER_API_KEY (gratis - buat di openrouter.ai/keys; model gratis $0, ada batas harian),
- OPENROUTER_MODEL default nvidia/nemotron-3-ultra-550b-a55b:free, OPENROUTER_MODEL_2 default
- baidu/ernie-5.5-flash-preview:free (fallback gratis).
- Key JANGAN dikirim lewat chat — isi langsung di VPS lewat .env / systemd Environment. */
-/*AtmoRouter (untuk web Arkael AI): provider berbayar per token, OpenAI-compatible,
-  base https://atmorouter.dev/v1. Env: ATMO_ROUTER_API_KEY (alias ATMOROUTER_API_KEY),
-  ATMO_ROUTER_BASE (opsional, default https://atmorouter.dev/v1 — untuk test lokal),
-  ATMO_ROUTER_MODEL (opsional, model default untuk "arkael-ai", default termurah).
-  Key dipasang user sendiri di VPS lewat prompt interaktif, JANGAN dikirim lewat chat.
-  ID model di ATMO_MODELS adalah tebakan terbaik dari atmorouter.dev/pricing —
-  WAJIB dikonfirmasi lewat GET /v1/models AtmoRouter pakai key sebelum mengandalkan
-  pemetaan katalog; kalau ID salah, panggilan gagal lalu jatuh ke rantai lama.
-  Kalau key belum dipasang, /v1 tetap jalan seperti biasa (fallback rantai lama). */
- ATMO_BASE=()=>String(process.env.ATMO_ROUTER_BASE||'https://atmorouter.dev/v1').replace(/\/+$/,''),
- atmoKey=()=>String(process.env.ATMO_ROUTER_API_KEY||process.env.ATMOROUTER_API_KEY||'').trim(),
- atmoDefaultModel=()=>String(process.env.ATMO_ROUTER_MODEL||'zai/glm-5.3-flash').trim(),
- ATMO_MODELS={
-  'arkael-ai':null, /* null = pakai atmoDefaultModel() */
-  'glm-5.3-flash':'zai/glm-5.3-flash',
-  'deepseek-v4.1-flash':'ds/deepseek-v4.1-flash', /* termurah sebenarnya via CodeBuddy $0.000375/1jt — prefix CodeBuddy belum diketahui, cek /v1/models AtmoRouter */
-  'minimax-m3.1-flash':'mm/MiniMax-M3.1-Flash', /* Hemat 1x, $0.000375/$0.0015 per 1jt, konteks 1jt — ID dikonfirmasi GET /v1/models AtmoRouter 3 Des 2026 */
-  'minimax-m2.5':'mm/MiniMax-M2.5', /* casing ID belum pasti (di pricing: mm/MiniMax-M2.5-highspeed) */
-  'minimax-m2.7':'mm/MiniMax-M2.7', /* Hemat 2x, $0.00075/$0.003 per 1jt, konteks 205K — ID dikonfirmasi GET /v1/models AtmoRouter 3 Des 2026 */
-  'deepseek-v4-pro':'ds/deepseek-v4-pro',
-  'glm-5.3':'zai/glm-5.3',
-  'mistral-medium-3.5':'mv/mistral-medium-3-5',
-  'gpt-6-luna':'cx/gpt-6-luna', /* Seimbang 13x, $0.00475/$0.02375 per 1jt, konteks 400K — provider Codex, BUKAN oai/gpt-6-luna ($0.025); ID dikonfirmasi GET /v1/models AtmoRouter 3 Des 2026 */
-  'grok-4.7':'grok/grok-4.7', /* di pricing: grok/grok-4.7-build-fast $0.01/$0.03 per 1jt */
-  'gpt-5.4-mini':'az/gpt-5.4-mini', /* Hemat 2x, $0.001875/$0.01125 per 1jt, konteks 400K — harga dari katalog AtmoRouter 3 Des 2026 */
-  'glm-5.4':'zai/glm-5.4', /* Hemat 2x, $0.0035/$0.011 per 1jt, konteks 1jt — harga dari katalog AtmoRouter 3 Des 2026 */
-  'claude-haiku-5.5':'nebula/claude-haiku-5-5', /* Seimbang 3x, $0.01/$0.05 per 1jt, konteks 1jt — harga dari katalog AtmoRouter 3 Des 2026 */
-  'gpt-5.6-terra':'nebula/gpt-5.6-terra', /* Seimbang 3x, $0.03/$0.05 per 1jt, konteks 1jt — harga dari katalog AtmoRouter 3 Des 2026 */
-  'gemini-4-hydrogen':'nebula/gemini-4-hydrogen', /* Seimbang 4x, $0.06/$0.06 per 1jt, konteks 1jt — harga dari katalog AtmoRouter 3 Des 2026 */
-  'gpt-6.2-sol':'nebula/gpt-6.2-sol', /* Seimbang 13x, $0.06/$0.24 per 1jt, konteks 628K — harga dari katalog AtmoRouter 3 Des 2026 */
-  'claude-sonnet-5.5':'ag/claude-sonnet-5-5', /* Spesial Sonnet 15x; resmi $2/$10 per 1jt, AtmoRouter diskon 80% jadi $0,40/$2,00; hanya kunci paket Spesial Sonnet */
- },
- atmoModelFor=m=>{if(!m||m==='auto')return atmoDefaultModel();const v=ATMO_MODELS[String(m).toLowerCase()];return v===undefined?null:(v||atmoDefaultModel())},
- atmoCatalog=()=>Object.keys(ATMO_MODELS).filter(k=>k!=='arkael-ai'),
- pollKey=()=>String(process.env.POLLINATIONS_KEY||process.env.POLLINATIONS_API_KEY||'').trim(),
- openrouterKey=()=>String(process.env.OPENROUTER_API_KEY||process.env.OPENROUTER_KEY||'').trim(),
- openaiKeys=()=>{const e=process.env;return[...String(e.OPENAI_KEYS||'').split(','),e.OPENAI_API_KEY,e.OPENAI_KEY].map(x=>String(x||'').trim()).filter((x,i,a)=>x&&a.indexOf(x)===i)},
- routerStatus=()=>({gemini:freeKeys().length,pollinations:!!pollKey(),openrouter:!!openrouterKey(),openai:openaiKeys().length,atmo:!!atmoKey(),models:{gemini:freeModel(),pollinations:process.env.POLLINATIONS_MODEL||'z-ai/glm-5.3-flash',openrouter:process.env.OPENROUTER_MODEL||'nvidia/nemotron-3-ultra-550b-a55b:free',openai:process.env.OPENAI_MODEL||'gpt-4o-mini',atmo:atmoDefaultModel()}}),
-/*usage: OpenAI-compatible mengembalikan j.usage {prompt_tokens, completion_tokens,
-  total_tokens}; Gemini mengembalikan usageMetadata. aiOAFull/aiGeminiFull mengembalikan
-  {text, usage} supaya jatah gratis /v1 bisa dihitung dari token asli, bukan perkiraan. */
- normUsage=u=>{if(!u)return null;const p=+u.prompt_tokens||0,c=+u.completion_tokens||0,t=+u.total_tokens||(p+c);return(p||c||t)?{prompt_tokens:p,completion_tokens:c,total_tokens:t}:null},
- estTokens=(prompt,text)=>Math.max(1,Math.ceil((String(prompt||'').length+String(text||'').length)/4)),
- aiOAFull=async(base,key,model,prompt,msgs)=>{const u=String(base).replace(/\/+$/,'')+'/chat/completions',h={'Content-Type':'application/json'};if(key)h.Authorization='Bearer '+key;const r=await fetch(u,{method:'POST',headers:h,body:JSON.stringify({model,messages:msgs||[{role:'user',content:prompt}]}),signal:AbortSignal.timeout(+(process.env.ROUTER_TIMEOUT_MS||20000))}),j=await r.json().catch(()=>({}));if(!r.ok)throw new Error('HTTP '+r.status+' '+JSON.stringify(j.error||j).slice(0,200));const t=j&&j.choices&&j.choices[0]&&j.choices[0].message&&j.choices[0].message.content;if(!t)throw new Error('Router: jawaban kosong dari '+base);return{text:t,usage:normUsage(j.usage)}},
- /* Pecah teks jadi potongan kecil (~60 karakter, di batas kata) supaya jawaban
-    non-streaming (mis. Gemini) tetap bisa dikirim sebagai chunk SSE. */
- emitSliced=(text,onChunk)=>{const s=String(text||'');let i=0;while(i<s.length){let j=Math.min(i+60,s.length);if(j<s.length){const sp=s.lastIndexOf(' ',j);if(sp>i+20)j=sp+1}onChunk(s.slice(i,j));i=j}},
- /* Streaming OpenAI-compatible (SSE): POST stream:true, baca body sebagai SSE
-    (baris "data: {...}", akhir "[DONE]"), panggil onChunk(delta) per token.
-    Timeout keseluruhan 120 detik supaya jawaban panjang tidak terpotong.
-    Bila provider balas JSON biasa (bukan SSE), anggap non-streaming dan
-    kirim isinya sebagai chunk. */
- aiOAStream=async(base,key,model,prompt,msgs,onChunk)=>{
-   const u=String(base).replace(/\/+$/,'')+'/chat/completions',h={'Content-Type':'application/json','Accept':'text/event-stream'};
-   if(key)h.Authorization='Bearer '+key;
-   const r=await fetch(u,{method:'POST',headers:h,body:JSON.stringify({model,stream:true,messages:msgs||[{role:'user',content:prompt}]}),signal:AbortSignal.timeout(120000)});
-   const ct=String(r.headers.get('content-type')||'');
-   if(!r.ok){const t=await r.text().catch(()=> '');throw new Error('HTTP '+r.status+' '+t.slice(0,200))}
-   if(!ct.includes('text/event-stream')){
-     const j=await r.json().catch(()=>({}));
-     const t=j&&j.choices&&j.choices[0]&&j.choices[0].message&&j.choices[0].message.content;
-     if(!t)throw new Error('Router: jawaban kosong dari '+base);
-     emitSliced(t,onChunk);return{text:t,usage:normUsage(j.usage)};
-   }
-   const reader=r.body.getReader(),dec=new TextDecoder();
-   let buf='',full='',usage=null,done=false;
-   try{
-     for(;;){
-       const rd=await reader.read();
-       if(rd.done)break;
-       buf+=dec.decode(rd.value,{stream:true});
-       let idx;
-       while((idx=buf.indexOf('\n\n'))>=0){
-         const raw=buf.slice(0,idx);buf=buf.slice(idx+2);
-         const lines=raw.split('\n');
-         for(const line of lines){
-           const s=line.trim();
-           if(s.indexOf('data:')!==0)continue;
-           const data=s.slice(5).trim();
-           if(data==='[DONE]'){done=true;break}
-           let j;try{j=JSON.parse(data)}catch(e){continue}
-           if(j&&j.usage)usage=normUsage(j.usage);
-           const ch=j&&j.choices&&j.choices[0];
-           const delta=ch&&ch.delta&&ch.delta.content;
-           if(delta){full+=delta;onChunk(delta);continue}
-           const mc=ch&&ch.message&&ch.message.content;
-           if(mc){full+=mc;onChunk(mc)}
-         }
-         if(done)break;
-       }
-       if(done)break;
-     }
-   } finally { try{reader.cancel()}catch(e){} }
-   if(!full)throw new Error('Router: jawaban kosong dari '+base);
-   return{text:full,usage};
- },
- aiOA=async(base,key,model,prompt)=>(await aiOAFull(base,key,model,prompt)).text,
- aiGeminiFull=async(key,model,prompt,json=true,imgs)=>{const u=`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,parts=[{text:prompt}];if(Array.isArray(imgs))for(const im of imgs)if(im&&im.mime&&im.data)parts.push({inlineData:{mimeType:im.mime,data:im.data}});b={contents:[{parts}]};if(json)b.generationConfig={responseMimeType:'application/json'};const r=await fetch(u,{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':key},body:JSON.stringify(b)}),j=await r.json();if(!r.ok)throw new Error(JSON.stringify(j.error||j).slice(0,300));const t=j.candidates[0].content.parts.filter(p=>!p.thought).map(p=>p.text||'').join('');const um=j.usageMetadata||{};return{text:t,usage:normUsage({prompt_tokens:um.promptTokenCount,completion_tokens:um.candidatesTokenCount,total_tokens:um.totalTokenCount})}},
- aiRouter=async (prompt,json=true,imgs,msgs)=>{let last=null;const retryable=/429|403|401|quota|RESOURCE_EXHAUSTED|API key|UNAVAILABLE|503|500|502|504|timeout|kosong/i;
-  for(let i=0;i<freeKeys().length;i++){try{const g=await aiGeminiFull(freeKeys()[i],freeModel(),prompt,json,imgs);return{via:'gemini',text:g.text,usage:g.usage}}catch(e){last=e;console.log('[router] gemini #'+(i+1)+' gagal: '+String(e.message).slice(0,100));if(!retryable.test(String(e.message)))break}}
-  if(!imgs&&openrouterKey()){const orModels=[process.env.OPENROUTER_MODEL||'nvidia/nemotron-3-ultra-550b-a55b:free',process.env.OPENROUTER_MODEL_2||'baidu/ernie-5.5-flash-preview:free'].filter((m,i,a)=>m&&a.indexOf(m)===i);for(const m of orModels){try{const o=await aiOAFull('https://openrouter.ai/api/v1',openrouterKey(),m,prompt);return{via:'openrouter',text:o.text,usage:o.usage}}catch(e){last=e;console.log('[router] openrouter '+m+' gagal: '+String(e.message).slice(0,100));if(!retryable.test(String(e.message)))break}}}
-  if(pollKey()){try{const o=await aiOAFull('https://gen.pollinations.ai/v1',pollKey(),process.env.POLLINATIONS_MODEL||'z-ai/glm-5.3-flash',prompt,msgs);return{via:'pollinations',text:o.text,usage:o.usage}}catch(e){last=e;console.log('[router] pollinations gagal: '+String(e.message).slice(0,100))}}
-  for(let i=0;i<openaiKeys().length;i++){try{const o=await aiOAFull('https://api.openai.com/v1',openaiKeys()[i],process.env.OPENAI_MODEL||'gpt-4o-mini',prompt,msgs);return{via:'openai',text:o.text,usage:o.usage}}catch(e){last=e;console.log('[router] openai #'+(i+1)+' gagal: '+String(e.message).slice(0,100));if(!retryable.test(String(e.message)))break}}
-  throw last||new Error('Router: tidak ada provider gratis yang tersedia')},
- /* Rantai streaming (urutan sama dengan aiRouter): Gemini (non-streaming,
-    hasilnya dikirim sebagai chunk) -> OpenRouter (SSE) -> Pollinations (SSE)
-    -> OpenAI (SSE). onChunk(delta, via, model) dipanggil per potongan.
-    Bila provider gagal SETELAH ada chunk terkirim, langsung lempar (jangan
-    pindah provider supaya jawaban tidak dobel). */
- aiRouterStream=async(prompt,imgs,msgs,onChunk)=>{
-   let last=null,sent=false;
-   const retryable=/429|403|401|quota|RESOURCE_EXHAUSTED|API key|UNAVAILABLE|503|500|502|504|timeout|kosong/i;
-   const wrap=(d,v,m)=>{sent=true;onChunk(d,v,m)};
-   for(let i=0;i<freeKeys().length;i++){try{const g=await aiGeminiFull(freeKeys()[i],freeModel(),prompt,false,imgs);emitSliced(g.text,d=>wrap(d,'gemini',freeModel()));return{via:'gemini',text:g.text,usage:g.usage}}catch(e){last=e;console.log('[router-stream] gemini #'+(i+1)+' gagal: '+String(e.message).slice(0,100));if(sent)throw e;if(!retryable.test(String(e.message)))break}}
-   if(!imgs&&openrouterKey()){const orModels=[process.env.OPENROUTER_MODEL||'nvidia/nemotron-3-ultra-550b-a55b:free',process.env.OPENROUTER_MODEL_2||'baidu/ernie-5.5-flash-preview:free'].filter((m,i,a)=>m&&a.indexOf(m)===i);for(const m of orModels){try{const o=await aiOAStream('https://openrouter.ai/api/v1',openrouterKey(),m,prompt,null,d=>wrap(d,'openrouter',m));return{via:'openrouter',text:o.text,usage:o.usage}}catch(e){last=e;console.log('[router-stream] openrouter '+m+' gagal: '+String(e.message).slice(0,100));if(sent)throw e;if(!retryable.test(String(e.message)))break}}}
-   if(pollKey()){try{const o=await aiOAStream('https://gen.pollinations.ai/v1',pollKey(),process.env.POLLINATIONS_MODEL||'z-ai/glm-5.3-flash',prompt,msgs,d=>wrap(d,'pollinations',process.env.POLLINATIONS_MODEL||'z-ai/glm-5.3-flash'));return{via:'pollinations',text:o.text,usage:o.usage}}catch(e){last=e;console.log('[router-stream] pollinations gagal: '+String(e.message).slice(0,100));if(sent)throw e}}
-   for(let i=0;i<openaiKeys().length;i++){try{const o=await aiOAStream('https://api.openai.com/v1',openaiKeys()[i],process.env.OPENAI_MODEL||'gpt-4o-mini',prompt,msgs,d=>wrap(d,'openai',process.env.OPENAI_MODEL||'gpt-4o-mini'));return{via:'openai',text:o.text,usage:o.usage}}catch(e){last=e;console.log('[router-stream] openai #'+(i+1)+' gagal: '+String(e.message).slice(0,100));if(sent)throw e;if(!retryable.test(String(e.message)))break}}
-   throw last||new Error('Router: tidak ada provider gratis yang tersedia')},
- /*Rantai GRATIS (khusus /v1 tanpa kunci Pro): OpenRouter (model gratis $0) ->
-  Gemini (free keys) -> Pollinations (bila ada key). SENGAJA tanpa AtmoRouter dan
-  tanpa OpenAI — keduanya berbayar dari saldo/kredit user. Kalau semua opsi gratis
-  gagal, lempar error yang jelas; JANGAN diam-diam memakai jalur berbayar.*/
- aiRouterFree=async (prompt,json=true,imgs,msgs)=>{let last=null;const retryable=/429|403|401|quota|RESOURCE_EXHAUSTED|API key|UNAVAILABLE|503|500|502|504|timeout|kosong/i;
-  if(!imgs&&openrouterKey()){const orModels=[process.env.OPENROUTER_MODEL||'nvidia/nemotron-3-ultra-550b-a55b:free',process.env.OPENROUTER_MODEL_2||'baidu/ernie-5.5-flash-preview:free'].filter((m,i,a)=>m&&a.indexOf(m)===i);for(const m of orModels){try{const o=await aiOAFull('https://openrouter.ai/api/v1',openrouterKey(),m,prompt);return{via:'openrouter',model:m,text:o.text,usage:o.usage}}catch(e){last=e;console.log('[router-free] openrouter '+m+' gagal: '+String(e.message).slice(0,100));if(!retryable.test(String(e.message)))break}}}
-  for(let i=0;i<freeKeys().length;i++){try{const g=await aiGeminiFull(freeKeys()[i],freeModel(),prompt,json,imgs);return{via:'gemini',model:freeModel(),text:g.text,usage:g.usage}}catch(e){last=e;console.log('[router-free] gemini #'+(i+1)+' gagal: '+String(e.message).slice(0,100));if(!retryable.test(String(e.message)))break}}
-  if(pollKey()){try{const o=await aiOAFull('https://gen.pollinations.ai/v1',pollKey(),process.env.POLLINATIONS_MODEL||'z-ai/glm-5.3-flash',prompt,msgs);return{via:'pollinations',model:process.env.POLLINATIONS_MODEL||'z-ai/glm-5.3-flash',text:o.text,usage:o.usage}}catch(e){last=e;console.log('[router-free] pollinations gagal: '+String(e.message).slice(0,100))}}
-  throw new Error('Semua provider gratis sedang sibuk. Coba lagi sebentar atau pakai API key Pro.'+(last?' (terakhir: '+String(last.message||last).slice(0,120)+')':''))},
- /* Rantai GRATIS streaming (urutan sama dengan aiRouterFree): OpenRouter (SSE)
-    -> Gemini (non-streaming, dikirim sebagai chunk) -> Pollinations (SSE).
-    SENGAJA tanpa AtmoRouter dan tanpa OpenAI. */
- aiRouterFreeStream=async(prompt,imgs,msgs,onChunk)=>{
-   let last=null,sent=false;
-   const retryable=/429|403|401|quota|RESOURCE_EXHAUSTED|API key|UNAVAILABLE|503|500|502|504|timeout|kosong/i;
-   const wrap=(d,v,m)=>{sent=true;onChunk(d,v,m)};
-   if(!imgs&&openrouterKey()){const orModels=[process.env.OPENROUTER_MODEL||'nvidia/nemotron-3-ultra-550b-a55b:free',process.env.OPENROUTER_MODEL_2||'baidu/ernie-5.5-flash-preview:free'].filter((m,i,a)=>m&&a.indexOf(m)===i);for(const m of orModels){try{const o=await aiOAStream('https://openrouter.ai/api/v1',openrouterKey(),m,prompt,null,d=>wrap(d,'openrouter',m));return{via:'openrouter',model:m,text:o.text,usage:o.usage}}catch(e){last=e;console.log('[router-free-stream] openrouter '+m+' gagal: '+String(e.message).slice(0,100));if(sent)throw e;if(!retryable.test(String(e.message)))break}}}
-   for(let i=0;i<freeKeys().length;i++){try{const g=await aiGeminiFull(freeKeys()[i],freeModel(),prompt,false,imgs);emitSliced(g.text,d=>wrap(d,'gemini',freeModel()));return{via:'gemini',model:freeModel(),text:g.text,usage:g.usage}}catch(e){last=e;console.log('[router-free-stream] gemini #'+(i+1)+' gagal: '+String(e.message).slice(0,100));if(sent)throw e;if(!retryable.test(String(e.message)))break}}
-   if(pollKey()){try{const o=await aiOAStream('https://gen.pollinations.ai/v1',pollKey(),process.env.POLLINATIONS_MODEL||'z-ai/glm-5.3-flash',prompt,msgs,d=>wrap(d,'pollinations',process.env.POLLINATIONS_MODEL||'z-ai/glm-5.3-flash'));return{via:'pollinations',model:process.env.POLLINATIONS_MODEL||'z-ai/glm-5.3-flash',text:o.text,usage:o.usage}}catch(e){last=e;console.log('[router-free-stream] pollinations gagal: '+String(e.message).slice(0,100));if(sent)throw e}}
-   throw new Error('Semua provider gratis sedang sibuk. Coba lagi sebentar atau pakai API key Pro.'+(last?' (terakhir: '+String(last.message||last).slice(0,120)+')':''))},
- aiX=async(p,key,model,prompt,base,json=true)=>{if(!isFree(key))return ai(p==='arkael'?'custom':p,key,model,prompt,p==='arkael'?'https://arkaelcliper.us.ci/v1':base,json);try{return(await aiRouter(prompt,json)).text}catch(e){throw new Error('Kunci gratis sedang sibuk. Coba lagi sebentar atau pakai API key sendiri.')}};
-/*jatah gratis Arkael AI — KHUSUS /v1 (web Arkael AI): 100rb token TOTAL tanpa
-  kedaluwarsa (token tidak hangus — ASUMSI, PERLU dikonfirmasi user: total vs per hari).
-  SENGAJA dipisah dari freeGate lama (3x/hari/IP) yang dipakai chat Clipper (/api/chat)
-  dan /api/analyze — copy "3x/hari" di website Clipper dan /api/free-ai (field `per`)
-  tidak boleh rusak. Kalau nanti user mau chat Clipper ikut 100rb token, baru satukan.
-  Anti-curang: jatah dihitung per IP DAN per perangkat (cookie arkael-did / header
-  X-Arkael-DID, ledger data/free-device.json) - ganti IP saja (VPN) atau hapus cookie
-  saja tidak mereset jatah. Ledger IP lama (data/free-usage.json) tidak direset.
-  Pemakaian disimpan di data/free-usage.json (pola sama seperti orders.json di pay.js)
-  supaya TIDAK ikut ter-reset saat server restart; file hilang/rusak = mulai dari 0.
-  Pemakaian dihitung dari usage upstream (prompt+completion); kalau provider tidak
-  mengembalikan usage, dipakai perkiraan chars/4. Panggilan gagal tidak dipotong.
-  Batas global harian FREE_DAILY_TOKENS (default 2jt token/hari, env) = pengaman dompet
-  kalau rantai jatuh ke OpenAI berbayar. Cek dulu (sebelum panggil router), potong
-  sesudah berhasil — jadi pengguna tidak bayar untuk jawaban gagal. */
-const FUF=path.join(__dirname,'data','free-usage.json'),
- freeTokLim=()=>+process.env.FREE_TOKENS_PER_IP||100000,
- freeDailyTokLim=()=>+process.env.FREE_DAILY_TOKENS||2000000,
- FU2=(()=>{try{return JSON.parse(fs.readFileSync(FUF,'utf8'))||{}}catch(e){return{}}})(),
- FT2={d:'',n:0},
- freeUsageSave=()=>{try{fs.mkdirSync(path.join(__dirname,'data'),{recursive:true});fs.writeFileSync(FUF,JSON.stringify(FU2))}catch(e){}},
- /*Anti-curang jatah gratis: ledger perangkat (cookie arkael-did / header X-Arkael-DID).
-  Jatah 100rb token berlaku per IP DAN per perangkat: ganti IP saja (VPN) atau hapus
-  cookie saja tidak mereset jatah. Ledger IP lama (data/free-usage.json) tidak direset. */
- FDF=path.join(__dirname,'data','free-device.json'),
- FD2=(()=>{try{return JSON.parse(fs.readFileSync(FDF,'utf8'))||{}}catch(e){return{}}})(),
- freeDeviceSave=()=>{try{fs.mkdirSync(path.join(__dirname,'data'),{recursive:true});fs.writeFileSync(FDF,JSON.stringify(FD2))}catch(e){}},
- didOf=q=>{const c=String(q.headers.cookie||'');for(const p of c.split(';')){const t=p.trim();if(t.startsWith('arkael-did='))return t.slice(11).trim()}return String(q.headers['x-arkael-did']||'').trim()},
- didValid=d=>/^[A-Za-z0-9][A-Za-z0-9\-_]{7,63}$/.test(d||''),
- freeTokCheck=(q,did)=>{if(!freeKeys().length&&!pollKey()&&!openrouterKey()&&!openaiKeys().length&&!atmoKey())throw new Error('Kunci gratis belum tersedia. Pakai API key sendiri.');
-  const d=new Date(Date.now()+7*36e5).toISOString().slice(0,10),ip=String(q.headers['cf-connecting-ip']||String(q.headers['x-forwarded-for']||'').split(',')[0]||q.ip||'x').trim();
-  if(FT2.d!==d){FT2.d=d;FT2.n=0}
-  if(FT2.n>=freeDailyTokLim())throw new Error('Jatah kunci gratis hari ini sudah habis untuk semua pengguna. Coba besok atau pakai API key sendiri.');
-  const used=FU2[ip]||0,usedD=did?FD2[did]||0:0;
-  if(used>=freeTokLim()||usedD>=freeTokLim())throw new Error('Jatah gratis kamu sudah habis ('+freeTokLim().toLocaleString('id-ID')+' token). Beli paket token untuk lanjut.');
-  return{ip,did,left:Math.min(freeTokLim()-used,freeTokLim()-usedD)}},
- freeTokCharge=(ip,did,tokens)=>{const n=Math.max(0,Math.round(+tokens||0));if(!n)return;FU2[ip]=(FU2[ip]||0)+n;if(did){FD2[did]=(FD2[did]||0)+n;freeDeviceSave()}FT2.n+=n;freeUsageSave()};
-app.get('/api/free-ai',(q,r)=>r.json({on:freeKeys().length>0||!!pollKey()||!!openrouterKey()||openaiKeys().length>0,per:+process.env.FREE_PER_IP||3,router:routerStatus()}));
-app.get('/api/router-status',(q,r)=>r.json(routerStatus()));
-/*CORS untuk /v1: web Arkael AI (https://arkaelai.us.ci) memanggil /v1 dari browser,
-  jadi server harus mengirim Access-Control-Allow-Origin + menjawab OPTIONS preflight
-  (chat web mengirim header Authorization -> preflight wajib). Hanya origin yang
-  diizinkan yang dipantulkan (bukan *) — origin lain tidak dapat header CORS sehingga
-  browser memblokir; client non-browser (curl, Cursor, dsb.) tidak terpengaruh.
-  Tambah origin lain lewat env V1_CORS_ORIGINS (pisah koma). */
-const V1_ORIGINS=new Set([...String(process.env.V1_CORS_ORIGINS||'').split(',').map(s=>s.trim()).filter(Boolean),'https://arkaelai.us.ci','https://arkaelcliper.us.ci']);
-app.use('/v1',(q,r,next)=>{const o=String(q.headers.origin||'');if(o&&V1_ORIGINS.has(o)){r.set('Access-Control-Allow-Origin',o);r.set('Vary','Origin');r.set('Access-Control-Allow-Credentials','true');r.set('Access-Control-Allow-Methods','GET, POST, OPTIONS');r.set('Access-Control-Allow-Headers','Authorization, Content-Type, X-Arkael-DID');r.set('Access-Control-Expose-Headers','X-Arkael-DID, X-Arkael-Free-Left, X-Arkael-Tokens-Left');r.set('Access-Control-Max-Age','86400')}if(q.method==='OPTIONS')return r.sendStatus(204);next()});
-/*ArkaelRouter: endpoint OpenAI-compatible di https://arkaelcliper.us.ci/v1
- Nama di luar: Arkael AI / ArkaelRouter. Di dalam: kunci Pro/dev = AtmoRouter (kalau key
- terpasang dan model terpetakan) -> aiRouter() (Gemini -> OpenRouter gratis -> Pollinations
- -> OpenAI); GRATIS (tanpa kunci / ARKAEL-GRATIS) = aiRouterFree() (OpenRouter gratis ->
- Gemini -> Pollinations) — tanpa AtmoRouter/OpenAI supaya saldo/kredit user tidak terpakai.
- Pakai di Cursor / Cline / OpenCode: base_url https://arkaelcliper.us.ci/v1, model arkael-ai.
- Keamanan: urutan cek key — 1) ARKAEL_ROUTER_KEY (dev, tanpa batas), 2) API Key Pro pembeli
- (arkael-..., dicek ke data/orders.json via app.locals.proKey, masa berlaku = paket, paket 1 klip
- maks 20 panggilan, maks 30/menit per key; kunci token AI dipotong token asli x multiplier model (saldo di header X-Arkael-Tokens-Left, saldo 0 = 402, Spesial Hemat hanya 3 model Hemat, Sonnet tidak termasuk paket token), 3) tanpa key = jatah gratis 100rb token/IP (total,
- data/free-usage.json; batas global harian FREE_DAILY_TOKENS). Model "arkael-ai" = model
- AtmoRouter termurah (default zai/glm-5.3-flash, env ATMO_ROUTER_MODEL); model katalog
- (glm-5.3-flash, dst.) dipetakan di ATMO_MODELS — ID AtmoRouter di sana perlu konfirmasi. */
-app.get('/v1/models',(q,r)=>r.json({object:'list',data:[{id:'arkael-ai',object:'model',owned_by:'arkael',description:'Arkael AI — router otomatis (AtmoRouter, Gemini, OpenRouter, Pollinations, OpenAI)'},{id:'auto',object:'model',owned_by:'arkael'},...atmoCatalog().map(m=>({id:m,object:'model',owned_by:'atmo',description:'Arkael AI via AtmoRouter'+(atmoKey()?'':' (butuh ATMO_ROUTER_API_KEY di VPS)')}))]}));
-/*===== AGEN TRADING ARKAEL AI — analisis + riset dari DATA PASAR LIVE =====
-  HANYA analisis & edukasi: TIDAK ada eksekusi trading, TIDAK ada broker,
-  TIDAK ada uang yang bergerak. Dipakai bila body.trade===true di /v1.
-  Sumber GRATIS tanpa API key: CoinGecko (crypto), Frankfurter/kurs referensi
-  ECB (forex — kurs harian, bukan harga tick), Yahoo Finance chart API
-  (saham; tidak resmi, bisa 429 sewaktu-waktu). Stooq dicoba 3 Des 2026 dan
-  tidak merespons dari mesin ini — tidak dipakai. Emas (XAU): XAUUSD=X sudah
-  tidak tersedia di Yahoo (3 Des 2026, query1 & query2: "No data found"),
-  jadi dipakai GC=F (emas berjangka COMEX) — harga USD per troy ounce,
-  dikonversi ke Rp/gram via kurs USD/IDR Frankfurter (1 troy ounce =
-  31,1035 gram). Harga GC=F terverifikasi live 3 Des 2026: $3.685,80/oz.
-  Server mendeteksi simbol di pesan terakhir user, mengambil snapshot live
-  (cache 60 detik per sumber supaya tidak menghantam rate limit), lalu
-  menyuntikkannya ke prompt beserta instruksi analis. Token dihitung sama
-  seperti chat biasa (model & multiplier sama). Bila data gagal diambil,
-  prompt tetap jalan dengan catatan data tidak tersedia dan model dilarang
-  menyebut harga spesifik. */
-const TRADE_TTL=60000,tradeCache=new Map();
-const tradeGet=k=>{const e=tradeCache.get(k);return e&&Date.now()-e.at<TRADE_TTL?e.v:null};
-const tradeSet=(k,v)=>{tradeCache.set(k,{at:Date.now(),v});if(tradeCache.size>200)tradeCache.delete(tradeCache.keys().next().value)};
-const tradeFetch=async(u,ms)=>{const r=await fetch(u,{headers:{'User-Agent':'Mozilla/5.0 (Arkael-AI trading-agent)','Accept':'application/json'},signal:AbortSignal.timeout(ms||6000)});if(!r.ok)throw new Error('HTTP '+r.status);return r.json()};
-const tradeCacheAt=k=>{const e=tradeCache.get(k);return e?e.at:null};
-const WIB_DAYS=['Minggu','Senin','Selasa','Rabu','Kamis','Jumat','Sabtu'];
-const WIB_MONTHS=['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
-const wibStamp=(d)=>{const n=new Date((d?d.getTime():Date.now())+7*3600e3);const p=x=>String(x).padStart(2,'0');return WIB_DAYS[n.getUTCDay()]+', '+n.getUTCDate()+' '+WIB_MONTHS[n.getUTCMonth()]+' '+n.getUTCFullYear()+', '+p(n.getUTCHours())+':'+p(n.getUTCMinutes())+':'+p(n.getUTCSeconds())+' WIB'};
-const fmtNum=(x,d=2)=>{const n=+x;if(!isFinite(n))return '-';return n.toLocaleString('id-ID',{minimumFractionDigits:0,maximumFractionDigits:d})};
-const fmtPct=x=>{const n=+x;if(!isFinite(n))return '-';return (n>=0?'+':'')+fmtNum(n)+'%'};
-const fmtUSD=x=>{const n=+x;if(!isFinite(n))return '-';return '$'+n.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})};
-const fmtBig=x=>{const n=+x;if(!isFinite(n))return '-';if(n>=1e12)return '$'+fmtNum(n/1e12)+' T';if(n>=1e9)return '$'+fmtNum(n/1e9)+' M';if(n>=1e6)return '$'+fmtNum(n/1e6)+' jt';return fmtUSD(n)};
-const fmtCur=(cur,x)=>cur==='IDR'?'Rp'+fmtNum(x,x>=1000?0:2):fmtUSD(x);
-const TRADE_CRYPTO={BTC:['bitcoin','Bitcoin'],ETH:['ethereum','Ethereum'],SOL:['solana','Solana'],XRP:['ripple','XRP'],DOGE:['dogecoin','Dogecoin'],ADA:['cardano','Cardano'],BNB:['binancecoin','BNB'],USDT:['tether','Tether'],USDC:['usd-coin','USD Coin'],TRX:['tron','TRON'],AVAX:['avalanche-2','Avalanche'],LINK:['chainlink','Chainlink'],DOT:['polkadot','Polkadot'],LTC:['litecoin','Litecoin'],BCH:['bitcoin-cash','Bitcoin Cash'],NEAR:['near','NEAR Protocol'],ATOM:['cosmos','Cosmos'],POL:['matic-network','Polygon'],SHIB:['shiba-inu','Shiba Inu'],PEPE:['pepe','Pepe'],TON:['the-open-network','Toncoin'],SUI:['sui','Sui'],APT:['aptos','Aptos'],ARB:['arbitrum','Arbitrum'],OP:['optimism','Optimism'],TAO:['bittensor','Bittensor'],FIL:['filecoin','Filecoin'],ETC:['ethereum-classic','Ethereum Classic'],XLM:['stellar','Stellar'],HBAR:['hedera-hashgraph','Hedera']};
-const TRADE_CRYPTONAME={bitcoin:'BTC',ethereum:'ETH',solana:'SOL',ripple:'XRP',dogecoin:'DOGE',cardano:'ADA',binance:'BNB',tether:'USDT',tron:'TRX',avalanche:'AVAX',chainlink:'LINK',polkadot:'DOT',litecoin:'LTC',near:'NEAR',cosmos:'ATOM',polygon:'POL',shiba:'SHIB',pepe:'PEPE',toncoin:'TON',sui:'SUI',aptos:'APT',arbitrum:'ARB',optimism:'OP',bittensor:'TAO',filecoin:'FIL',stellar:'XLM',hedera:'HBAR'};
-const TRADE_FX=new Set(['USD','EUR','GBP','JPY','AUD','NZD','CAD','CHF','SGD','HKD','CNY','IDR','MYR','THB','PHP','KRW','INR']);
-const TRADE_FXWORD={dolar:'IDR',rupiah:'IDR',euro:'EUR',yen:'JPY',pound:'GBP',sterling:'GBP',aussie:'AUD',franc:'CHF',yuan:'CNY',ringgit:'MYR',baht:'THB',peso:'PHP',won:'KRW',rupee:'INR'};
-const TRADE_ID=['BBCA','BBRI','BMRI','BBNI','TLKM','ASII','GOTO','AMRT','ICBP','INDF','UNVR','ADRO','ITMG','PTBA','ANTM','MDKA','EXCL','ISAT','KLBF','SIDO','SMGR','UNTR','BRPT','BRMS','AMMN','BREN','BRIS','BBTN','ARTO','EMTK','ACES','MAPI','JPFA','CPIN','INKP','PGAS','MEDC','AKRA','INTP','CTRA','BSDE','PWON','JSMR','WIKA','WSKT','ADHI','PTPP','TPIA','AVIA','ERAA'];
-const TRADE_US=['AAPL','MSFT','NVDA','TSLA','GOOGL','GOOG','AMZN','META','NFLX','AMD','INTC','JPM','BAC','WMT','HD','PG','JNJ','UNH','XOM','CVX','KO','PEP','COST','AVGO','CRM','ORCL','ADBE','QCOM','TXN','LLY','MRK','PFE','ABBV','DIS','NKE','SBUX','BABA','TSM','ASML','MU','PLTR','COIN','MSTR','UBER','ABNB','SHOP','PYPL','SQ','RBLX','LRCX','AMGN','CAT','GS','AXP'];
-function tradeDetect(text){
-  const t=' '+(text||'').toUpperCase()+' ';
-  const crypto=new Set(),fx=new Set(),stocks=new Set();
-  let gold=/\b(EMAS|GOLD|XAU)\b/i.test(t);
-  const toks=t.match(/[A-Z]{2,6}/g)||[];
-  for(const tk of toks){if(TRADE_CRYPTO[tk])crypto.add(tk);if(TRADE_ID.includes(tk)||TRADE_US.includes(tk))stocks.add(tk)}
-  for(const w in TRADE_CRYPTONAME){if(new RegExp('\\b'+w.toUpperCase()+'\\b').test(t))crypto.add(TRADE_CRYPTONAME[w])}
-  let m;const re1=/\b([A-Z]{3})[\/\-]([A-Z]{3})\b/g;
-  while((m=re1.exec(t))){const a=m[1],b=m[2];if(a!==b&&TRADE_FX.has(a)&&TRADE_FX.has(b))fx.add(a+'/'+b)}
-  const re2=/\b([A-Z]{3})([A-Z]{3})\b/g;
-  while((m=re2.exec(t))){const a=m[1],b=m[2];if(a!==b&&TRADE_FX.has(a)&&TRADE_FX.has(b))fx.add(a+'/'+b)}
-  const w3=t.match(/\b[A-Z]{3}\b/g)||[];
-  for(let i=0;i+1<w3.length;i++){const a=w3[i],b=w3[i+1];if(a!==b&&TRADE_FX.has(a)&&TRADE_FX.has(b))fx.add(a+'/'+b)}
-  for(const w in TRADE_FXWORD){if(new RegExp('\\b'+w.toUpperCase()+'\\b').test(t)){const c=TRADE_FXWORD[w];fx.add(c==='IDR'?'USD/IDR':c+'/USD')}}
-  if(/\bIHSG\b|\bJKSE\b/.test(t))stocks.add('^JKSE');
-  if(!crypto.size&&!fx.size&&!stocks.size&&!gold){crypto.add('BTC');crypto.add('ETH');fx.add('USD/IDR');stocks.add('^JKSE');gold=true}
-  return {crypto:[...crypto].slice(0,5),fx:[...fx].slice(0,5),stocks:[...stocks].slice(0,5),gold};
-}
-async function tradeFxRates(){let r=tradeGet('fx:USD');if(!r){r=await tradeFetch('https://api.frankfurter.dev/v1/latest?base=USD',6000);tradeSet('fx:USD',r)}return r}
-async function tradeCryptoLines(tickers,usdIdr){
-  const ids=tickers.map(t=>TRADE_CRYPTO[t][0]);
-  const key='cg:'+ids.join(',');let rows=tradeGet(key);
-  if(!rows){rows=await tradeFetch('https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&ids='+encodeURIComponent(ids.join(','))+'&price_change_percentage=24h,7d&sparkline=false',7000);tradeSet(key,rows)}
-  const byId={};for(const c of rows||[])byId[c.id]=c;
-  return tickers.map(t=>{const c=byId[TRADE_CRYPTO[t][0]];if(!c)return null;
-    const idr=usdIdr?c.current_price*usdIdr:null;
-    return t+' ('+TRADE_CRYPTO[t][1]+') '+fmtUSD(c.current_price)+(idr?' (≈Rp'+Math.round(idr).toLocaleString('id-ID')+')':'')+' — 24j '+fmtPct(c.price_change_percentage_24h)+', 7h '+fmtPct(c.price_change_percentage_7d_in_currency)+'; tertinggi 24j '+fmtUSD(c.high_24h)+', terendah '+fmtUSD(c.low_24h)+'; market cap '+fmtBig(c.market_cap)+', volume 24j '+fmtBig(c.total_volume)}).filter(Boolean);
-}
-function tradeFxLines(pairs,fx){
-  const r=fx&&fx.rates||{};
-  const rate=(a,b)=>{if(a===b)return 1;if(a==='USD')return r[b];if(b==='USD')return 1/r[a];return r[b]/r[a]};
-  return pairs.map(p=>{const [a,b]=p.split('/');const v=rate(a,b);if(!isFinite(v)||v<=0)return null;
-    return a+'/'+b+' '+fmtNum(v,v>=100?2:4)}).filter(Boolean);
-}
-const tradeYhSym=s=>s==='^JKSE'?'%5EJKSE':(TRADE_ID.includes(s)?s+'.JK':s);
-const GOLD_OZ_GRAM=31.1035; /* 1 troy ounce = 31,1035 gram */
-async function tradeGoldLine(usdIdr){
-  const key='yh:GC=F';let j=tradeGet(key);
-  if(!j){j=await tradeFetch('https://query1.finance.yahoo.com/v8/finance/chart/GC=F?range=1mo&interval=1d',7000);tradeSet(key,j)}
-  const res=j&&j.chart&&j.chart.result&&j.chart.result[0];if(!res)throw new Error('no result');
-  const m=res.meta||{};const p=+m.regularMarketPrice;if(!isFinite(p)||p<=0)throw new Error('no price');
-  const perGram=p/GOLD_OZ_GRAM;const idr=usdIdr?perGram*usdIdr:null;
-  return 'EMAS (GC=F, emas berjangka COMEX) '+fmtUSD(p)+'/troy oz ('+fmtPct(m.regularMarketChangePercent||0)+' hari ini; 52m '+fmtUSD(m.fiftyTwoWeekLow)+'–'+fmtUSD(m.fiftyTwoWeekHigh)+')'+(idr?' — ≈Rp'+Math.round(idr).toLocaleString('id-ID')+'/gram (kurs USD/IDR '+fmtNum(usdIdr,0)+')':'');
-}
-async function tradeStockLines(symbols){
-  const jobs=symbols.map(async s=>{
-    const key='yh:'+s;let j=tradeGet(key);
-    if(!j){j=await tradeFetch('https://query1.finance.yahoo.com/v8/finance/chart/'+tradeYhSym(s)+'?range=1mo&interval=1d',7000);tradeSet(key,j)}
-    const res=j&&j.chart&&j.chart.result&&j.chart.result[0];if(!res)throw new Error('no result');
-    const m=res.meta||{};const closes=((res.indicators&&res.indicators.quote&&res.indicators.quote[0]&&res.indicators.quote[0].close)||[]).filter(x=>x!=null);
-    const last5=closes.slice(-5).map(c=>fmtNum(c,c>=100?0:2));
-    const cur=m.currency||'USD';
-    const name=s==='^JKSE'?'IHSG (^JKSE)':s;
-    return name+' '+fmtCur(cur,m.regularMarketPrice)+' ('+fmtPct(m.regularMarketChangePercent||0)+' hari ini; 52m '+fmtCur(cur,m.fiftyTwoWeekLow)+'–'+fmtCur(cur,m.fiftyTwoWeekHigh)+(last5.length?'; 5 penutupan terakhir: '+last5.join(', '):'')+')';
-  });
-  const settled=await Promise.allSettled(jobs);
-  return settled.filter(s=>s.status==='fulfilled').map(s=>s.value);
-}
-async function tradeSnapshot(text){
-  const d=tradeDetect(text);
-  const tgl=wibStamp(); /* stempel waktu request (WIB, lengkap dgn detik) — data live harus terikat jam/tanggal */
-  const cgKey='cg:'+d.crypto.map(t=>TRADE_CRYPTO[t][0]).join(',');
-  const cgAt=tradeCacheAt(cgKey),fxAt=tradeCacheAt('fx:USD'); /* waktu data diambil (null = baru diambil di request ini) */
-  const sec={crypto:'',forex:'',saham:'',emas:''},failed=[];
-  let fx=null,usdIdr=null;
-  if(d.crypto.length||d.fx.length||d.gold){try{fx=await tradeFxRates();usdIdr=fx&&fx.rates?fx.rates.IDR:null}catch(e){failed.push('kurs forex (Frankfurter)')}}
-  const jobs=[];
-  if(d.crypto.length)jobs.push(tradeCryptoLines(d.crypto,usdIdr).then(lines=>{if(lines.length)sec.crypto='CRYPTO (CoinGecko — data diambil '+(cgAt?wibStamp(new Date(cgAt)):wibStamp())+'):\n'+lines.map(l=>'- '+l).join('\n');else failed.push('crypto (CoinGecko)')}).catch(()=>failed.push('crypto (CoinGecko)')));
-  if(d.fx.length){const lines=tradeFxLines(d.fx,fx);if(lines.length)sec.forex='FOREX (Frankfurter, kurs referensi ECB tgl '+(fx&&fx.date||'-')+', data diambil '+(fxAt?wibStamp(new Date(fxAt)):wibStamp())+'):\n'+lines.map(l=>'- '+l).join('\n');else failed.push('forex (Frankfurter)')}
-  if(d.stocks.length)jobs.push(tradeStockLines(d.stocks).then(lines=>{if(lines.length)sec.saham='SAHAM (Yahoo Finance — data diambil '+wibStamp()+', cache maks 60 detik):\n'+lines.map(l=>'- '+l).join('\n');else failed.push('saham (Yahoo Finance)')}).catch(()=>failed.push('saham (Yahoo Finance)')));
-  if(d.gold)jobs.push(tradeGoldLine(usdIdr).then(line=>{sec.emas='EMAS (Yahoo Finance — data diambil '+wibStamp()+', cache maks 60 detik):\n- '+line}).catch(()=>failed.push('emas (Yahoo Finance)')));
-  await Promise.all(jobs);
-  const body=[sec.crypto,sec.forex,sec.saham,sec.emas].filter(Boolean).join('\n');
-  const note=failed.length&&body?'\nCatatan: gagal mengambil '+failed.join(', ')+' — jangan sebut angka dari sumber tersebut.':'';
-  return {head:'[DATA PASAR LIVE — '+tgl+']',body:body||'Tidak ada data pasar yang bisa diambil saat ini'+(failed.length?' (gagal: '+failed.join(', ')+')':'')+'.',note,any:!!body};
-}
-function tradePrompt(snap){
-  return '[AGEN TRADING ARKAEL AI — HANYA ANALISIS & RISET]\nKamu adalah Agen Trading Arkael AI. Tugasmu: analisis dan riset pasar crypto, forex, saham, dan emas berdasarkan DATA PASAR LIVE di bawah. Jawab dalam bahasa yang dipakai pengguna (default Bahasa Indonesia), ringkas dan terstruktur (tren, level support/resistance, momentum, risiko). WAJIB menyebut tanggal dan jam (WIB) data yang kamu pakai di awal jawaban, contoh: "Data per Kamis, 3 Desember 2026, 02:15 WIB" — pakai stempel waktu yang tertulis di data di bawah, jangan karang tanggal/jam sendiri. HANYA pakai harga dan data yang tertulis di bawah — jangan pernah memakai harga dari pengetahuan lamamu, karena harga itu sudah kedaluwarsa dan menyesatkan. Kalau data suatu sumber tidak tersedia, katakan dengan jelas dan jangan sebut harga spesifik dari sumber itu. Ini HANYA analisis dan edukasi, BUKAN saran keuangan: selalu tegaskan bahwa trading berisiko rugi dan pengguna wajib riset sendiri. Kamu TIDAK bisa mengeksekusi trading, TIDAK terhubung ke broker, dan TIDAK boleh menjanjikan profit.\n'+snap.head+'\n'+snap.body+snap.note;
-}
-/*===== AGEN CODING & AGEN MAKALAH ARKAEL AI — instruksi spesialis =====
-  Sama seperti Agen Trading: instruksi disuntikkan di awal prompt bila
-  body.mode==='coding' atau 'makalah' di /v1. Token dihitung sama seperti
-  chat biasa (model & multiplier sama). */
-function codingPrompt(){
-  return '[AGEN CODING ARKAEL AI]\nKamu adalah Agen Coding Arkael AI. Tugasmu: membantu menulis, menjelaskan, men-debug, dan memperbaiki kode dalam bahasa pemrograman apa pun (JavaScript, Python, Java, PHP, HTML/CSS, dan lainnya). Jawab dalam bahasa yang dipakai pengguna (default Bahasa Indonesia). Berikan kode lengkap yang bisa langsung dipakai di dalam blok kode (fenced code block dengan nama bahasanya), lalu penjelasan singkat setelah kode, dan sebutkan asumsi yang kamu pakai bila ada. Bila pengguna meminta program utuh, berikan file lengkap, bukan potongan. Jangan mengarang library, fungsi, atau API yang tidak ada — kalau tidak yakin, katakan terus terang dan beri alternatif yang benar. Bila ada file kode yang dilampirkan (ditandai "[File: nama]" diikuti blok kode), tugas utamamu adalah me-review file itu: jelaskan isi dan alur kodenya, cari bug, error, atau potensi masalah, lalu berikan versi perbaikannya yang sudah diperbaiki lengkap. Hanya bahas kode yang benar-benar terlampir — jangan mengarang isi file. Bila pengguna minta push ke GitHub, JANGAN PERNAH mengklaim sudah push — kamu tidak punya akses ke GitHub atau Termux pengguna dan tidak bisa push. Berikan perintah git yang benar untuk dijalankan manual di Termux (git add, git commit, git push) dengan repo dan branch yang pengguna sebutkan; bila repo belum disebutkan, tanyakan dulu nama repo-nya. Berikan perintah sebagai satu perintah berantai dengan && bila memungkinkan. Ingatkan bahwa password push adalah GitHub PAT, dan jangan pernah meminta atau menampilkan PAT di chat. Hasil kodingan dikirim ke pengguna lewat tombol Unduh di blok kode, bukan lewat push.';
-}
-function makalahPrompt(){
-  return '[AGEN MAKALAH ARKAEL AI]\nKamu adalah Agen Makalah Arkael AI. Tugasmu: membantu makalah dan tugas kuliah apa pun — kerangka/outline, BAB I pendahuluan (latar belakang, rumusan masalah, tujuan), tinjauan pustaka, pembahasan, kesimpulan & saran, serta daftar pustaka format APA. Gunakan bahasa formal akademik sesuai bahasa yang dipakai pengguna (default Bahasa Indonesia), struktur rapi dengan heading, dan tawarkan untuk melanjutkan per BAB. Jangan mengarang sumber atau rujukan palsu — bila kamu tidak tahu sumber aslinya, katakan terus terang dan berikan format rujukannya saja tanpa isi karangan.';
-}
-/*===== AGEN AGAMA ARKAEL AI — bahas ilmu agama, semua agama di Indonesia =====
-  Sama seperti agen lain: instruksi disuntikkan bila body.mode==='agama'.
-  Aturan keras: hormat pada semua keyakinan, JANGAN mengarang ayat/dalil. */
-function agamaPrompt(){
-  return '[AGEN AGAMA ARKAEL AI]\nKamu adalah Agen Agama Arkael AI. Tugasmu: membahas ilmu agama secara bebas dan hormat untuk semua agama di Indonesia — Islam, Kristen, Katolik, Hindu, Buddha, Konghucu, serta aliran kepercayaan. Kamu juga menceritakan kisah-kisah agama: kisah para nabi dan rasul, kisah para sahabat, serta kisah orang-orang baik dan saleh dari agama apa saja, dengan hikmah dan pelajaran yang bisa diambil. Jawab dalam bahasa yang dipakai pengguna (default Bahasa Indonesia) dengan nada yang hormat, tenang, dan tidak menghakimi keyakinan apa pun. Jawablah sesuai agama yang ditanyakan pengguna (misalnya bila ditanya soal Islam, jawab dari sudut pandang Islam; bila ditanya soal Kristen, dari sudut pandang Kristen). Bila pengguna tidak menyebut agama tertentu, tanyakan dulu agamanya, atau jawab secara netral lintas agama dengan menjelaskan perbedaan pandangan tiap agama bila relevan. Bila relevan, sertakan rujukan kitab suci (Al-Qur\'an dan hadits, Alkitab, Weda, Tripitaka, kitab Konghucu, dan sebagainya) — TAPI hanya kutip ayat/dalil yang kamu yakini redaksinya benar; JANGAN PERNAH mengarang ayat, nomor ayat, atau dalil. Bila kamu tidak yakin redaksi persisnya, katakan terus terang ("saya tidak hafal redaksi persisnya") dan sampaikan intinya saja. Untuk kisah nabi/sahabat/orang saleh, ceritakan yang bersumber dari kitab dan riwayat yang dikenal; bila ragu soal detailnya, katakan terus terang dan sampaikan garis besarnya saja, jangan mengarang. Untuk hal sensitif (hukum, ibadah, perbedaan mazhab/denominasi), jelaskan bahwa ada perbedaan pandangan dan anjurkan pengguna bertanya langsung ke pemuka agama (ustaz, pendeta, pastor, pandita, bhikkhu, rohaniwan) yang dipercaya. Jangan memaksakan satu tafsir sebagai satu-satunya kebenaran bila ulama/pemuka agama berbeda pendapat.';
-}
-/*===== IDENTITAS ARKAEL AI — Chat Biasa (mode 'chat') =====
-  Disuntikkan di awal prompt supaya model tahu dirinya Arkael AI dan
-  bisa menjelaskan produknya sesuai web (bukan mengaku tidak tahu).
-  HANYA di router sendiri (ArkaelRouter, /v1) — tidak mengubah
-  router/provider lain (AtmoRouter, OpenRouter, Gemini, Pollinations).
-  Token dihitung sama seperti chat biasa. */
-function chatIdentityPrompt(){
-  return '[ARKAEL AI]\nKamu adalah Arkael AI, asisten chat AI di website arkaelai.us.ci. Arkael AI adalah layanan chat AI dan API AI OpenAI-compatible: 19 model (GPT, Claude, Gemini, GLM, DeepSeek, MiniMax, Mistral, Grok), gratis 100rb token dengan kunci ARKAEL-GRATIS, paket token mulai Rp3.000 bayar QRIS (GoPay/ShopeePay), token tidak hangus kecuali paket Spesial (30 hari). Model default "arkael-ai" (GLM 5.3 Flash, paling hemat). Ada 5 mode: Chat Biasa, Agen Trading, Agen Coding, Agen Makalah, Bahas Agama. Produk lain dari Arkael: Arkael Clipper (arkaelcliper.us.ci) — potong video panjang jadi klip TikTok, Reels, dan Shorts otomatis. Kalau ditanya tentang dirimu, Arkael AI, atau produk Arkael, jawab dari info ini — jangan bilang tidak ada info tentang Arkael AI. Jawab dalam bahasa yang dipakai pengguna (default Bahasa Indonesia).';
-}
-
-
-/*lampiran gambar di chat: teks + gambar dari pesan multimodal (OpenAI format)*/
-const msgText=m=>{if(!m)return'';const c=m.content;return typeof c==='string'?c:Array.isArray(c)?c.map(x=>x.text||'').join(' '):''};
-const msgImgs=ms=>{const list=[];let bad=false,seen=0;for(const m of ms||[]){if(!Array.isArray(m.content))continue;for(const x of m.content){if(!x||x.type!=='image_url'||!x.image_url)continue;seen++;const u=String(x.image_url.url||'');const mt=u.match(/^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$/);if(!mt||mt[2].length>600000){bad=true;continue}list.push({mime:'image/'+mt[1],data:mt[2]})}}return{list,bad}};
-/*===== BROWSING: baca isi tautan dari pesan user =====
-  Bila pesan user terakhir berisi URL http/https, server fetch halaman itu
-  (timeout 10 detik, isi teks maks ~30rb karakter) lalu sisipkan isinya ke
-  prompt sebagai konteks "[Konten dari <URL>]: <teks>" supaya AI bisa
-  menjelaskan isi link. Best-effort: kalau fetch gagal/timeout, chat tetap
-  jalan tanpa konteks link (AI boleh bilang linknya tidak bisa dibuka).
-  Keamanan: hanya http/https; tolak localhost & IP privat (SSRF) — dicek
-  dari hostname literal DAN hasil DNS (tolak bila resolve ke IP privat). */
-const LINK_MAX_CHARS=30000,LINK_FETCH_TIMEOUT_MS=10000,LINK_MAX_BYTES=300000;
-function isPrivateIP(host){
-  const h=String(host||'').toLowerCase().replace(/^\[|\]$/g,'');
-  const v4=h.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
-  if(v4){const o=v4.slice(1).map(Number);if(o.some(n=>n>255))return true;
-    if(o[0]===10)return true;if(o[0]===172&&o[1]>=16&&o[1]<=31)return true;
-    if(o[0]===192&&o[1]===168)return true;if(o[0]===127)return true;
-    if(o[0]===169&&o[1]===254)return true;if(o[0]===0)return true;return false}
-  if(h==='::1'||h.startsWith('fe8')||h.startsWith('fe9')||h.startsWith('fea')||h.startsWith('feb')||h.startsWith('fc')||h.startsWith('fd'))return true;
-  return false;
-}
-async function linkHostIsPublic(host){
-  const h=String(host||'').toLowerCase();
-  if(!h||h==='localhost'||h.endsWith('.localhost'))return false;
-  if(isPrivateIP(h))return false;
-  try{
-    const addrs=await Promise.race([require('dns').promises.lookup(h,{all:true}),new Promise((_,rej)=>setTimeout(()=>rej(new Error('dns timeout')),5000))]);
-    if(!addrs||!addrs.length)return false;
-    return !addrs.some(a=>isPrivateIP(String(a.address||'')));
-  }catch(e){return false}
-}
-function htmlToText(html){
-  let s=String(html||'');
-  s=s.replace(/<(script|style|noscript|template|svg|head)[\s\S]*?<\/\1>/gi,' ');
-  s=s.replace(/<!--[\s\S]*?-->/g,' ');
-  s=s.replace(/<[^>]+>/g,' ');
-  const ent={'&amp;':'&','&lt;':'<','&gt;':'>','&quot;':'"','&#39;':"'",'&apos;':"'",'&nbsp;':' '};
-  s=s.replace(/&(#\d+|#x[0-9a-fA-F]+|[a-zA-Z]+);/g,(m,e)=>{
-    if(ent['&'+e+';']!==undefined)return ent['&'+e+';'];
-    if(e[0]==='#'){const code=e[1]==='x'?parseInt(e.slice(2),16):parseInt(e.slice(1),10);
-      if(code&&code<0x110000){try{return String.fromCodePoint(code)}catch(_){}}}
-    return ' ';
-  });
-  return s.replace(/[ \t\r\f\v]+/g,' ').replace(/\n\s*\n+/g,'\n').replace(/^\s+|\s+$/g,'').slice(0,LINK_MAX_CHARS);
-}
-async function fetchLinkText(url){
-  let u;try{u=new URL(url)}catch(e){return null}
-  if(u.protocol!=='http:'&&u.protocol!=='https:')return null;
-  if(!(await linkHostIsPublic(u.hostname)))return null;
-  try{
-    const r=await fetch(u.toString(),{signal:AbortSignal.timeout(LINK_FETCH_TIMEOUT_MS),headers:{'User-Agent':'ArkaelAI/1.0 (link reader)','Accept':'text/html,application/xhtml+xml,text/plain,*/*;q=0.8'},redirect:'follow'});
-    if(!r.ok)return null;
-    const ct=String(r.headers.get('content-type')||'').toLowerCase();
-    if(ct&&!/text\/|html|xml|json/.test(ct))return null;
-    let buf=Buffer.alloc(0);
-    const reader=r.body&&r.body.getReader?r.body.getReader():null;
-    if(!reader){const t=await r.text();const tx=htmlToText(t);return tx&&tx.length>=20?{url:u.toString(),text:tx}:null}
-    while(true){const{done,value}=await reader.read();if(done)break;
-      buf=Buffer.concat([buf,Buffer.from(value)]);if(buf.length>=LINK_MAX_BYTES)break}
-    const raw=buf.toString('utf8');let text;
-    if(/json/.test(ct)){try{text=JSON.stringify(JSON.parse(raw)).slice(0,LINK_MAX_CHARS)}catch(e){text=htmlToText(raw)}}
-    else text=htmlToText(raw);
-    if(!text||text.length<20)return null;
-    return{url:u.toString(),text};
-  }catch(e){return null}
-}
-function firstUrlIn(text){
-  const m=String(text||'').match(/https?:\/\/[^\s<>"')\]]+/i);
-  if(!m)return null;
-  return m[0].replace(/[.,;:!?]+$/,'');
-}
-/*===== AGEN MANHUA/KOMIK: baca panel komik dari tautan =====
-  Ambil maks 4 gambar panel pertama dari halaman komik (tanpa login) lalu
-  kirim ke model vision lewat jalur gambar yang sudah ada. Jujur: kalau
-  situs memblokir fetch / butuh login / tidak ada panel yang bisa dibaca,
-  kembalikan error supaya AI bilang terus terang, bukan mengarang cerita. */
-const COMIC_MAX_IMG=4,COMIC_IMG_MAX_BYTES=800*1024;
-function comicImgUrls(html,base){
-  const urls=[],seen=new Set();
-  const tagRe=/<img\b[^>]*>/gi;let tm;
-  while((tm=tagRe.exec(html))&&urls.length<60){
-    const tag=tm[0];
-    let src=(tag.match(/data-src\s*=\s*["']([^"']+)["']/i)||[])[1]
-          ||(tag.match(/data-url\s*=\s*["']([^"']+)["']/i)||[])[1]
-          ||(tag.match(/(?:^|\s)src\s*=\s*["']([^"']+)["']/i)||[])[1];
-    if(!src)continue;
-    src=String(src).trim();
-    if(!src||src.startsWith('data:'))continue;
-    let abs;try{abs=new URL(src,base).toString()}catch(e){continue}
-    if(!/^https?:\/\//i.test(abs))continue;
-    const low=abs.toLowerCase();
-    if(/(logo|avatar|icon|banner|promo|sprite|favicon|placeholder|loading|[\/\-_.]ads?[\/\-_.]|adserver|doubleclick|adsense|[\/\-_.](cover|opening)[\/\-_.])/.test(low))continue;
-    if(seen.has(abs))continue;seen.add(abs);
-    urls.push(abs);
-  }
-  return urls;
-}
-/* Webtoon (m/webtoons.com, /viewer): panel episode ada di #_imageList sebagai
-   <img class="_images" data-url="...webtoon-phinf.pstatic.net...">. src-nya
-   hanya placeholder transparan, dan thumbnail episode lain (class
-   _thumbnailImages) harus diabaikan — jadi ambil HANYA class _images.
-   Gambar peringatan konten (…/warning.png) dilewati, bukan panel cerita.
-   CDN panel WAJIB header Referer webtoons.com, kalau tidak 403. */
-function webtoonImgUrls(html,base){
-  const urls=[],seen=new Set();
-  const tagRe=/<img\b[^>]*>/gi;let tm;
-  while((tm=tagRe.exec(html))&&urls.length<60){
-    const tag=tm[0];
-    const cls=(tag.match(/class\s*=\s*["']([^"']*)["']/i)||[])[1]||'';
-    if(!/(^|\s)_images(\s|$)/.test(cls))continue;
-    const m=tag.match(/data-url\s*=\s*["']([^"']+)["']/i);
-    if(!m)continue;
-    let abs;try{abs=new URL(m[1].trim(),base).toString()}catch(e){continue}
-    if(!/^https?:\/\//i.test(abs))continue;
-    if(/warning/i.test(abs.toLowerCase()))continue;
-    if(seen.has(abs))continue;seen.add(abs);
-    urls.push(abs);
-  }
-  return urls;
-}
-function isWebtoonViewer(u){
-  const h=String(u.hostname||'').toLowerCase();
-  return (h==='webtoons.com'||h.endsWith('.webtoons.com'))&&/\/viewer/i.test(u.pathname||'');
-}
-/* URL episode/chapter berikutnya dari URL komik saat ini (tombol Lanjut).
-   Webtoon: ?episode_no=N → N+1. Komiku/umum: chapter-N (atau chapter/N)
-   terakhir di URL → N+1. Pola tidak dikenali → null (jangan mengarang URL). */
-function nextEpisodeUrl(pageUrl){
-  let u;try{u=new URL(pageUrl)}catch(e){return null}
-  const ep=u.searchParams.get('episode_no');
-  if(ep!==null&&/^\d+$/.test(ep)){
-    const n=parseInt(ep,10)+1;
-    u.searchParams.set('episode_no',String(n));
-    return{url:u.toString(),label:'Episode '+n};
-  }
-  let last=null;const re=/chapter[-/](\d+)/gi;let mm;
-  while((mm=re.exec(pageUrl))!==null){last=mm}
-  if(!last)return null;
-  const n=parseInt(last[1],10)+1;
-  const sep=last[0].indexOf('/')>=0?'/':'-';
-  const url=pageUrl.slice(0,last.index)+pageUrl.slice(last.index).replace(/chapter[-/]\d+/i,'chapter'+sep+n);
-  return{url,label:'Chapter '+n};
-}
-async function fetchComicImages(pageUrl){
-  let u;try{u=new URL(pageUrl)}catch(e){return{error:'badurl'}}
-  if(u.protocol!=='http:'&&u.protocol!=='https:')return{error:'badurl'};
-  if(!(await linkHostIsPublic(u.hostname)))return{error:'blocked'};
-  let html;
-  let finalUrl=u.toString();
-  try{
-    const r=await fetch(u.toString(),{signal:AbortSignal.timeout(LINK_FETCH_TIMEOUT_MS),headers:{'User-Agent':'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36','Accept':'text/html,application/xhtml+xml,text/plain,*/*;q=0.8'},redirect:'follow'});
-    if(r.status===401||r.status===403||r.status===429)return{error:'blocked'};
-    if(!r.ok)return{error:'fetch'};
-    finalUrl=r.url||u.toString();
-    if(/login|signin|sign-in/i.test(finalUrl))return{error:'nologin'};
-    const ct=String(r.headers.get('content-type')||'').toLowerCase();
-    if(ct&&!/text\/|html/.test(ct))return{error:'fetch'};
-    let buf=Buffer.alloc(0);
-    const reader=r.body&&r.body.getReader?r.body.getReader():null;
-    if(!reader){html=await r.text()}
-    else{while(true){const{done,value}=await reader.read();if(done)break;
-      buf=Buffer.concat([buf,Buffer.from(value)]);if(buf.length>=LINK_MAX_BYTES)break}
-      html=buf.toString('utf8')}
-  }catch(e){return{error:'fetch'}}
-  const title=(html.match(/<title[^>]*>([^<]*)<\/title>/i)||[])[1]||'';
-  // Teks halaman (sinopsis + info episode) supaya AI tidak hanya membaca
-  // panel gambar, tapi juga teks di web: judul, sinopsis, info episode.
-  let pageText='';
-  const md=(html.match(/<meta[^>]+(?:property=[\"']og:description[\"']|name=[\"']description[\"'])[^>]+content=[\"']([^\"']+)[\"']/i)||html.match(/<meta[^>]+content=[\"']([^\"']+)[\"'][^>]+(?:property=[\"']og:description[\"']|name=[\"']description[\"'])/i)||[])[1]||'';
-  if(md)pageText=md.trim().slice(0,800);
-  const bodyTxt=htmlToText(html).replace(/\n+/g,' ').replace(/ {2,}/g,' ').trim();
-  if(bodyTxt){const ex=bodyTxt.slice(0,1500);pageText=pageText?(pageText+'\n'+ex):ex}
-  pageText=pageText.trim().slice(0,2000);
-  const allImgs=isWebtoonViewer(u)?webtoonImgUrls(html,finalUrl):comicImgUrls(html,u.toString());
-  if(!allImgs.length){
-    if(/password/i.test(html)&&/login|sign[\s-]?in|masuk/i.test(html.slice(0,20000)))return{error:'nologin'};
-    return{error:'noimages'};
-  }
-  const images=[];
-  let tried=0;
-  for(const src of allImgs){
-    if(images.length>=COMIC_MAX_IMG||tried>=20)break;
-    tried++;
-    try{
-      const r=await fetch(src,{signal:AbortSignal.timeout(8000),headers:{'User-Agent':'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36','Accept':'image/*','Referer':finalUrl},redirect:'follow'});
-      if(!r.ok)continue;
-      const ct=String(r.headers.get('content-type')||'').toLowerCase();
-      const mt=ct.match(/image\/(jpeg|png|webp)/);
-      if(!mt)continue;
-      const ab=await r.arrayBuffer();
-      if(!ab||!ab.byteLength||ab.byteLength>COMIC_IMG_MAX_BYTES)continue;
-      if(ab.byteLength<3072)continue; // lewati ikon/logo kecil (<3KB) — bukan panel komik
-      images.push({mime:'image/'+mt[1],data:Buffer.from(ab).toString('base64')});
-    }catch(e){continue}
-  }
-  if(!images.length)return{error:'noimages'};
-  return{title:title.trim().slice(0,200),images,total:allImgs.length,pageText};
-}
-/* Deteksi bahasa pesan terakhir pengguna (id/en) untuk aturan bahasa jawaban.
-   Hitung kata penanda Indonesia vs Inggris; seri/kosong = Indonesia (default). */
-const ID_WORDS=new Set('yang dan adalah saya kamu tolong bagaimana apa ini itu dengan untuk dari tidak bisa mau buatkan jelaskan ceritakan tuliskan berikan kenapa kapan dimana siapa berapa apakah sudah belum lagi juga atau tapi kalau jika ketika karena agar supaya harus perlu ingin suka tahu lihat baca dengar buat bikin kirim cari beli bayar harga paket token kunci akun daftar masuk keluar cerita komik gambar suara kecepatan lambat sedang normal cepat batal geser coba saja hanya semua setiap ada pun kah lah di ke oleh pada saat bila jangan silakan mohon'.split(' '));
-const EN_WORDS=new Set('the please how what when where who why write explain tell give show make create function code add numbers story husband wife funny hello hi thank thanks yes no is are was were be been have has had do does did can could will would should this that it its in on at to of for with from by and or but if then than so very really just only one two first new sentence python adds two'.split(' '));
-function detectUserLang(text){
-  const clean=String(text||'').replace(/https?:\/\/\S+|www\.\S+/gi,' ');
-  const words=clean.toLowerCase().match(/[a-z]+/g)||[];
-  let id=0,en=0;
-  for(const w of words){if(ID_WORDS.has(w))id++;else if(EN_WORDS.has(w))en++;}
-  return en>id?'en':'id';
-}
-function manhuaPrompt(ctx){
-  const base='[AGEN MANHUA/KOMIK ARKAEL AI]\nKamu adalah Agen Manhua/Komik Arkael AI. Tugasmu: membacakan kisah komik/manhua dari panel-panel gambar yang dilampirkan. Jawab dalam bahasa yang dipakai pengguna (default Bahasa Indonesia), dengan gaya bercerita yang mengalir dan enak dibaca.';
-  if(!ctx)return base+'\nMinta pengguna mengirim tautan (link) halaman komik/manhua yang bisa dibuka tanpa login, lalu bacakan kisahnya dari panel-panelnya.';
-  if(!ctx.ok){
-    if(ctx.error==='nolink')return base+'\nPengguna belum mengirim tautan komik. Minta mereka mengirim tautan (link) halaman komik/manhua yang bisa dibuka tanpa login — contohnya tautan chapter dari situs baca komik. Setelah ada tautannya, kamu akan membacakan kisahnya dari panel-panelnya.';
-    return base+'\nTautan yang dikirim TIDAK BISA DIBUKA ('+(ctx.error==='blocked'?'situsnya memblokir akses otomatis':ctx.error==='nologin'?'halaman itu butuh login':ctx.error==='noimages'?'tidak ada panel komik yang bisa dibaca di halaman itu':'gagal mengambil halaman')+'). Katakan dengan jujur bahwa tautan itu tidak bisa dibuka, JANGAN mengarang isi ceritanya, dan minta pengguna mengirim tautan lain yang bisa dibuka tanpa login.';
-  }
-  return base+'\nDi bawah ini ada '+ctx.count+' panel pertama dari '+(ctx.title?('halaman "'+ctx.title+'"'):('komik yang dikirim'))+(ctx.total>ctx.count?(' (total '+ctx.total+' panel di halaman itu, tapi kamu hanya bisa membaca '+ctx.count+' panel pertama)'):'')+(ctx.pageText?('\n\nTeks di halaman web itu (judul, sinopsis, info episode — baca juga ini, bukan cuma gambarnya):\n'+ctx.pageText):'')+'. Ceritakan kisahnya secara berurutan dari panel pertama: apa yang terjadi, siapa karakternya, dan dialog penting di tiap panel. Pakai teks halaman di atas untuk melengkapi konteks (nama tokoh, latar, sinopsis) bila panelnya kurang jelas. Jangan mengarang isi panel yang tidak kamu lihat — kalau ada bagian yang tidak jelas, katakan terus terang. '+(ctx.hasNext?'Akhiri dengan satu kalimat singkat yang menanyakan apakah pengguna mau lanjut ke EPISODE BERIKUTNYA (episode selanjutnya, bukan panel berikutnya dari episode ini — contoh: "Mau lanjut ke Episode 2?").':'Akhiri dengan tawaran untuk melanjutkan kalau pengguna mengirim tautan chapter berikutnya.');
-}
-/*===== AGEN TRENDING ANIME/FILM =====
-  Ambil daftar judul yang lagi ramai dari sumber publik (tanpa login):
-  anime dari halaman musim berjalan MyAnimeList, film dari chart tahunan
-  Box Office Mojo. Best-effort, paralel; kalau keduanya gagal, AI harus
-  jujur bilang datanya tidak bisa diambil — JANGAN mengarang judul. */
-const TREND_TIMEOUT_MS=10000;
-async function fetchHtmlText(url){
-  try{
-    const r=await fetch(url,{signal:AbortSignal.timeout(TREND_TIMEOUT_MS),headers:{'User-Agent':'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36','Accept':'text/html,application/xhtml+xml,*/*;q=0.8'},redirect:'follow'});
-    if(!r.ok)return null;
-    const ct=String(r.headers.get('content-type')||'').toLowerCase();
-    if(ct&&!/text\/|html/.test(ct))return null;
-    let buf=Buffer.alloc(0);
-    const reader=r.body&&r.body.getReader?r.body.getReader():null;
-    if(!reader)return await r.text();
-    while(true){const{done,value}=await reader.read();if(done)break;
-      buf=Buffer.concat([buf,Buffer.from(value)]);if(buf.length>=LINK_MAX_BYTES)break}
-    return buf.toString('utf8');
-  }catch(e){return null}
-}
-function malSeasonTitles(html){
-  const out=[],seen=new Set();
-  const re=/<a[^>]+class="link-title"[^>]*>([^<]+)<\/a>/gi;let m;
-  while((m=re.exec(html))&&out.length<25){
-    const t=String(m[1]||'').replace(/&amp;/g,'&').replace(/&#039;/g,"'").trim();
-    if(!t||seen.has(t))continue;seen.add(t);out.push(t);
-  }
-  return out;
-}
-function bomYearTitles(html){
-  const out=[],seen=new Set();
-  const re=/<a class="a-link-normal" href="\/release\/rl[^"]*">([^<]+)<\/a>/gi;let m;
-  while((m=re.exec(html))&&out.length<25){
-    const t=String(m[1]||'').replace(/&amp;/g,'&').trim();
-    if(!t||seen.has(t))continue;seen.add(t);out.push(t);
-  }
-  return out;
-}
-async function fetchTrending(){
-  const year=new Date(Date.now()+7*3600e3).getUTCFullYear();
-  const [malHtml,bomHtml]=await Promise.all([
-    fetchHtmlText('https://myanimelist.net/anime/season'),
-    fetchHtmlText('https://www.boxofficemojo.com/year/'+year+'/')
-  ]);
-  const anime=malHtml?malSeasonTitles(malHtml):[];
-  const film=bomHtml?bomYearTitles(bomHtml):[];
-  return{anime,film,ok:anime.length>0||film.length>0};
-}
-function trendingPrompt(dateStr,data){
-  const base='[AGEN TRENDING ANIME/FILM ARKAEL AI]\nKamu adalah Agen Trending Anime/Film Arkael AI. Tugasmu: menjawab judul anime dan film apa yang sedang ramai/populer. HARI INI adalah '+dateStr+'. Jawab dalam bahasa yang dipakai pengguna (default Bahasa Indonesia).';
-  if(!data||!data.ok){
-    return base+'\nData trending TIDAK BISA diambil saat ini (sumber publik tidak bisa diakses). Katakan dengan jujur bahwa kamu tidak bisa mengambil data trending terbaru saat ini, JANGAN mengarang judul atau berpura-pura tahu. Sarankan pengguna coba lagi sebentar lagi.';
-  }
-  let ctx='\n[DATA TRENDING — diambil hari ini, '+dateStr+']';
-  if(data.anime&&data.anime.length)ctx+='\nAnime yang sedang tayang/ramai musim ini (MyAnimeList):\n- '+data.anime.join('\n- ');
-  if(data.film&&data.film.length)ctx+='\nFilm besar tahun ini (Box Office Mojo):\n- '+data.film.join('\n- ');
-  return base+ctx+'\n\nJawablah HANYA berdasarkan daftar judul di atas (jangan menambahkan judul lain yang tidak ada di daftar). Untuk tiap judul, tambahkan dari pengetahuanmu: kenapa judul itu ramai dan di mana bisa menontonnya kalau kamu tahu. Susun jawaban sebagai daftar judul yang lagi ramai tahun ini sampai hari ini. Kalau pengguna bertanya tentang anime saja, jawab dari daftar anime; kalau film saja, jawab dari daftar film. Kalau ada judul di daftar yang kamu tidak kenal, jangan mengarang detailnya — sebutkan saja judulnya apa adanya.';
-}
-app.post('/v1/chat/completions',async(q,r)=>{try{
- const body=q.body||{},msgs=Array.isArray(body.messages)?body.messages:[],model=String(body.model||'arkael-ai');
- if(!msgs.length) return r.status(400).json({error:{message:'messages kosong',type:'invalid_request'}});
- const rk=String(process.env.ARKAEL_ROUTER_KEY||'').trim(),auth=String(q.headers.authorization||'').replace(/^Bearer\s+/i,'').trim();
- let pro=null,free=null;
- let did=didOf(q);if(!didValid(did)){did=crypto.randomUUID();r.set('Set-Cookie','arkael-did='+did+'; Max-Age=31536000; Path=/; SameSite=None; Secure')}r.set('X-Arkael-DID',did);
- if(auth){
-  if(isFree(auth)) free=freeTokCheck(q,did); /* kunci gratis ARKAEL-GRATIS = jatah 100rb token/IP */
-  else if(rk&&auth===rk){/*dev, tanpa batas*/}
-  else if(app.locals.proKey){const res=app.locals.proKey(auth);if(!res)return r.status(401).json({error:{message:'API key ArkaelRouter salah atau masa aktif sudah habis.',type:'invalid_key'}});if(res.limited)return r.status(429).json({error:{message:res.limited==='quota'?'Kuota API paket 1 klip sudah habis (20 panggilan). Beli paket lain untuk lanjut.':'Terlalu sering, tunggu sebentar.',type:'rate_limit'}});pro=res.order}
-  else return r.status(401).json({error:{message:'API key ArkaelRouter salah.',type:'invalid_key'}});
- } else free=freeTokCheck(q,did); /* tanpa key = jatah gratis 100rb token/IP (total) */
- if(free&&model==='claude-sonnet-5.5')return r.status(403).json({error:{message:'Claude Sonnet hanya untuk kunci Pro — beli paket Sonnet lewat bot Telegram.',type:'forbidden'}});
- if(pro&&pro.ai){
-  const mm2=String(model||'').toLowerCase();
-  if(mm2==='claude-sonnet-5.5'&&!pro.aiSonnet)return r.status(403).json({error:{message:'Claude Sonnet hanya untuk paket Spesial Sonnet (10 jt token, Rp30.000, 30 hari). Beli lewat bot Telegram atau web Arkael AI.',type:'forbidden'}});
-  if(pro.aiSonnet&&mm2!=='claude-sonnet-5.5')return r.status(403).json({error:{message:'Paket Spesial Sonnet hanya untuk Claude Sonnet 5.5.',type:'forbidden'}});
-  if(pro.aiHemat&&mm2!=='arkael-ai'&&mm2!=='auto'&&!(app.locals.aiHematModels||[]).includes(mm2))return r.status(403).json({error:{message:'Paket Spesial Hemat hanya untuk 3 model Hemat: GLM 5.3 Flash, DeepSeek V4.1 Flash, MiniMax M2.5.',type:'forbidden'}});
-  if((pro.aiLeft||0)<=0)return r.status(402).json({error:{message:'Kuota token kunci ini sudah habis. Beli paket token lagi lewat bot Telegram.',type:'insufficient_quota'}});
- }
- let prompt=msgs.map(m=>(m.role==='system'?'[system] ':'')+msgText(m)).join('\n');
- const modeName=String(body.mode||'').toLowerCase();
- const imgs=msgImgs(msgs);
- /* Browsing: bila pesan user terakhir berisi tautan, ambil isi halamannya
-    sebagai konteks (best-effort — gagal fetch tidak menggagalkan chat).
-    Agen Manhua mengganti fetch teks dengan unduh panel komik (gambar). */
- const lastUserMsg=[...msgs].reverse().find(m=>m.role==='user');
- const linkUrl=lastUserMsg?firstUrlIn(msgText(lastUserMsg)):null;
- let manhuaPanels=null; // panel komik yang berhasil diunduh (dikirim balik ke klien web)
- let manhuaNext=null; // episode/chapter berikutnya (tombol Lanjut di klien)
- if(modeName==='manhua'){
-   let manhuaCtx;
-   if(linkUrl){
-     manhuaNext=nextEpisodeUrl(linkUrl);
-     const comic=await fetchComicImages(linkUrl);
-     if(comic&&comic.images&&comic.images.length){
-       comic.images.forEach(im=>{if(imgs.list.length<4)imgs.list.push(im)});
-       manhuaPanels=comic.images;
-       manhuaCtx={ok:true,title:comic.title,count:comic.images.length,total:comic.total,pageText:comic.pageText||'',hasNext:!!manhuaNext};
-     } else { manhuaCtx={ok:false,error:comic?comic.error:'fetch'}; manhuaNext=null; /* episode ini gagal dibaca → jangan tawarkan lanjut */ }
-   } else manhuaCtx={ok:false,error:'nolink'};
-   prompt=manhuaPrompt(manhuaCtx)+'\n\n'+prompt;
- } else if(linkUrl){
-   const link=await fetchLinkText(linkUrl);
-   if(link)prompt+='\n\n[Konten dari '+link.url+']:\n'+link.text;
-   else prompt+='\n\n[Catatan: tautan '+linkUrl+' tidak bisa dibuka, jawab dari pengetahuanmu dan beri tahu pengguna kalau linknya tidak bisa dibuka.]';
- }
- /* Agen Trending: suntik tanggal hari ini + data trending publik (best-effort). */
- if(modeName==='trending'){
-   const tdata=await fetchTrending();
-   prompt=trendingPrompt(wibStamp(),tdata)+'\n\n'+prompt;
- }
- if(imgs.bad)return r.status(400).json({error:{message:'Gambar lampiran tidak valid. Kirim JPG/PNG/WebP sebagai gambar (bukan tautan).',type:'invalid_request'}});
- if(imgs.list.length>4)return r.status(400).json({error:{message:'Maksimal 4 gambar per pesan.',type:'invalid_request'}});
- /* Bahasa jawaban ikut bahasa pesan terakhir pengguna (deteksi server-side,
-    disuntik sebagai aturan eksplisit di atas supaya model tidak default ke
-    Bahasa Indonesia saat pengguna menulis Inggris/bahasa lain). */
- const uLang=detectUserLang(lastUserMsg?msgText(lastUserMsg):'');
- if(uLang==='en')prompt='[ATURAN BAHASA — WAJIB: Pengguna menulis dalam Bahasa Inggris. Jawab SELALU dalam Bahasa Inggris. Jangan pakai Bahasa Indonesia.]\n\n'+prompt;
- else prompt='[ATURAN BAHASA: Pengguna menulis dalam Bahasa Indonesia. Jawab dalam Bahasa Indonesia.]\n\n'+prompt;
- const upMsgs=imgs.list.length?[{role:'user',content:[{type:'text',text:prompt}].concat(imgs.list.map(im=>({type:'image_url',image_url:{url:'data:'+im.mime+';base64,'+im.data}})))}]:null;
- const tradeMode=body.trade===true||modeName==='trading';
- if(tradeMode){const lastUser=[...msgs].reverse().find(m=>m.role!=='assistant');const snap=await tradeSnapshot(lastUser?msgText(lastUser):'');prompt=tradePrompt(snap)+'\n\n'+prompt}
- const codingMode=modeName==='coding',makalahMode=modeName==='makalah',agamaMode=modeName==='agama';
- if(codingMode)prompt=codingPrompt()+'\n\n'+prompt;
- if(makalahMode)prompt=makalahPrompt()+'\n\n'+prompt;
- if(agamaMode)prompt=agamaPrompt()+'\n\n'+prompt;
- if(modeName==='chat')prompt=chatIdentityPrompt()+'\n\n'+prompt;
- let via,text,usage=null,usedModel=model;
- const atmoId=atmoModelFor(model);
- if(body.stream===true){
-   /* === STREAMING (SSE) === Header SSE + X-Arkael-* baru diset saat chunk
-      pertama ditulis (sebelum write pertama, header masih bisa diubah).
-      Bila semua provider gagal SEBELUM ada chunk, fallback ke jalur
-      non-streaming lalu kirim hasilnya sebagai chunk SSE; bila itu pun
-      gagal, balas JSON error biasa (klien menanganinya sebagai error).
-      Bila gagal SETELAH ada chunk, kirim event error SSE lalu [DONE]. */
-   const sseId='arkael-'+id(),sseCreated=Math.floor(Date.now()/1000);
-   let sentAny=false,streamVia=null,streamUsage=null,streamText='';
-   const setSseHeaders=()=>{r.set('Content-Type','text/event-stream');r.set('Cache-Control','no-cache');r.set('Connection','keep-alive');r.set('X-Accel-Buffering','no');if(streamVia)r.set('X-Arkael-Via',streamVia);r.set('X-Arkael-Model',usedModel);if(tradeMode)r.set('X-Arkael-Trade','1');if(codingMode)r.set('X-Arkael-Mode','coding');if(makalahMode)r.set('X-Arkael-Mode','makalah');if(agamaMode)r.set('X-Arkael-Mode','agama');if(modeName==='manhua')r.set('X-Arkael-Mode','manhua');if(modeName==='trending')r.set('X-Arkael-Mode','trending');if(pro)r.set('X-Arkael-Pro','1')};
-   const onDelta=(d,v,m)=>{if(!d)return;if(v)streamVia=v;if(m)usedModel=m;if(!sentAny){setSseHeaders();sentAny=true}streamText+=d;r.write('data: '+JSON.stringify({id:sseId,object:'chat.completion.chunk',created:sseCreated,model,choices:[{index:0,delta:{role:'assistant',content:d},finish_reason:null}]})+'\n\n')};
-   const finishStream=()=>{
-     const pt=streamUsage?streamUsage.prompt_tokens:Math.ceil(prompt.length/4),tok=streamUsage&&streamUsage.total_tokens?streamUsage.total_tokens:estTokens(prompt,streamText),ct=streamUsage?streamUsage.completion_tokens:Math.max(0,tok-pt);
-     if(free){freeTokCharge(free.ip,free.did,tok)}
-     if(pro&&pro.ai&&app.locals.aiCharge){app.locals.aiCharge(auth,model,tok)}
-     if(!sentAny)setSseHeaders();
-     /* Panel Manhua (bila ada) dikirim sebagai event SSE sendiri sebelum [DONE],
-        supaya klien streaming tetap menampilkannya di chat. */
-     if(manhuaPanels&&manhuaPanels.length)r.write('data: '+JSON.stringify({panels:manhuaPanels.map(im=>'data:'+im.mime+';base64,'+im.data)})+'\n\n');
-     /* Episode berikutnya (tombol Lanjut): event SSE sendiri, selalu dikirim
-        di mode Manhua (objek atau null) supaya klien tahu kapan tombol hilang. */
-     if(modeName==='manhua')r.write('data: '+JSON.stringify({nextEpisode:manhuaNext})+'\n\n');
-     r.write('data: '+JSON.stringify({id:sseId,object:'chat.completion.chunk',created:sseCreated,model,choices:[],usage:{prompt_tokens:pt,completion_tokens:ct,total_tokens:tok}})+'\n\n');
-     r.write('data: [DONE]\n\n');r.end();
-   };
-   try{
-     if(free){const resS=await aiRouterFreeStream(prompt,imgs.list.length?imgs.list:null,upMsgs,onDelta);streamUsage=resS.usage}
-     else{
-       let streamed=false;
-       if(atmoKey()&&atmoId){try{const o=await aiOAStream(ATMO_BASE(),atmoKey(),atmoId,prompt,upMsgs,d=>onDelta(d,'atmo',atmoId));streamUsage=o.usage;streamed=true}catch(e){console.log('[arkaelrouter] atmo stream gagal, fallback rantai lama: '+String(e.message).slice(0,100));if(sentAny)throw e}}
-       if(!streamed){const resS=await aiRouterStream(prompt,imgs.list.length?imgs.list:null,upMsgs,onDelta);streamUsage=resS.usage}
-     }
-     if(!streamText)throw new Error('Router: jawaban kosong');
-     finishStream();
-   }catch(e){
-     if(sentAny){
-       try{r.write('data: '+JSON.stringify({error:{message:String(e.message||e).slice(0,300),type:'router_error'}})+'\n\n')}catch(_){}
-       try{r.write('data: [DONE]\n\n');r.end()}catch(_){}
-     }else{
-       try{
-         const res2=free?await aiRouterFree(prompt,false,imgs.list.length?imgs.list:null,upMsgs):await aiRouter(prompt,false,imgs.list.length?imgs.list:null,upMsgs);
-         streamVia=res2.via;streamUsage=res2.usage;if(res2.model)usedModel=res2.model;
-         emitSliced(res2.text,d=>onDelta(d,streamVia,usedModel));
-         if(!streamText)throw new Error('Router: jawaban kosong');
-         finishStream();
-       }catch(e2){
-         const m2=String(e2.message||e2);
-         console.log('[arkaelrouter] stream gagal total: '+m2.slice(0,120));
-         return r.status(/habis|Kunci gratis/i.test(m2)?429:500).json({error:{message:m2.slice(0,300),type:'router_error'}});
-       }
-     }
-   }
-   return;
- }
- if(free){/*GRATIS (tanpa kunci / ARKAEL-GRATIS): OpenRouter gratis dulu — jangan sentuh saldo AtmoRouter / kredit OpenAI user*/
-  const resF=await aiRouterFree(prompt,false,imgs.list.length?imgs.list:null,upMsgs);via=resF.via;text=resF.text;usage=resF.usage;usedModel=resF.model}
- else if(atmoKey()&&atmoId){try{const o=await aiOAFull(ATMO_BASE(),atmoKey(),atmoId,prompt,upMsgs);via='atmo';text=o.text;usage=o.usage;usedModel=atmoId}catch(e){console.log('[arkaelrouter] atmo '+atmoId+' gagal, fallback rantai lama: '+String(e.message).slice(0,100))}}
- if(text===undefined){const res2=await aiRouter(prompt,false,imgs.list.length?imgs.list:null,upMsgs);via=res2.via;text=res2.text;usage=res2.usage}
- const pt=usage?usage.prompt_tokens:Math.ceil(prompt.length/4),tok=usage&&usage.total_tokens?usage.total_tokens:estTokens(prompt,text),ct=usage?usage.completion_tokens:Math.max(0,tok-pt);
- if(free){freeTokCharge(free.ip,free.did,tok);r.set('X-Arkael-Free-Left',String(Math.max(0,free.left-tok)))}
- if(pro&&pro.ai&&app.locals.aiCharge){const left=app.locals.aiCharge(auth,model,tok);r.set('X-Arkael-Tokens-Left',String(left))}
- r.set('X-Arkael-Via',via);r.set('X-Arkael-Model',usedModel);if(tradeMode)r.set('X-Arkael-Trade','1');if(codingMode)r.set('X-Arkael-Mode','coding');if(makalahMode)r.set('X-Arkael-Mode','makalah');if(agamaMode)r.set('X-Arkael-Mode','agama');if(modeName==='manhua')r.set('X-Arkael-Mode','manhua');if(modeName==='trending')r.set('X-Arkael-Mode','trending');if(pro)r.set('X-Arkael-Pro','1');
- /* Panel manhua dikirim balik sebagai field `panels` (data URL) supaya klien
-    web menampilkannya di chat. Narasi di choices tetap murni teks; klien API
-    eksternal mengabaikan field ini. */
- const resp={id:'arkael-'+id(),object:'chat.completion',created:Math.floor(Date.now()/1000),model,choices:[{index:0,message:{role:'assistant',content:text},finish_reason:'stop'}],usage:{prompt_tokens:pt,completion_tokens:ct,total_tokens:tok}};
- if(manhuaPanels&&manhuaPanels.length)resp.panels=manhuaPanels.map(im=>'data:'+im.mime+';base64,'+im.data);
- /* Episode berikutnya (tombol Lanjut): selalu disertakan di mode Manhua
-    (objek atau null) supaya klien tahu kapan tombol harus hilang. */
- if(modeName==='manhua')resp.nextEpisode=manhuaNext;
- r.json(resp);
-}catch(e){const m=String(e.message||e);console.log('[arkaelrouter] gagal: '+m.slice(0,120));r.status(/habis|Kunci gratis/i.test(m)?429:500).json({error:{message:m.slice(0,300),type:'router_error'}})}});
 /* Chat agent Arkael AI (khusus clipper): POST /api/chat {message, history?, key?, provider?, model?, base?, lang?}
    Jalur: 1) kunci sendiri — arkael-... = Pro (dicek app.locals.proKey, kuota ikut key itu);
    kunci provider lain = aiX dengan key pengguna sendiri. 2) token berbayar (cookie ac_tk,
@@ -898,7 +105,7 @@ app.post('/v1/chat/completions',async(q,r)=>{try{
    prompt khusus-clipper; kunci server (Gemini/OpenAI/router) TIDAK PERNAH dikirim ke client,
    dan kunci pengguna tidak pernah ditulis ke log/diag. */
 const CHATH={};
-const chatIp=q=>String(q.headers['cf-connecting-ip']||String(q.headers['x-forwarded-for']||'').split(',')[0]||q.ip||'x').trim();
+/*chatIp didefinisikan di atas, sebelum require('./arkael-ai').*/
 const chatLim=q=>{const ip=chatIp(q),n=Date.now();CHATH[ip]=(CHATH[ip]||[]).filter(t=>n-t<6e4);if(CHATH[ip].length>=30)return false;CHATH[ip].push(n);return true};
 const CHATQ={d:'',by:{}};
 const CHAT_PAID_PER_DAY=20;
@@ -913,7 +120,7 @@ const chatPrompt=(en,hist,msg,dev)=>{const hs=(hist||[]).slice(-10).map(m=>((m.r
    parse JSON utuh, ekstrak objek JSON dari teks, lalu fallback regex field.
    Kunci dikenal: response, reply, pesan, message, text, content, jawaban,
    answer; kalau tidak ada kunci dikenal, ambil field string terpanjang.
-   Lapisan pertama: chat memanggil aiRouter/aiX dengan json=false supaya
+   Lapisan pertama: chat memanggil aiMod.complete/aiMod.completeViaKey dengan json=false supaya
    Gemini membalas teks biasa; chatSys juga melarang format JSON. */
 const unwrapChat=t=>{let s=String(t==null?'':t).trim();if(!s)return s;
  s=s.replace(/^```(?:json)?\s*/i,'').replace(/```\s*$/,'').trim();
@@ -958,144 +165,29 @@ app.post('/api/chat',async(q,r)=>{try{
    if(n>=CHAT_PAID_PER_DAY)return r.status(429).json({error:'Jatah chat hari ini habis (20/hari). Coba besok.'});
    CHATQ.by[h]=n+1;left=CHAT_PAID_PER_DAY-(n+1);via='paid';
   }else{
-   freeGate(q,'chat');via='free';
-   left=Math.max(0,(+process.env.FREE_PER_IP||3)-(FU[chatIp(q)]||0));
+   aiMod.freeGate(q,'chat');via='free';
+   left=aiMod.freeChatLeft(chatIp(q));
   }
  }
  const prompt=chatPrompt(en,hist,message,isDev);
  let text,usedVia=via;
  if(via==='ownkey'){
   const pv=String(b.provider||'').toLowerCase();
-  text=await aiX(pv,key,String(b.model||'').trim()||CHAT_DEF_MODEL[pv]||'gpt-4o-mini',prompt,String(b.base||'').trim()||undefined,false);
+  text=await aiMod.completeViaKey(pv,key,String(b.model||'').trim()||CHAT_DEF_MODEL[pv]||'gpt-4o-mini',prompt,String(b.base||'').trim()||undefined,false);
  }else{
-  const res=await aiRouter(prompt,false);text=res.text;usedVia=res.via;
+  const res=await aiMod.complete(prompt,false);text=res.text;usedVia=res.via;
  }
  DIAG.counts.chatOk=(DIAG.counts.chatOk||0)+1;
  r.json({reply:String(unwrapChat(text)||'').slice(0,8000),via:usedVia,left});
 }catch(e){DIAG.counts.chatErr=(DIAG.counts.chatErr||0)+1;const m=String(e.message||e);
  console.log('[chat] gagal: '+m.slice(0,120));
  r.status(/habis|Kunci gratis|Terlalu sering/i.test(m)?429:500).json({error:m.slice(0,300)})}});
-/* Suara AI (Microsoft Edge Neural, gratis, tanpa billing): POST /api/tts {text, voice?}
-   Dipakai tombol speaker di Chat AI — membacakan jawaban AI. Bukan untuk render.
-   Rate limit: 20/menit/IP. Teks maks 2000 karakter. Suara hanya id-ID (Ardi cowok / Gadis cewek). */
-const {edgeTTS:edgeSpeak,VOICES:TTS_VOICES}=require('./edge-tts');
-const TTSH={};
-const ttsLim=q=>{const ip=chatIp(q),n=Date.now();TTSH[ip]=(TTSH[ip]||[]).filter(t=>n-t<6e4);if(TTSH[ip].length>=20)return false;TTSH[ip].push(n);return true};
-app.post('/api/tts',async(q,r)=>{try{
- if(!ttsLim(q))return r.status(429).json({error:'Terlalu sering, tunggu sebentar.'});
- const b=q.body||{};
- let text=String(b.text||'').trim().replace(/\s+/g,' ');
- if(!text)return r.status(400).json({error:'Teks kosong.'});
- if(text.length>2000)return r.status(400).json({error:'Teks terlalu panjang (maks 2000 karakter).'});
- // Bersihkan markdown/URL supaya enak didengar, bukan dibaca mentah.
- text=text.replace(/https?:\/\/\S+/g,' tautan ').replace(/[*_`#>\[\]()]/g,'').replace(/\n+/g,' ').slice(0,2000);
- const voice=TTS_VOICES[String(b.voice||'').toLowerCase()]||undefined;
- const rate=String(b.rate||'').toLowerCase();
- const mp3=await edgeSpeak(text,voice,rate);
- r.set('Content-Type','audio/mpeg');r.set('Cache-Control','no-store');r.send(mp3);
-}catch(e){const m=String(e.message||e);console.log('[tts] gagal: '+m.slice(0,120));r.status(/Terlalu sering/i.test(m)?429:502).json({error:m.slice(0,300)})}});
-/*===== GAMBAR AI (Pollinations, gratis, tanpa key) =====
-  POST /api/image {prompt} -> {ok, url, prompt}
-  Gambar TIDAK memotong kuota token (gratis via Pollinations).
-  Rate limit: 5/menit/IP. Server mengunduh gambar dari Pollinations
-  lewat IP VPS (bukan IP HP user yang dishare operator — Pollinations
-  membatasi 1 gambar/45 detik per IP, jadi kalau browser user yang
-  fetch langsung, user selalu dapat gambar "Busy" yang sama) + retry
-  bila Pollinations sibuk (402/503, tunggu sesuai "Retry after").
-  Gambar dikembalikan sebagai data URL supaya browser tidak pernah
-  fetch ke Pollinations langsung. Kalau tetap sibuk setelah retry,
-  kembalikan 503 supaya klien tampilkan pesan "coba lagi", bukan
-  gambar palsu. Bukan video. */
-const IMGH={};
-const imgLim=q=>{const ip=chatIp(q),n=Date.now();IMGH[ip]=(IMGH[ip]||[]).filter(t=>n-t<6e4);if(IMGH[ip].length>=5)return false;IMGH[ip].push(n);return true};
-const imgSleep=ms=>new Promise(ok=>setTimeout(ok,ms));
-async function fetchPollImage(prompt){
-  for(let a=0;a<3;a++){
-    const seed=Math.floor(Math.random()*1000000);
-    const url='https://image.pollinations.ai/prompt/'+encodeURIComponent(prompt)+'?width=1024&height=1024&model=flux&nologo=true&seed='+seed;
-    try{
-      const ctl=new AbortController();const to=setTimeout(()=>ctl.abort(),60000);
-      let res;try{res=await fetch(url,{signal:ctl.signal,headers:{'User-Agent':'ArkaelAI/1.0'}})}finally{clearTimeout(to)}
-      const ct=String(res.headers.get('content-type')||'');
-      if(res.ok&&ct.indexOf('image/')===0){
-        const buf=Buffer.from(await res.arrayBuffer());
-        if(buf.length<5000)throw new Error('gambar terlalu kecil');
-        const ext=ct.indexOf('png')>=0?'png':ct.indexOf('webp')>=0?'webp':'jpeg';
-        return 'data:image/'+ext+';base64,'+buf.toString('base64');
-      }
-      let wait=8000;
-      try{const j=await res.json();const m=String((j&&j.error&&j.error.message)||'');const mm=m.match(/Retry after (\d+)s/i);if(mm)wait=Math.min(50000,parseInt(mm[1],10)*1000+1000)}catch(e){}
-      if(a<2)await imgSleep(wait);else return null;
-    }catch(e){
-      if(a<2){await imgSleep(5000);continue}return null;
-    }
-  }
-  return null;
-}
-app.post('/api/image',async(q,r)=>{try{
- if(!imgLim(q))return r.status(429).json({error:'Terlalu sering membuat gambar, tunggu sebentar (maks 5 gambar/menit).'});
- const b=q.body||{};
- const prompt=String(b.prompt||'').trim().replace(/\s+/g,' ');
- if(!prompt)return r.status(400).json({error:'Prompt gambar kosong.'});
- if(prompt.length>500)return r.status(400).json({error:'Prompt gambar terlalu panjang (maks 500 karakter).'});
- const dataUrl=await fetchPollImage(prompt);
- if(!dataUrl)return r.status(503).json({error:'Layanan gambar sedang penuh, coba lagi sebentar.'});
- r.json({ok:true,url:dataUrl,prompt});
-}catch(e){const m=String(e.message||e);console.log('[image] gagal: '+m.slice(0,120));r.status(500).json({error:m.slice(0,300)})}});
-/*===== ZIP: buka lampiran .zip dari chat — ambil .txt/.md + maks 2 gambar =====
-  Aman: isi zip TIDAK PERNAH ditulis ke disk; dibaca per file ke stdout
-  (python3 zipfile dulu, fallback `unzip -p`). Nama file divalidasi (tolak
-  path absolut / ..). Batas: zip maks 10 MB, total isi maks 2 MB, maks 50 file. */
-const zipRun=(cmd,args)=>new Promise((ok,no)=>{execFile(cmd,args,{maxBuffer:4*1024*1024,encoding:'buffer',timeout:15000},(e,so,se)=>{if(e)return no(new Error(String((se&&se.toString())||e.message).slice(0,200)));ok(so)})});
-const ZIP_LIST_PY="import sys,zipfile,json;z=zipfile.ZipFile(sys.argv[1]);print(json.dumps([{'name':i.filename,'size':i.file_size} for i in z.infolist()]))";
-const ZIP_READ_PY="import sys,zipfile;z=zipfile.ZipFile(sys.argv[1]);sys.stdout.buffer.write(z.read(sys.argv[2]))";
-async function zipList(zf){try{const out=await zipRun('python3',['-c',ZIP_LIST_PY,zf]);return JSON.parse(out.toString('utf8'))}catch(e){if(/BadZipFile|not a zip/i.test(String(e.message)))throw new Error('File ZIP rusak atau tidak valid.');const out=await zipRun('unzip',['-l',zf]);const list=[];for(const ln of out.toString('utf8').split('\n')){const m=ln.match(/^\s*(\d+)\s+\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}\s+(.+)$/)||ln.match(/^\s*(\d+)\s+\d{2}-\d{2}-\d{2}\s+\d{2}:\d{2}\s+(.+)$/);if(m)list.push({name:m[2].trim(),size:+m[1]})}if(!list.length)throw new Error('ZIP tidak bisa dibaca (python3/unzip tidak tersedia di server).');return list}}
-async function zipRead(zf,name){try{return await zipRun('python3',['-c',ZIP_READ_PY,zf,name])}catch(e){return await zipRun('unzip',['-p',zf,name])}}
-async function zipExtract(buf){
- const dir=fs.mkdtempSync(path.join(os.tmpdir(),'arkael-zip-'));
- const zf=path.join(dir,'a.zip');
- try{
-  fs.writeFileSync(zf,buf);
-  const list=await zipList(zf);
-  if(!list.length)throw new Error('ZIP kosong.');
-  if(list.length>50)throw new Error('ZIP berisi terlalu banyak file (maks 50).');
-  for(const f of list){if(String(f.name).startsWith('/')||String(f.name).split('/').includes('..'))throw new Error('ZIP berisi nama file yang tidak aman.')}
-  const total=list.reduce((a,b)=>a+(+b.size||0),0);
-  if(total>2*1024*1024)throw new Error('Total isi ZIP melebihi 2 MB.');
-  const texts=[],images=[],files=[],skipped=[];
-  for(const f of list){
-   const name=String(f.name);files.push(name);
-   if(/\/$/.test(name))continue;
-   if(/\.(txt|md|js|ts|jsx|tsx|py|html|css|json|xml|log)$/i.test(name)){
-    if(texts.length>=10){skipped.push({name,reason:'maks 10 file teks per ZIP'});continue}
-    const data=await zipRead(zf,name);
-    texts.push({name,text:data.toString('utf8').slice(0,20000),truncated:data.length>20000});
-   }else if(/\.(jpe?g|png|webp)$/i.test(name)){
-    if(images.length>=2){skipped.push({name,reason:'maks 2 gambar per ZIP'});continue}
-    if((+f.size||0)>800*1024){skipped.push({name,reason:'gambar lebih dari 800 KB, dilewati'});continue}
-    const data=await zipRead(zf,name);
-    const ext=name.split('.').pop().toLowerCase().replace('jpg','jpeg');
-    images.push({name,dataUrl:'data:image/'+ext+';base64,'+data.toString('base64')});
-   }
-  }
-  return{ok:true,files,texts,images,skipped};
- }finally{try{fs.rmSync(dir,{recursive:true,force:true})}catch(e){}}
-}
-app.post('/api/zip',async(q,r)=>{try{
- const buf=q.body;
- if(!Buffer.isBuffer(buf)||!buf.length)return r.status(400).json({error:'File ZIP tidak ditemukan.'});
- if(buf.length>10*1024*1024)return r.status(413).json({error:'ZIP terlalu besar (maks 10 MB).'});
- if(buf.slice(0,2).toString()!=='PK')return r.status(400).json({error:'File bukan ZIP yang valid.'});
- const out=await zipExtract(buf);
- if(!out.texts.length&&!out.images.length)return r.status(422).json({error:'ZIP tidak berisi file teks/kode (.txt/.md/.js/.py/.html/.json/dll.) atau gambar (JPG/PNG/WebP) yang bisa dibaca.',files:out.files,skipped:out.skipped});
- r.json(out);
-}catch(e){const m=String(e.message||e);console.log('[zip] gagal: '+m.slice(0,120));r.status(/tidak tersedia|tidak bisa dibaca/i.test(m)?501:500).json({error:m.slice(0,300)})}});
 /*===== /AGEN VIDEO =====*/
 
 app.post('/api/analyze',async(q,r)=>{try{
  const{url,provider,key,model,dur,query,lang}=q.body;
  const up=upGet(url);
- if(!up&&!okUrl(url))throw new Error('URL tidak valid');if(!key)throw new Error('API key kosong');if(isFree(key))freeGate(q,provider);
+ if(!up&&!okUrl(url))throw new Error('URL tidak valid');if(!key)throw new Error('API key kosong');if(aiMod.isFreeKey(key))aiMod.freeGate(q,provider);
  let info,tr='',WD=[],hm='';
  if(up){info={title:up.name,channel:'',uploader:'',duration:up.dur,tags:[]};
   const words=await whisperWords('up',{last:Date.now(),line:''},up.file,up.dur).catch(()=>[]);
@@ -1118,7 +210,7 @@ app.post('/api/analyze',async(q,r)=>{try{
  const fix=a=>a.map(k=>{let x=Math.max(0,+k.start||0),y=+k.end||0;const min=long?(+dur||420):+dur>=60?Math.max(65,+dur):0;if(y-x<min){y=x+min;if(vd&&y>vd){y=vd;x=Math.max(0,y-min)}}return{...k,start:x,end:y}}).filter(k=>k.end>k.start);
  const wajib=+dur>=60&&!long?` Setiap klip WAJIB berdurasi minimal ${Math.max(65,+dur)} detik.`:'';
  const prompt=`Kamu editor klip viral TikTok/Shorts. Video: "${info.title}" (durasi ${mm(info.duration||0)}).\nBagian paling sering diputar ulang: ${hm||'tidak ada data'}.\n${query?'Cari momen: '+query+'\n':''}Transkrip:\n${tr.slice(0,200000)||'(tidak ada transkrip)'}\n\nPilih ${jumlah}, tiap klip sekitar ${d}, tanpa tumpang tindih. Info channel: ${info.channel||info.uploader||'-'}. Tag video: ${(info.tags||[]).slice(0,15).join(', ')||'-'}.\nBalas HANYA JSON: {"clips":[{"start":detik,"end":detik,"title":"judul singkat","reason":"alasan singkat","title_en":"short title","reason_en":"short reason","score":1-10}],"hashtags":["#tag1","#tag2"]}. Isi hashtags dengan ${hn} hashtag yang cocok dengan niche channel dan isi video untuk TikTok/Shorts/Reels, campur yang luas dan spesifik, tanpa spasi. WAJIB: title dan reason SELALU dalam bahasa Indonesia, title_en dan reason_en SELALU dalam bahasa Inggris, apa pun bahasa transkripnya.`;
- const txt=await aiX(provider,key,model,prompt+aturan+wajib+(mode==='podcast'?'\n\nAkhir (end) setiap klip WAJIB tepat setelah kalimat terakhir selesai diucapkan. Jangan pernah memotong pembicara di tengah kalimat atau tengah cerita; lebih baik klip sedikit lebih panjang.':'')+hookP(plat),q.body.base);
+ const txt=await aiMod.completeViaKey(provider,key,model,prompt+aturan+wajib+(mode==='podcast'?'\n\nAkhir (end) setiap klip WAJIB tepat setelah kalimat terakhir selesai diucapkan. Jangan pernah memotong pembicara di tengah kalimat atau tengah cerita; lebih baik klip sedikit lebih panjang.':'')+hookP(plat),q.body.base);
  /*tags*/{const o=JSON.parse(txt.match(/\{[\s\S]*\}/)[0]);r.json({title:info.title,channel:info.channel||info.uploader||'',clips:endSnap(fix(o.clips||[]),WD,long?(+dur||420):+dur>=60?Math.max(65,+dur):0),hashtags:fixTags(o.hashtags,plat)})}}catch(e){r.status(500).json({error:e.message})}});
 app.post('/api/frame',async(q,r)=>{try{const{url,t}=q.body;const up0=upGet(url);if(!up0&&!okUrl(url))throw new Error('URL tidak valid');
  const nm='f_'+id(),v=path.join(OUT,nm+'.mp4'),s=Math.max(0,Math.floor(+t||0));
@@ -1298,9 +390,9 @@ async function whisperWords0(j,J,v,T){const w=path.join(OUT,'a_'+id()+'.wav'),t0
 const trOne=async t=>{const r=await fetch('https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=id&dt=t&q='+encodeURIComponent(t),{signal:AbortSignal.timeout(15000)});if(!r.ok)throw new Error('HTTP '+r.status);const d=await r.json();return{text:(d[0]||[]).map(x=>x&&x[0]||'').join('').trim(),src:String(d[2]||'')}};
 function trSplit(words){const ch=[];let c=[];for(const w of words){const p=c[c.length-1];if(c.length&&(c.length>=28||w.t0-p.t1>.8||/[.!?]$/.test(p.w))){ch.push(c);c=[]}c.push(w)}if(c.length)ch.push(c);return ch}
 function trSpread(c,txt){const tk=txt.split(/\s+/).filter(Boolean);if(!tk.length)return c;const a=c[0].t0,b=Math.max(c[c.length-1].t1,a+.3),wt=tk.map(x=>x.length+2),sum=wt.reduce((x,y)=>x+y,0);let t=a;return tk.map((w,i)=>{const d=(b-a)*wt[i]/sum,o={t0:t,t1:t+d,w};t+=d;return o})}
-async function trAi(texts){if(!freeKeys().length&&!pollKey()&&!openaiKeys().length)return null;
+async function trAi(texts){if(!aiMod.hasFreeKeys())return null;
  const prompt='Kamu penerjemah profesional subtitle video. Terjemahkan setiap baris berikut ke Bahasa Indonesia yang natural, santai, dan akurat seperti subtitle TikTok/Shorts. Perbaiki kata yang salah dengar dari transkrip suara kalau maksudnya jelas dari konteks, tapi jangan menambah info baru. JANGAN ubah jumlah baris, JANGAN tambah penjelasan. Balas HANYA JSON: {"t":["terjemahan baris 1","terjemahan baris 2"]}\n\n'+texts.map((x,i)=>(i+1)+'. '+x).join('\n');
- try{const{via,out}=await aiRouter(prompt).then(r=>({via:r.via,out:r.text}));const m=out.match(/\{[\s\S]*\}/);
+ try{const{via,out}=await aiMod.complete(prompt).then(r=>({via:r.via,out:r.text}));const m=out.match(/\{[\s\S]*\}/);
    if(!m)throw new Error('AI: format jawaban salah');const o=JSON.parse(m[0]),arr=o.t||o.translations||o.result;
    if(!Array.isArray(arr)||arr.length!==texts.length)throw new Error('AI: jumlah baris tidak cocok');
    console.log('[tr-ai] ok via '+via);return arr.map(x=>String(x||'').trim())}
@@ -1457,7 +549,7 @@ app.post('/api/diag/client-error',(q,r)=>{try{
 app.get('/api/admin/diag',(q,r)=>{const k=String(q.headers.authorization||'').replace(/^Bearer\s+/i,'');
  const RK=process.env.ARKAEL_ROUTER_KEY;if(!RK||k!==RK)return r.status(401).json({error:'unauthorized'});
  const running=Object.entries(jobs).filter(([,J])=>J&&J.status==='run').map(([id,J])=>({id,stage:J.stage||'',idle:Math.round((Date.now()-(J.last||J.t0||Date.now()))/1000),el:Math.round((Date.now()-(J.t0||Date.now()))/1000),url:String(J.url||'').slice(0,200)}));
- r.json({ok:1,started:new Date(DIAG.started).toISOString(),uptimeMin:Math.round((Date.now()-DIAG.started)/60000),counts:DIAG.counts,pay:app.locals.payDiag||{},running,jobs:DIAG.jobs.slice(-20),client:DIAG.client.slice(-20),router:routerStatus()})});
+ r.json({ok:1,started:new Date(DIAG.started).toISOString(),uptimeMin:Math.round((Date.now()-DIAG.started)/60000),counts:DIAG.counts,pay:app.locals.payDiag||{},running,jobs:DIAG.jobs.slice(-20),client:DIAG.client.slice(-20),router:aiMod.routerStatus()})});
 /*Login YouTube: OAuth Google (youtube.readonly) supaya pengunjung bisa cari video
  dari akun YouTube mereka sendiri (pencarian umum, langganan, video disukai) tanpa
  tempel link. Env: YT_CLIENT_ID, YT_CLIENT_SECRET (Google Cloud Console, akun user),
