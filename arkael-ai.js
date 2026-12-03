@@ -332,7 +332,7 @@ async function ai(p,key,model,prompt,base,json=true){
   DeepSeek, GLM), tapi dukungan tools di gateway Runcrate BELUM dites live; bila
   Runcrate balas 400 untuk tools, langkah ini dilewati (lanjut provider berikut).
   URUTAN: Runcrate SETELAH OpenRouter, SEBELUM Gemini di rantai gratis
-  (OrcaRouter -> OpenRouter -> Runcrate -> Gemini -> Pollinations).
+  (OrcaRouter -> OpenRouter -> Runcrate -> GonkaBroker -> Gemini -> Pollinations).
   CIRCUIT BREAKER: 429/kuota (jatah mingguan habis) -> lanjut model berikut,
   lalu cooldown 60 menit; 401 (kunci tidak valid) -> cooldown 24 jam + log;
   400 -> lewati Runcrate (kemungkinan tools tidak didukung gateway); gagal lain
@@ -373,6 +373,68 @@ async function ai(p,key,model,prompt,base,json=true){
      }
    }
    rcCool(quota?60*60*1000:5*60*1000);
+   return null;
+ },
+ /*===== GONKABROKER - sumber model gratis tambahan di rantai gratis =====
+  GonkaBroker = router OpenAI-compatible. Base URL https://proxy.gonkabroker.com/v1 -
+  terverifikasi dari tokengratis.id/provider/gonka dan tes langsung GET
+  /v1/models (publik, tanpa kunci) -> 4 model; POST /v1/chat/completions
+  memakai env GONKA_BROKER_API_KEY.
+  Env: GONKA_BROKER_API_KEY (BELUM dipasang di VPS - user memasang sendiri
+  setelah integrasi; kalau env tidak ada, GonkaBroker dilewati diam-diam).
+  Model gratis (~1M token/BULAN bersama, reset bulanan, tanpa kartu kredit,
+  verifikasi nomor HP, satu kunci dipakai bersama semua pengguna gratis):
+  - deepseek-ai/DeepSeek-V4-Flash-0731 (400K konteks) - redundansi
+  - zai-org/GLM-5.3-Flash (400K konteks) - redundansi
+  - MiniMaxAI/MiniMax-M2.7 (400K konteks) - BARU gratis (di katalog Arkael AI
+    MiniMax M2.7 berbayar 2x; lewat GonkaBroker masuk rantai gratis)
+  - BAAI/bge-m3 TIDAK dipakai - embedding, bukan chat.
+  Ketiga model TEKS saja (tidak ada vision) - request bergambar MELEWATI GonkaBroker.
+  Tool-call: ketiga model mendukung tools (supported_features: ["tools"] di
+  /v1/models); bila gateway balas 400 untuk tools, langkah ini dilewati
+  (lanjut provider berikut).
+  URUTAN: GonkaBroker SETELAH Runcrate, SEBELUM Gemini di rantai gratis
+  (OrcaRouter -> OpenRouter -> Runcrate -> GonkaBroker -> Gemini -> Pollinations).
+  CIRCUIT BREAKER: 429/kuota (jatah bulanan habis) -> lanjut model berikut,
+  lalu cooldown 60 menit; 401 (kunci tidak valid) -> cooldown 24 jam + log;
+  400 -> lewati GonkaBroker (kemungkinan tools tidak didukung gateway); gagal lain
+  -> lanjut model berikut, lalu cooldown 5 menit.
+  NAMA "GonkaBroker" TIDAK muncul di teks web user; hanya di log server + via
+  internal 'gonka'. */
+ GK_BASE=()=>String(process.env.GONKA_BROKER_BASE||'https://proxy.gonkabroker.com/v1').replace(/\/+$/,''),
+ gkKey=()=>String(process.env.GONKA_BROKER_API_KEY||'').trim(),
+ GK_FREE_MODELS=['deepseek-ai/DeepSeek-V4-Flash-0731','zai-org/GLM-5.3-Flash','MiniMaxAI/MiniMax-M2.7'],
+ gkState={until:0},
+ gkUsable=()=>!!gkKey()&&Date.now()>=gkState.until,
+ gkCool=ms=>{gkState.until=Date.now()+ms;console.log('[gonka] cooldown '+(ms/60000)+' menit')},
+ gkIsQuota=e=>/429|quota|rate.?limit|too many|exceeded/i.test(String(e&&e.message||e)),
+ /* Satu langkah GonkaBroker di rantai gratis. Kembalikan {via,model,text,toolCalls,usage}
+    atau null bila GonkaBroker tidak tersedia/gagal (pemanggil lanjut ke Gemini).
+    Bila gagal SETELAH ada chunk streaming terkirim, lempar (jangan pindah
+    provider supaya jawaban tidak dobel) - sama seperti langkah lain. */
+ gkTryFree=async(prompt,imgs,msgs,maxTok,timeoutMs,stream,onChunk,tools,toolChoice,onToolDelta)=>{
+   if(!gkUsable())return null;
+   if(imgs&&imgs.length)return null; /* model GonkaBroker gratis teks saja, tanpa vision */
+   let streamed=false,quota=false;
+   const wrap=(d,v,m)=>{streamed=true;if(onChunk)onChunk(d,v,m)};
+   const wrapTool=(tc)=>{streamed=true;if(onToolDelta)onToolDelta(tc)};
+   for(const m of GK_FREE_MODELS){
+     try{
+       if(stream){
+         const o=await aiOAStream(GK_BASE(),gkKey(),m,prompt,msgs,d=>wrap(d,'gonka',m),maxTok,timeoutMs,tools,toolChoice,tc=>wrapTool(tc));
+         return{via:'gonka',model:m,text:o.text,toolCalls:o.toolCalls,usage:o.usage};
+       }
+       const o=await aiOAFull(GK_BASE(),gkKey(),m,prompt,msgs,maxTok,timeoutMs,tools,toolChoice);
+       return{via:'gonka',model:m,text:o.text,toolCalls:o.toolCalls,usage:o.usage};
+     }catch(e){
+       console.log('[gonka] '+m+' gagal: '+String(e.message).slice(0,100));
+       if(streamed)throw e;
+       if(/401|invalid.*key|unauthorized/i.test(String(e.message))){gkCool(24*60*60*1000);console.log('[gonka] kunci tidak valid - periksa GONKA_BROKER_API_KEY di /etc/clipweb.env VPS');return null}
+       if(/^HTTP 400\b/i.test(String(e.message))){console.log('[gonka] 400 - kemungkinan tools tidak didukung gateway, lewati GonkaBroker');return null}
+       if(gkIsQuota(e))quota=true;
+     }
+   }
+   gkCool(quota?60*60*1000:5*60*1000);
    return null;
  },
  aiRouter=async (prompt,json=true,imgs,msgs,maxTok,timeoutMs,tools,toolChoice,onToolDelta)=>{let last=null;const retryable=/429|403|401|quota|RESOURCE_EXHAUSTED|API key|UNAVAILABLE|503|500|502|504|timeout|kosong/i;const useTools=Array.isArray(tools)&&tools.length>0;const wrapTool=(tc)=>{if(onToolDelta)onToolDelta(tc)};
@@ -431,7 +493,7 @@ async function ai(p,key,model,prompt,base,json=true){
    return m;
  },
  /*Rantai GRATIS (khusus /v1 tanpa kunci Pro): OrcaRouter -> OpenRouter (model gratis $0) ->
-  Runcrate -> Gemini (free keys) -> Pollinations (bila ada key). SENGAJA tanpa AtmoRouter dan
+  Runcrate -> GonkaBroker -> Gemini (free keys) -> Pollinations (bila ada key). SENGAJA tanpa AtmoRouter dan
   tanpa OpenAI — keduanya berbayar dari saldo/kredit user. Kalau semua opsi gratis
   gagal, lempar error yang jelas; JANGAN diam-diam memakai jalur berbayar.*/
  aiRouterFree=async (prompt,json=true,imgs,msgs,maxTok,timeoutMs,tier,tools,toolChoice)=>{let last=null;const retryable=/429|403|401|quota|RESOURCE_EXHAUSTED|API key|UNAVAILABLE|503|500|502|504|timeout|kosong/i;const useTools=Array.isArray(tools)&&tools.length>0;
@@ -444,14 +506,17 @@ async function ai(p,key,model,prompt,base,json=true){
      lanjut ke model berikut (logika retryable lama); gagal non-retryable
      berhenti. */
   if(openrouterKey()){const hasImgs=!!(imgs&&imgs.length);const orModels=orFreeModels(tier,useTools,hasImgs);for(const m of orModels){try{const o=await aiOAFull('https://openrouter.ai/api/v1',openrouterKey(),m,prompt,(useTools||hasImgs)?msgs:undefined,maxTok,timeoutMs,tools,toolChoice);return{via:'openrouter',model:m,text:o.text,toolCalls:o.toolCalls,usage:o.usage}}catch(e){last=e;console.log('[router-free] openrouter '+m+' gagal: '+String(e.message).slice(0,100));if(!retryable.test(String(e.message)))break}}}
-  /* Runcrate (setelah OpenRouter, sebelum Gemini): 5 model gratis mingguan;
-     dilewati bila ada gambar (teks saja) atau env tidak ada. Gagal -> lanjut Gemini. */
+  /* Runcrate (setelah OpenRouter, sebelum GonkaBroker): 5 model gratis mingguan;
+     dilewati bila ada gambar (teks saja) atau env tidak ada. Gagal -> lanjut GonkaBroker. */
   try{const rc=await rcTryFree(prompt,imgs,msgs,maxTok,timeoutMs,false,null,tools,toolChoice);if(rc)return{via:rc.via,model:rc.model,text:rc.text,toolCalls:rc.toolCalls,usage:rc.usage}}catch(e){last=e;console.log('[router-free] runcrate gagal: '+String(e.message).slice(0,100))}
+  /* GonkaBroker (setelah Runcrate, sebelum Gemini): 3 model gratis bulanan;
+     dilewati bila ada gambar (teks saja) atau env tidak ada. Gagal -> lanjut Gemini. */
+  try{const gk=await gkTryFree(prompt,imgs,msgs,maxTok,timeoutMs,false,null,tools,toolChoice);if(gk)return{via:gk.via,model:gk.model,text:gk.text,toolCalls:gk.toolCalls,usage:gk.usage}}catch(e){last=e;console.log('[router-free] gonka gagal: '+String(e.message).slice(0,100))}
   if(!useTools)for(let i=0;i<freeKeys().length;i++){try{const g=await aiGeminiFull(freeKeys()[i],freeModel(),prompt,json,imgs);return{via:'gemini',model:freeModel(),text:g.text,usage:g.usage}}catch(e){last=e;console.log('[router-free] gemini #'+(i+1)+' gagal: '+String(e.message).slice(0,100));if(!retryable.test(String(e.message)))break}}
   if(!useTools&&pollKey()){try{const o=await aiOAFull('https://gen.pollinations.ai/v1',pollKey(),process.env.POLLINATIONS_MODEL||'z-ai/glm-5.3-flash',prompt,msgs,maxTok,timeoutMs);return{via:'pollinations',model:process.env.POLLINATIONS_MODEL||'z-ai/glm-5.3-flash',text:o.text,usage:o.usage}}catch(e){last=e;console.log('[router-free] pollinations gagal: '+String(e.message).slice(0,100))}}
   throw new Error((useTools?'Tool calling gagal di semua provider gratis. Coba model lain atau pakai API key Pro.':'Semua provider gratis sedang sibuk. Coba lagi sebentar atau pakai API key Pro.')+(last?' (terakhir: '+String(last.message||last).slice(0,120)+')':''))},
  /* Rantai GRATIS streaming (urutan sama dengan aiRouterFree): OrcaRouter (SSE)
-    -> OpenRouter (SSE) -> Runcrate (SSE) -> Gemini (non-streaming, dikirim
+    -> OpenRouter (SSE) -> Runcrate (SSE) -> GonkaBroker (SSE) -> Gemini (non-streaming, dikirim
     sebagai chunk) -> Pollinations (SSE). SENGAJA tanpa AtmoRouter dan tanpa OpenAI. */
  aiRouterFreeStream=async(prompt,imgs,msgs,onChunk,maxTok,timeoutMs,tier,tools,toolChoice,onToolDelta)=>{
    let last=null,sent=false;
@@ -462,8 +527,10 @@ async function ai(p,key,model,prompt,base,json=true){
    /* OrcaRouter dulu (streaming). Gagal sebelum chunk -> lanjut rantai lama; gagal sesudah chunk -> lempar. */
    try{const orca=await orcaTryFree(prompt,imgs,msgs,maxTok,timeoutMs,true,(d,v,m)=>wrap(d,v,m),tools,toolChoice,tc=>wrapTool(tc));if(orca)return{via:orca.via,model:orca.model,text:orca.text,toolCalls:orca.toolCalls,usage:orca.usage}}catch(e){last=e;console.log('[router-free-stream] orca gagal: '+String(e.message).slice(0,100));if(sent)throw e}
    if(openrouterKey()){const hasImgs=!!(imgs&&imgs.length);const orModels=orFreeModels(tier,useTools,hasImgs);for(const m of orModels){try{const o=await aiOAStream('https://openrouter.ai/api/v1',openrouterKey(),m,prompt,(useTools||hasImgs)?msgs:null,d=>wrap(d,'openrouter',m),maxTok,timeoutMs,tools,toolChoice,tc=>wrapTool(tc));return{via:'openrouter',model:m,text:o.text,toolCalls:o.toolCalls,usage:o.usage}}catch(e){last=e;console.log('[router-free-stream] openrouter '+m+' gagal: '+String(e.message).slice(0,100));if(sent)throw e;if(!retryable.test(String(e.message)))break}}}
-   /* Runcrate (streaming, setelah OpenRouter, sebelum Gemini). Gagal sebelum chunk -> lanjut Gemini; gagal sesudah chunk -> lempar. */
+   /* Runcrate (streaming, setelah OpenRouter, sebelum GonkaBroker). Gagal sebelum chunk -> lanjut GonkaBroker; gagal sesudah chunk -> lempar. */
    try{const rc=await rcTryFree(prompt,imgs,msgs,maxTok,timeoutMs,true,(d,v,m)=>wrap(d,v,m),tools,toolChoice,tc=>wrapTool(tc));if(rc)return{via:rc.via,model:rc.model,text:rc.text,toolCalls:rc.toolCalls,usage:rc.usage}}catch(e){last=e;console.log('[router-free-stream] runcrate gagal: '+String(e.message).slice(0,100));if(sent)throw e}
+   /* GonkaBroker (streaming, setelah Runcrate, sebelum Gemini). Gagal sebelum chunk -> lanjut Gemini; gagal sesudah chunk -> lempar. */
+   try{const gk=await gkTryFree(prompt,imgs,msgs,maxTok,timeoutMs,true,(d,v,m)=>wrap(d,v,m),tools,toolChoice,tc=>wrapTool(tc));if(gk)return{via:gk.via,model:gk.model,text:gk.text,toolCalls:gk.toolCalls,usage:gk.usage}}catch(e){last=e;console.log('[router-free-stream] gonka gagal: '+String(e.message).slice(0,100));if(sent)throw e}
    if(!useTools)for(let i=0;i<freeKeys().length;i++){try{const g=await aiGeminiFull(freeKeys()[i],freeModel(),prompt,false,imgs);emitSliced(g.text,d=>wrap(d,'gemini',freeModel()));return{via:'gemini',model:freeModel(),text:g.text,usage:g.usage}}catch(e){last=e;console.log('[router-free-stream] gemini #'+(i+1)+' gagal: '+String(e.message).slice(0,100));if(sent)throw e;if(!retryable.test(String(e.message)))break}}
    if(!useTools&&pollKey()){try{const o=await aiOAStream('https://gen.pollinations.ai/v1',pollKey(),process.env.POLLINATIONS_MODEL||'z-ai/glm-5.3-flash',prompt,msgs,d=>wrap(d,'pollinations',process.env.POLLINATIONS_MODEL||'z-ai/glm-5.3-flash'),maxTok,timeoutMs);return{via:'pollinations',model:process.env.POLLINATIONS_MODEL||'z-ai/glm-5.3-flash',text:o.text,usage:o.usage}}catch(e){last=e;console.log('[router-free-stream] pollinations gagal: '+String(e.message).slice(0,100));if(sent)throw e}}
    throw new Error((useTools?'Tool calling gagal di semua provider gratis. Coba model lain atau pakai API key Pro.':'Semua provider gratis sedang sibuk. Coba lagi sebentar atau pakai API key Pro.')+(last?' (terakhir: '+String(last.message||last).slice(0,120)+')':''))},
@@ -519,7 +586,7 @@ app.use('/v1',(q,r,next)=>{const o=String(q.headers.origin||'');if(o&&V1_ORIGINS
  Nama di luar: Arkael AI / ArkaelRouter. Di dalam: kunci Pro/dev = AtmoRouter (kalau key
  terpasang dan model terpetakan) -> aiRouter() (Gemini -> OpenRouter gratis -> Pollinations
  -> OpenAI); GRATIS (tanpa kunci / ARKAEL-GRATIS) = aiRouterFree() (OrcaRouter -> OpenRouter gratis ->
- Runcrate -> Gemini -> Pollinations) — tanpa AtmoRouter/OpenAI supaya saldo/kredit user tidak terpakai.
+ Runcrate -> GonkaBroker -> Gemini -> Pollinations) — tanpa AtmoRouter/OpenAI supaya saldo/kredit user tidak terpakai.
  Pakai di Cursor / Cline / OpenCode: base_url https://arkaelcliper.us.ci/v1, model arkael-ai.
  Keamanan: urutan cek key — 1) ARKAEL_ROUTER_KEY (dev, tanpa batas), 2) API Key Pro pembeli
  (arkael-..., dicek ke data/orders.json via app.locals.proKey, masa berlaku = paket, paket 1 klip
