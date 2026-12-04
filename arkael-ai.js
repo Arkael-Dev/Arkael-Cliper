@@ -1719,6 +1719,79 @@ app.post('/api/tts',async(q,r)=>{try{
  const mp3=await edgeSpeak(text,voice,rate);
  r.set('Content-Type','audio/mpeg');r.set('Cache-Control','no-store');r.send(mp3);
 }catch(e){const m=String(e.message||e);console.log('[tts] gagal: '+m.slice(0,120));r.status(/Terlalu sering/i.test(m)?429:502).json({error:m.slice(0,300)})}});
+/*===== ROUTER KUSTOM (BYOK) — teruskan chat ke router AI lain =====
+  POST /api/custom-chat {base, key, model, messages, stream?}
+  Web Arkael AI memanggil endpoint ini (relative path, origin sama) bila
+  user mengisi Router Kustom di pengaturan — mis. KamiHub
+  (https://kamihub.us.ci/v1) + key KamiHub sendiri.
+  Kenapa lewat server, bukan langsung dari browser: endpoint chat router
+  lain (mis. KamiHub) tidak menjawab OPTIONS preflight dengan header CORS
+  (dicek live 4 Des 2026: OPTIONS ke /v1/chat/completions dibalas 401 tanpa
+  header CORS), jadi fetch langsung dari browser diblokir; server-to-server
+  tidak kena CORS.
+  Keamanan: base WAJIB https + host publik (linkHostIsPublic, dicek ulang
+  tiap hop redirect, maks 5 hop — pola yang sama seperti fetchPublicFollow,
+  jadi tidak bisa dipakai untuk SSRF ke IP privat/loopback/metadata);
+  key HANYA dipakai untuk meneruskan permintaan, tidak disimpan, tidak
+  dicatat di log; tidak ada kuota/paket Arkael yang dipotong. Rate limit
+  30/menit/IP supaya endpoint ini tidak disalahgunakan sebagai proxy terbuka. */
+const CUSTH={};
+const custLim=q=>{const ip=chatIp(q),n=Date.now();CUSTH[ip]=(CUSTH[ip]||[]).filter(t=>n-t<6e4);if(CUSTH[ip].length>=30)return false;CUSTH[ip].push(n);return true};
+app.post('/api/custom-chat',async(q,r)=>{try{
+ if(!custLim(q))return r.status(429).json({error:'Terlalu sering, tunggu sebentar.'});
+ const b=q.body||{};
+ const base=String(b.base||'').trim().replace(/\/+$/,'');
+ const key=String(b.key||'').trim();
+ const model=String(b.model||'').trim();
+ const msgs=Array.isArray(b.messages)?b.messages:null;
+ const stream=b.stream!==false;
+ if(!base||!key||!model||!msgs||!msgs.length)return r.status(400).json({error:'base, key, model, dan messages wajib diisi.'});
+ if(key.length>500||model.length>200)return r.status(400).json({error:'key/model terlalu panjang.'});
+ if(msgs.length>100)return r.status(400).json({error:'Terlalu banyak pesan (maks 100).'});
+ for(const m of msgs){if(!m||typeof m!=='object'||['system','user','assistant'].indexOf(m.role)<0||typeof m.content!=='string'||!m.content)return r.status(400).json({error:'Format messages tidak valid.'});}
+ let u;try{u=new URL(base)}catch(e){return r.status(400).json({error:'Base URL tidak valid.'})}
+ if(u.protocol!=='https:')return r.status(400).json({error:'Base URL harus https.'});
+ if(u.username||u.password)return r.status(400).json({error:'Base URL tidak boleh berisi kredensial.'});
+ // Teruskan ke {base}/chat/completions dengan validasi host publik di
+ // setiap hop redirect (SSRF) — 307/308 dan 301/302/303 diikuti ulang
+ // dengan POST yang sama.
+ let cur=u.toString().replace(/\/+$/,'')+'/chat/completions';
+ let up=null;
+ for(let hop=0;hop<=5;hop++){
+   let uu;try{uu=new URL(cur)}catch(e){return r.status(400).json({error:'Base URL tidak valid.'})}
+   if(uu.protocol!=='https:')return r.status(400).json({error:'Base URL harus https.'});
+   if(!(await linkHostIsPublic(uu.hostname)))return r.status(400).json({error:'Host router tidak dapat dijangkau.'});
+   try{up=await fetch(cur,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+key},body:JSON.stringify({model,messages:msgs,stream}),signal:AbortSignal.timeout(120000),redirect:'manual'})}
+   catch(e){return r.status(502).json({error:'Router kustom tidak dapat dihubungi.'})}
+   if([301,302,303,307,308].indexOf(up.status)>=0){
+     if(up.body&&up.body.cancel){try{await up.body.cancel()}catch(e){}}
+     const loc=up.headers.get('location');
+     if(!loc||hop>=5)return r.status(502).json({error:'Router kustom tidak dapat dihubungi.'});
+     try{cur=new URL(loc,cur).toString()}catch(e){return r.status(502).json({error:'Router kustom tidak dapat dihubungi.'})}
+     continue;
+   }
+   break;
+ }
+ if(!up)return r.status(502).json({error:'Router kustom tidak dapat dihubungi.'});
+ const ct=String(up.headers.get('content-type')||'').toLowerCase();
+ if(ct.indexOf('text/event-stream')!==-1){
+   r.status(up.status);
+   r.set('Content-Type','text/event-stream');
+   r.set('Cache-Control','no-cache');
+   r.set('X-Accel-Buffering','no');
+   if(up.body&&typeof up.body.getReader==='function'){
+     const reader=up.body.getReader();
+     try{for(;;){const rd=await reader.read();if(rd.done)break;if(rd.value&&rd.value.length){if(!r.write(rd.value))await new Promise(ok=>r.once('drain',ok));}}}catch(e){}
+     finally{try{reader.releaseLock()}catch(e){}}
+   }
+   r.end();
+   return;
+ }
+ const txt=await up.text().catch(()=> '');
+ r.status(up.status);
+ try{r.set('Content-Type',ct||'application/json')}catch(e){}
+ r.send(txt);
+}catch(e){const m=String(e.message||e);console.log('[custom-chat] gagal: '+m.slice(0,120));if(!r.headersSent)r.status(502).json({error:'Router kustom tidak dapat dihubungi.'})}});
 /*===== GAMBAR AI (Pollinations, gratis, tanpa key) =====
   POST /api/image {prompt} -> {ok, url, prompt}
   Gambar TIDAK memotong kuota token (gratis via Pollinations).
