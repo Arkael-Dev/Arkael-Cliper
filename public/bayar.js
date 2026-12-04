@@ -67,7 +67,7 @@ function statusView(){
  const s=E('div',{c:'qs'});
  if(me.dev){s.append(t('Mode developer: render gratis. ','Developer mode: rendering is free. '),E('a',{href:'/auth/out',s:'color:inherit;text-decoration:underline',t:t('Keluar','Log out')}));return s}
  if(me.access){const a=me.access;s.textContent=t('Aktif: ','Active: ')+a.plan+(a.left!=null?' · '+t('sisa klip ','clips left ')+a.left:'')+' · '+t('sampai ','until ')+dt(a.exp);s.style.color='#7dffb0';return s}
- if(me.free){s.textContent=t('Kamu punya 1x klip GRATIS. Langsung buat klip sekarang! Setelah itu pilih paket di bawah.','You have 1 FREE clip. Make one now! After that, pick a plan below.');s.style.color='#ffe08a';return s}
+ if(me.free){s.textContent=t('Kamu punya 3x klip GRATIS hari ini. Langsung buat klip sekarang! Setelah itu pilih paket di bawah.','You have 3 FREE clips today. Make one now! After that, pick a plan below.');s.style.color='#ffe08a';return s}
  s.textContent=t('Jatah gratis hari ini sudah habis (3 klip/hari). Pilih paket di bawah untuk lanjut membuat klip.','Your free clips for today are used up (3/day). Pick a plan below to keep clipping.');s.style.color='#ff8a8a';return s}
 
 function plansView(){
