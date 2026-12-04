@@ -48,14 +48,25 @@ class FakeNewMessage:
         self.outgoing = outgoing
 
 
+class FakeRaw:
+    incoming = 'raw'  # bukan True/False supaya get_handler() melewatinya
+
+
+class FakeUpdateReadHistoryInbox:
+    pass
+
+
 events_mod = types.ModuleType("telethon.events")
 events_mod.NewMessage = FakeNewMessage
+events_mod.Raw = FakeRaw
 telethon.TelegramClient = FakeClient
 telethon.events = events_mod
 sys.modules["telethon"] = telethon
 sys.modules["telethon.events"] = events_mod
 
 import userbot  # noqa: E402
+
+userbot.UpdateReadHistoryInbox = FakeUpdateReadHistoryInbox
 
 # State (.auto on/off) diarahkan ke file sementara supaya tes tidak
 # meninggalkan auto_state.json di folder deliverable.
@@ -121,9 +132,11 @@ async def main():
 
     on_in = get_handler(incoming=True)
     on_out = get_handler(incoming=False)
+    on_raw = next(fn for flt, fn in handlers if getattr(flt, 'incoming', None) == 'raw')
     userbot.state["enabled"] = True
     userbot.last_auto_reply.clear()
     userbot.last_owner_reply.clear()
+    userbot.last_owner_active = 0  # simulasi: pemilik sudah lama offline
 
     # 1. Pesan jualan di privat -> dibalas sebagai pesan BIASA (tanpa quote,
     # tanpa label "balasan otomatis") supaya terlihat seperti pemilik sendiri
@@ -168,6 +181,7 @@ async def main():
     me2 = FakeEvent(".auto on", chat_id=999)
     await on_out(me2)
     check("7c .auto on mengaktifkan lagi", userbot.state.get("enabled") is True)
+    userbot.last_owner_active = 0  # perintah .auto = aktivitas pemilik; reset ke offline
     ev8 = FakeEvent("harga 1 klip berapa?", chat_id=115)
     await on_in(ev8)
     check("7d setelah on, jualan dibalas lagi", len(ev8.sent) == 1)
@@ -180,7 +194,33 @@ async def main():
     # 9. ask_ai dipanggil dengan teks asli pembeli
     check("9 otak AI menerima teks pembeli", answered and answered[0].startswith("bang harga 7 hari"), str(answered))
 
-    print(f"\nhandlers: {9 - len(fails)} lolos, {len(fails)} gagal")
+    # 10. Pemilik baru saja aktif (online) -> pesan jualan TIDAK dibalas
+    import time as _time
+    userbot.last_owner_active = _time.time()
+    ev10 = FakeEvent("harga 1 klip berapa?", chat_id=117)
+    await on_in(ev10)
+    check("10 pemilik online: jualan tidak dibalas", len(ev10.sent) == 0)
+    userbot.last_owner_active = 0
+
+    # 11. Pemilik kirim pesan di chat A -> jualan di chat B juga tidak dibalas (aturan global)
+    out11 = FakeEvent("ok kak, siap", chat_id=114)
+    await on_out(out11)
+    ev11 = FakeEvent("mau beli token", chat_id=115)
+    await on_in(ev11)
+    check("11 pemilik aktif di chat lain: jualan tidak dibalas", len(ev11.sent) == 0)
+    userbot.last_owner_active = 0
+
+    # 12. Pemilik membaca chat di HP (UpdateReadHistoryInbox) -> dianggap online -> diam
+    class FakeRawEvent:
+        update = FakeUpdateReadHistoryInbox()
+    await on_raw(FakeRawEvent())
+    check("12a baca chat menandai pemilik online", _time.time() - userbot.last_owner_active < 5)
+    ev12 = FakeEvent("harga paket ai berapa?", chat_id=118)
+    await on_in(ev12)
+    check("12b setelah baca chat: jualan tidak dibalas", len(ev12.sent) == 0)
+    userbot.last_owner_active = 0
+
+    print(f"\nhandlers: {12 - len(fails)} lolos, {len(fails)} gagal")
     return 1 if fails else 0
 
 

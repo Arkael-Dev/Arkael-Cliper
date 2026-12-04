@@ -10,9 +10,12 @@ PERILAKU (sesuai permintaan pemilik):
 - HANYA membalas pesan PENJUALAN di chat privat: mau beli, tanya harga/paket,
   cara bayar QRIS, token belum masuk, cara pakai token. Pesan lain (curhat,
   tanya umum, coding, dsb) TIDAK dibalas — pemilik jawab sendiri.
-- Jawaban natural seperti penjual asli (panggil pembeli "kak"), faktual,
-  dari otak Arkael AI (https://arkaelcliper.us.ci/v1, model arkael-ai).
-  Daftar harga ditulis rapi, satu paket per baris.
+- Jawaban natural seperti penjual asli (panggil pembeli "kak"), daftar
+  harga rapi satu paket per baris, dari otak Arkael AI.
+- HANYA membalas kalau pemilik sedang OFFLINE: tidak ada aktivitas
+  (kirim pesan / baca chat) dalam 15 menit terakhir. Kalau pemilik sedang
+  online, userbot TIDAK membalas apa-apa.
+- HANYA chat privat. Grup/channel tidak pernah dibalas.
 - Balasan dikirim sebagai pesan BIASA (tanpa quote, tanpa label
   "balasan otomatis") supaya terlihat seperti dibalas pemilik sendiri.
   Diakhiri satu kalimat natural: pemilik sedang offline, pembelian bisa
@@ -36,6 +39,11 @@ import aiohttp
 from dotenv import load_dotenv
 from telethon import TelegramClient, events
 
+try:
+    from telethon.tl.types import UpdateReadHistoryInbox
+except Exception:  # stub tes tidak punya telethon.tl
+    UpdateReadHistoryInbox = None
+
 load_dotenv()
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -55,6 +63,7 @@ REPLY_DELAY_MIN = 5     # jeda sebelum membalas (detik, acak)
 REPLY_DELAY_MAX = 15
 COOLDOWN_CHAT = 30 * 60  # maks 1 balasan otomatis per chat per 30 menit
 OWNER_RECENT = 10 * 60   # diam kalau pemilik balas sendiri <10 menit lalu
+OWNER_ACTIVE_WINDOW = 15 * 60  # pemilik dianggap online kalau ada aktivitas <15 mnt lalu
 
 # ------------------------------------------------- filter: apa itu "penjualan"?
 # Dicocokkan per KATA (word boundary) supaya "ai" tidak nyangkut di "baik",
@@ -167,6 +176,9 @@ def save_state(state: dict) -> None:
 state = load_state()
 last_auto_reply: dict[int, float] = {}   # chat_id -> waktu balasan otomatis terakhir
 last_owner_reply: dict[int, float] = {}  # chat_id -> waktu pemilik balas sendiri
+# Kapan pemilik terakhir aktif (kirim pesan / baca chat, di chat mana pun).
+# Diisi waktu start: anggap pemilik online dulu (aman) sampai 15 menit tanpa aktivitas.
+last_owner_active: float = time.time()
 
 client = TelegramClient(SESSION_NAME, API_ID, API_HASH)
 
@@ -175,7 +187,10 @@ client = TelegramClient(SESSION_NAME, API_ID, API_HASH)
 @client.on(events.NewMessage(outgoing=True))
 async def on_outgoing(event):
     """Catat kapan pemilik balas sendiri; tangani saklar .auto di Saved Messages."""
+    global last_owner_active
     try:
+        # Pesan keluar di chat mana pun = pemilik sedang online.
+        last_owner_active = time.time()
         chat_id = event.chat_id
         text = (event.raw_text or "").strip()
         me = await client.get_me()
@@ -199,6 +214,21 @@ async def on_outgoing(event):
         log.warning("on_outgoing gagal: %s", e)
 
 
+# Sinyal "pemilik sedang online" kedua: pemilik membaca chat di HP/aplikasi
+# lain (Telegram mengirim UpdateReadHistoryInbox ke semua sesi akun).
+_RawEvent = getattr(events, "Raw", None)
+if _RawEvent is not None:
+    @client.on(_RawEvent)
+    async def on_raw(event):
+        """Pemilik membaca chat di perangkat lain = dia online."""
+        global last_owner_active
+        try:
+            if UpdateReadHistoryInbox is not None and isinstance(event.update, UpdateReadHistoryInbox):
+                last_owner_active = time.time()
+        except Exception:
+            pass
+
+
 @client.on(events.NewMessage(incoming=True))
 async def on_incoming(event):
     try:
@@ -217,6 +247,8 @@ async def on_incoming(event):
 
         chat_id = event.chat_id
         now = time.time()
+        if now - last_owner_active < OWNER_ACTIVE_WINDOW:
+            return  # pemilik sedang online: jangan balas apa-apa
         if now - last_auto_reply.get(chat_id, 0) < COOLDOWN_CHAT:
             return  # sudah dibalas otomatis <30 menit lalu di chat ini
         if now - last_owner_reply.get(chat_id, 0) < OWNER_RECENT:
@@ -224,9 +256,11 @@ async def on_incoming(event):
 
         # Jeda acak supaya terasa natural, bukan robot instan.
         await asyncio.sleep(random.uniform(REPLY_DELAY_MIN, REPLY_DELAY_MAX))
-        # Cek ulang setelah jeda: pemilik mungkin sudah membalas saat kita menunggu.
+        # Cek ulang setelah jeda: pemilik mungkin sudah membalas / online saat kita menunggu.
         if time.time() - last_owner_reply.get(chat_id, 0) < OWNER_RECENT:
             return
+        if time.time() - last_owner_active < OWNER_ACTIVE_WINDOW:
+            return  # pemilik baru saja online
         if not state.get("enabled", True):
             return
 
