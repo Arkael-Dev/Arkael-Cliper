@@ -1325,6 +1325,7 @@ async function manhuaNarrateAll(panels,ctx,userText,lang,route,opts){
       break;
     }catch(e){
       console.log('[manhua] stitch gagal (percobaan '+(attempt+1)+'): '+String(e.message||e).slice(0,100));
+      if(String(e.message||e)==='client-gone')throw e; // klien pergi: jangan retry stitch
       if(attempt===0)continue;
       throw e;
     }
@@ -1392,6 +1393,14 @@ function trendingPrompt(dateStr,data){
 }
 app.post('/v1/chat/completions',async(q,r)=>{try{
  const body=q.body||{},msgs=Array.isArray(body.messages)?body.messages:[],model=String(body.model||'arkael-ai');
+ /* Klien pergi di tengah jawaban (tutup tab / pindah aplikasi / kunci HP):
+    hentikan pekerjaan + JANGAN tagih. Tanpa ini, r.write() ke socket mati
+    diam-diam gagal (return false, tanpa throw — terbukti eksperimen Node)
+    tapi loop provider lanjut sampai finish dan Pro tetap ditagih untuk
+    jawaban yang tidak pernah diterima. streamDone=true hanya bila
+    finishStream benar-benar jalan. */
+ let clientGone=false,streamDone=false;
+ try{r.on('close',()=>{if(!streamDone)clientGone=true;});}catch(e){}
  if(!msgs.length) return r.status(400).json({error:{message:'messages kosong',type:'invalid_request'}});
  const rk=String(process.env.ARKAEL_ROUTER_KEY||'').trim(),auth=String(q.headers.authorization||'').replace(/^Bearer\s+/i,'').trim();
  let pro=null,free=null;
@@ -1556,12 +1565,12 @@ app.post('/v1/chat/completions',async(q,r)=>{try{
    let sentAny=false,streamVia=null,streamUsage=null,streamText='',streamToolCalls=[];
    let sseHeadersSent=false; // idempotent: multi-batch memanggilnya lebih awal untuk keep-alive
    const setSseHeaders=()=>{if(sseHeadersSent)return;sseHeadersSent=true;r.set('Content-Type','text/event-stream');r.set('Cache-Control','no-cache');r.set('Connection','keep-alive');r.set('X-Accel-Buffering','no');if(streamVia)r.set('X-Arkael-Via',streamVia);r.set('X-Arkael-Model',usedModel);if(tradeMode)r.set('X-Arkael-Trade','1');if(codingMode)r.set('X-Arkael-Mode','coding');if(makalahMode)r.set('X-Arkael-Mode','makalah');if(agamaMode)r.set('X-Arkael-Mode','agama');if(modeName==='manhua')r.set('X-Arkael-Mode','manhua');if(modeName==='trending')r.set('X-Arkael-Mode','trending');if(pro)r.set('X-Arkael-Pro','1')};
-   const onDelta=(d,v,m)=>{if(!d)return;if(v)streamVia=v;if(m)usedModel=m;if(!sentAny){setSseHeaders();sentAny=true}streamText+=d;r.write('data: '+JSON.stringify({id:sseId,object:'chat.completion.chunk',created:sseCreated,model,choices:[{index:0,delta:{role:'assistant',content:d},finish_reason:null}]})+'\n\n')};
+   const onDelta=(d,v,m)=>{if(clientGone)throw new Error('client-gone');if(!d)return;if(v)streamVia=v;if(m)usedModel=m;if(!sentAny){setSseHeaders();sentAny=true}streamText+=d;r.write('data: '+JSON.stringify({id:sseId,object:'chat.completion.chunk',created:sseCreated,model,choices:[{index:0,delta:{role:'assistant',content:d},finish_reason:null}]})+'\n\n')};
    /* Tool-call streaming: delta tool_calls diteruskan apa adanya ke klien
       (format OpenAI), sekaligus digabung ke streamToolCalls untuk
       finish_reason + tagihan. */
-   const onToolDelta=(deltas)=>{if(!Array.isArray(deltas)||!deltas.length)return;mergeToolDeltas(streamToolCalls,deltas);if(!sentAny){setSseHeaders();sentAny=true}r.write('data: '+JSON.stringify({id:sseId,object:'chat.completion.chunk',created:sseCreated,model,choices:[{index:0,delta:{role:'assistant',tool_calls:deltas},finish_reason:null}]})+'\n\n')};
-   const finishStream=()=>{
+   const onToolDelta=(deltas)=>{if(!Array.isArray(deltas)||!deltas.length)return;if(clientGone)throw new Error('client-gone');mergeToolDeltas(streamToolCalls,deltas);if(!sentAny){setSseHeaders();sentAny=true}r.write('data: '+JSON.stringify({id:sseId,object:'chat.completion.chunk',created:sseCreated,model,choices:[{index:0,delta:{role:'assistant',tool_calls:deltas},finish_reason:null}]})+'\n\n')};
+   const finishStream=()=>{streamDone=true;if(clientGone)return;
      const imgTok=imgs.list.length*VISION_TOKENS_PER_IMG;
      let pt=streamUsage?streamUsage.prompt_tokens:Math.ceil(prompt.length/4)+imgTok+toolsTok;
      let tok=streamUsage&&streamUsage.total_tokens?streamUsage.total_tokens:estTokens(prompt,streamText)+imgTok;
@@ -1608,10 +1617,16 @@ app.post('/v1/chat/completions',async(q,r)=>{try{
      if(!streamText&&!streamToolCalls.length)throw new Error('Router: jawaban kosong');
      finishStream();
    }catch(e){
+     // Klien sudah pergi: jangan kirim apa pun ke socket mati (cabang
+     // sentAny di bawah menulis event error + [DONE] + r.end() — sia-sia
+     // bila tidak ada yang membaca; finishStream juga tidak jalan, jadi
+     // tidak ada tagihan).
+     if(clientGone)return;
      if(sentAny){
        try{r.write('data: '+JSON.stringify({error:{message:String(e.message||e).slice(0,300),type:'router_error'}})+'\n\n')}catch(_){}
        try{r.write('data: [DONE]\n\n');r.end()}catch(_){}
      }else if(manhuaMulti){
+       if(clientGone)return;
        /* Multi-batch gagal sebelum ada chunk: JANGAN fallback ke jalur biasa
           (upMsgs tidak berisi panel — model akan mengarang tanpa gambar). */
        const m2=String(e.message||e);
@@ -1619,6 +1634,7 @@ app.post('/v1/chat/completions',async(q,r)=>{try{
        if(sseHeadersSent){try{r.write('data: '+JSON.stringify({error:{message:m2.slice(0,300),type:'router_error'}})+'\n\n')}catch(_){}try{r.write('data: [DONE]\n\n');r.end()}catch(_){}}
        else return r.status(500).json({error:{message:m2.slice(0,300),type:'router_error'}});
      }else{
+       if(clientGone)return;
        try{
          const res2=free?await aiRouterFree(prompt,false,imgs.list.length?imgs.list:null,callMsgs,mTok,mTO,smartTier?smartTier.tier:null,toolList,toolChoice):await aiRouter(prompt,false,imgs.list.length?imgs.list:null,callMsgs,mTok,mTO,toolList,toolChoice);
          streamVia=res2.via;streamUsage=res2.usage;if(res2.model)usedModel=res2.model;if(res2.toolCalls&&res2.toolCalls.length)onToolDelta(res2.toolCalls.map((c,i)=>({index:i,id:c.id,type:c.type,function:{name:c.function.name,arguments:c.function.arguments}})));
@@ -1654,6 +1670,9 @@ app.post('/v1/chat/completions',async(q,r)=>{try{
  let ct=usage?usage.completion_tokens:Math.max(0,tok-pt);
  /* Multi-batch: tambah usage semua batch (gambar+segmen) supaya kuota tidak undercharge. */
  if(manhuaExtraUsage){pt+=(manhuaExtraUsage.prompt_tokens||0);ct+=(manhuaExtraUsage.completion_tokens||0);tok+=(manhuaExtraUsage.total_tokens||0)}
+ /* Klien sudah pergi (tutup tab di tengah request non-stream): jangan tagih
+    dan jangan kirim respons ke socket mati. */
+ if(clientGone)return;
  if(free){freeTokCharge(free.ip,free.did,tok);r.set('X-Arkael-Free-Left',String(Math.max(0,free.left-tok)))}
  /* S5: multiplier penuh hanya bila AtmoRouter yang melayani; bila rantai fallback (gratis) yang melayani, tagih 1x. */
  if(pro&&pro.ai&&app.locals.aiCharge){const left=app.locals.aiCharge(auth,via==='atmo'?chargeModel:'arkael-ai',tok);r.set('X-Arkael-Tokens-Left',String(left))}
