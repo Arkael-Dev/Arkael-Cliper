@@ -505,16 +505,20 @@ async function ai(p,key,model,prompt,base,json=true){
     terdeteksi dewasa -> Weaver DULU, gagal -> rantai normal; (2) jawaban
     Gemini ternyata penolakan -> Weaver sekali sebagai penangkap terakhir
     (hanya non-stream; streaming tidak bisa ganti provider setelah chunk
-    terkirim). Teks saja, tanpa tools/gambar. */
+    terkirim). Teks saja, tanpa tools/gambar. Aturan bahasa disisipkan di AKHIR
+    pesan user (bukan system message): percobaan system message 5 Des
+    (~02:48 WIB) justru membuat panggilan Weaver gagal dan rantai jatuh ke
+    penolakan Gemini — Weaver (Llama 2) tampaknya tidak menerima role system
+    dari provider OpenRouter-nya. */
  WEAVER_MODEL='mancer/weaver',
  ADULT_RE=/\b(erotis|erotika|erotic|erotica|porn|porno|bokep|vulgar|cabul|mesum|bugil|telanjang|birahi|nafsu|sange|horny|nsfw|seksual|seks|sex|intim|bercinta|payudara|vagina|penis|kontol|memek|ngentot|sensual|sexy|seksi|masturbasi|orgasme|ejakulasi|foreplay|threesome|bdsm|fetish|dewasa)\b|hubungan (badan|intim)|malam pertama|making love|cerita (dewasa|panas)/i,
  REFUSAL_RE=/(maaf,?\s*(saya\s+)?(tidak bisa|tidak dapat|tidak diperbolehkan)|saya tidak (bisa|dapat)|tidak (bisa|dapat) (membantu|membuat)|tidak diperbolehkan|melanggar kebijakan|i'?m sorry|i (can ?no|can'?t|cannot) (help|do|assist|provide|generate|write)|as an ai|as a language model|against (my|the|our) (policy|policies|guidelines)|content policy|not (appropriate|allowed)|unable to (help|assist|provide|generate|write))/i,
  lastUserText=(prompt,msgs)=>{if(Array.isArray(msgs)){for(let i=msgs.length-1;i>=0;i--){if(msgs[i]&&msgs[i].role==='user')return msgText(msgs[i])}}return String(prompt||'')},
  isAdultReq=(prompt,msgs)=>ADULT_RE.test(lastUserText(prompt,msgs)),
  isRefusal=t=>typeof t==='string'&&REFUSAL_RE.test(t.slice(0,500)),
- weaverMsgs=(prompt,msgs)=>{const u=lastUserText(prompt,msgs);const rule=detectUserLang(u)==='en'?'You are Arkael AI. Always answer in English. Do not use Bahasa Indonesia.':'Kamu adalah Arkael AI. Jawab SELALU dalam Bahasa Indonesia. Jangan pakai Bahasa Inggris.';if(Array.isArray(msgs)&&msgs.length)return[{role:'system',content:rule}].concat(msgs);return[{role:'system',content:rule},{role:'user',content:prompt}]},
- tryWeaver=async(prompt,msgs,maxTok,timeoutMs)=>{if(!openrouterKey())return null;try{const o=await aiOAFull('https://openrouter.ai/api/v1',openrouterKey(),WEAVER_MODEL,prompt,weaverMsgs(prompt,msgs),maxTok,timeoutMs);return{via:'openrouter',model:WEAVER_MODEL,text:o.text,usage:o.usage}}catch(e){console.log('[router-free] weaver gagal: '+String(e.message).slice(0,100));return null}},
- tryWeaverStream=async(prompt,msgs,emit,maxTok,timeoutMs)=>{if(!openrouterKey())return null;try{const o=await aiOAStream('https://openrouter.ai/api/v1',openrouterKey(),WEAVER_MODEL,prompt,weaverMsgs(prompt,msgs),d=>emit(d,'openrouter',WEAVER_MODEL),maxTok,timeoutMs);return{via:'openrouter',model:WEAVER_MODEL,text:o.text,usage:o.usage}}catch(e){console.log('[router-free-stream] weaver gagal: '+String(e.message).slice(0,100));return null}},
+ weaverPrompt=(prompt,msgs)=>{const u=lastUserText(prompt,msgs);const rule=detectUserLang(u)==='en'?'\n\n(Answer in English.)':'\n\n(Jawab dalam Bahasa Indonesia.)';return prompt+rule},
+ tryWeaver=async(prompt,msgs,maxTok,timeoutMs)=>{if(!openrouterKey())return null;try{const o=await aiOAFull('https://openrouter.ai/api/v1',openrouterKey(),WEAVER_MODEL,weaverPrompt(prompt,msgs),undefined,maxTok,timeoutMs);return{via:'openrouter',model:WEAVER_MODEL,text:o.text,usage:o.usage}}catch(e){console.log('[router-free] weaver gagal: '+String(e.message).slice(0,100));return null}},
+ tryWeaverStream=async(prompt,msgs,emit,maxTok,timeoutMs)=>{if(!openrouterKey())return null;try{const o=await aiOAStream('https://openrouter.ai/api/v1',openrouterKey(),WEAVER_MODEL,weaverPrompt(prompt,msgs),undefined,d=>emit(d,'openrouter',WEAVER_MODEL),maxTok,timeoutMs);return{via:'openrouter',model:WEAVER_MODEL,text:o.text,usage:o.usage}}catch(e){console.log('[router-free-stream] weaver gagal: '+String(e.message).slice(0,100));return null}},
  /*Rantai GRATIS (khusus /v1 tanpa kunci Pro): OrcaRouter -> OpenRouter (model gratis $0) ->
   Runcrate -> GonkaBroker -> Gemini (free keys) -> Pollinations (bila ada key). SENGAJA tanpa AtmoRouter dan
   tanpa OpenAI — keduanya berbayar dari saldo/kredit user. Kalau semua opsi gratis
