@@ -1,0 +1,115 @@
+# Arkael Userbot — Auto-Reply Penjualan Telegram
+
+Program kecil yang login ke Telegram **pakai akun pribadimu sendiri** (bukan Bot API)
+dan membalas otomatis pesan **penjualan** saat kamu lagi offline. Otaknya Arkael AI.
+
+## Yang dibalas (dan yang tidak)
+
+- **Dibalas:** mau beli, tanya harga/paket, cara bayar QRIS, token belum masuk,
+  cara pakai token. Jawaban singkat, maksimal ~4 kalimat.
+- **TIDAK dibalas:** curhat, tanya umum, coding, sapaan biasa. Itu urusanmu.
+- **Hanya chat privat.** Grup, channel, dan bot lain tidak pernah dibalas.
+- **Anti-spam:** jeda acak 5–15 detik sebelum membalas (biar natural), maksimal
+  1 balasan otomatis per chat per 30 menit, dan diam kalau kamu sudah membalas
+  sendiri di chat itu dalam 10 menit terakhir.
+- Setiap balasan otomatis ditandai: *(balasan otomatis — Arif sedang offline)*.
+
+## Risiko — baca dulu
+
+Ini **bukan fitur resmi Telegram**. Akun pribadi yang ketahuan balas otomatis
+terus-terusan bisa **dibatasi sementara** (flood wait) atau, kalau parah, diblokir.
+Itu sebabnya batas di atas dibuat ketat. Kalau suatu hari akunmu kena pembatasan,
+matikan userbotnya (`.auto off` di Saved Messages, lalu stop service-nya) dan
+tunggu sampai pulih. Jangan pernah membagikan file `userbot.session` atau `.env`
+ke siapa pun — itu sama kuatnya dengan password akunmu.
+
+## Setup (VPS Ubuntu, satu kali)
+
+### 1. Ambil API ID & API Hash (di HP, 2 menit)
+
+1. Buka `https://my.telegram.org` di Chrome HP.
+2. Login pakai **nomor HP akun Telegram-mu**, masukkan kode yang dikirim Telegram.
+3. Pilih menu **API development tools**.
+4. Isi App title: `Arkael Userbot`, Platform: pilih yang mana saja, lalu Create.
+5. Catat **api_id** (angka) dan **api_hash** (huruf-angka). Ini bukan password,
+   tapi tetap jangan disebar.
+
+### 2. Salin file ke VPS
+
+Salin folder ini ke `/home/clip/clipweb/userbot` di VPS (misalnya lewat Termux
+`scp`, atau upload manual). Isinya: `userbot.py`, `requirements.txt`,
+`.env.example`, `arkael-userbot.service`, `README.md`.
+
+### 3. Install (tempel SATU perintah ini di terminal VPS)
+
+```bash
+cd /home/clip/clipweb/userbot && python3 -m venv venv && venv/bin/pip install -q -r requirements.txt && cp .env.example .env && nano .env
+```
+
+### 4. Isi `.env`
+
+Di `nano`, isi tiga ini saja (yang lain boleh dibiarkan):
+
+```text
+API_ID=12345678
+API_HASH=abcdef1234567890abcdef1234567890
+PHONE=+6281234567890
+```
+
+`ARKAEL_API_KEY` **boleh kosong** — kalau kosong, userbot pakai gerbang gratis
+Arkael AI (jatah 200rb token/hari). Isi hanya kalau kamu mau pakai key Pro/dev.
+
+Simpan: `Ctrl+O`, `Enter`, `Ctrl+X`.
+
+### 5. Login sekali (membuat session)
+
+```bash
+cd /home/clip/clipweb/userbot && venv/bin/python userbot.py
+```
+
+- Kalau diminta kode: cek Telegram (chat **Telegram** resmi) — masukkan kodenya.
+- Kalau kamu pakai verifikasi 2 langkah: masukkan password 2FA-mu.
+- Kalau muncul `login sebagai ... Auto-reply: ON`, berhasil. Tekan `Ctrl+C`.
+- File `userbot.session` sekarang ada di folder ini. **Jangan pernah dibagikan
+  atau di-upload ke mana pun.**
+
+### 6. Jalankan sebagai service (jalan terus walau terminal ditutup)
+
+```bash
+sudo cp /home/clip/clipweb/userbot/arkael-userbot.service /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl enable --now arkael-userbot && sleep 3 && sudo systemctl status arkael-userbot --no-pager | head -12
+```
+
+### 7. Selesai. Cek berkala
+
+```bash
+sudo journalctl -u arkael-userbot -f
+```
+
+## Saklar darurat
+
+Dari Telegram-mu sendiri, buka **Saved Messages** (chat ke diri sendiri) lalu kirim:
+
+```text
+.auto off
+```
+
+untuk mematikan auto-reply (program tetap jalan, tapi diam). Nyalakan lagi:
+
+```text
+.auto on
+```
+
+## Berhenti total
+
+```bash
+sudo systemctl stop arkael-userbot && sudo systemctl disable arkael-userbot
+```
+
+## Kalau ada yang rusak
+
+- `API_ID / API_HASH kosong` → isi `.env` (langkah 4).
+- `FloodWaitError` / akun dibatasi → matikan service, tunggu beberapa jam.
+  Kurangi agresivitas? Edit angka di `userbot.py` (`COOLDOWN_CHAT`,
+  `REPLY_DELAY_MIN/MAX`).
+- Harga/paket berubah → edit teks `SYSTEM_PROMPT` di `userbot.py`, lalu
+  `sudo systemctl restart arkael-userbot`.

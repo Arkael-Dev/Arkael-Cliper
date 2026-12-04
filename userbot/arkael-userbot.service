@@ -1,0 +1,15 @@
+[Unit]
+Description=Arkael Userbot (auto-reply penjualan Telegram)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=clip
+WorkingDirectory=/home/clip/clipweb/userbot
+ExecStart=/home/clip/clipweb/userbot/venv/bin/python /home/clip/clipweb/userbot/userbot.py
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

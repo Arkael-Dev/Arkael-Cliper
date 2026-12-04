@@ -1,0 +1,254 @@
+#!/usr/bin/env python3
+"""Arkael Userbot — auto-reply penjualan dari akun Telegram pribadi.
+
+BUKAN Bot API: program ini login sebagai USER (MTProto/Telethon) memakai
+API_ID + API_HASH dari https://my.telegram.org + nomor HP + kode login.
+Semua kredensial dibaca dari file .env (lihat .env.example) — TIDAK ADA
+kredensial apa pun di dalam kode ini.
+
+PERILAKU (sesuai permintaan pemilik):
+- HANYA membalas pesan PENJUALAN di chat privat: mau beli, tanya harga/paket,
+  cara bayar QRIS, token belum masuk, cara pakai token. Pesan lain (curhat,
+  tanya umum, coding, dsb) TIDAK dibalas — pemilik jawab sendiri.
+- Jawaban singkat (maks ~4 kalimat), faktual, dari otak Arkael AI
+  (https://arkaelcliper.us.ci/v1, model arkael-ai).
+- Anti-spam: jeda acak 5-15 detik sebelum balas; maks 1 balasan otomatis
+  per chat per 30 menit; diam kalau pemilik sudah balas sendiri di chat itu
+  dalam 10 menit terakhir; saklar ".auto on" / ".auto off" di Saved Messages.
+- Setiap balasan otomatis diakhiri penanda "(balasan otomatis — Arif sedang offline)".
+
+Jalankan: python3 userbot.py  (login interaktif sekali saat pertama kali;
+session tersimpan di userbot.session — JANGAN dibagikan ke siapa pun.)
+"""
+import asyncio
+import json
+import logging
+import os
+import random
+import re
+import time
+
+import aiohttp
+from dotenv import load_dotenv
+from telethon import TelegramClient, events
+
+load_dotenv()
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+log = logging.getLogger("arkael-userbot")
+
+# ------------------------------------------------------------------ konfigurasi
+API_ID = int(os.getenv("API_ID", "0") or 0)
+API_HASH = os.getenv("API_HASH", "")
+PHONE = os.getenv("PHONE", "")
+ARKAEL_BASE_URL = os.getenv("ARKAEL_BASE_URL", "https://arkaelcliper.us.ci/v1").rstrip("/")
+ARKAEL_MODEL = os.getenv("ARKAEL_MODEL", "arkael-ai")
+ARKAEL_API_KEY = os.getenv("ARKAEL_API_KEY", "").strip()  # boleh kosong = gerbang gratis
+SESSION_NAME = os.getenv("SESSION_NAME", "userbot")
+STATE_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "auto_state.json")
+
+REPLY_DELAY_MIN = 5     # jeda sebelum membalas (detik, acak)
+REPLY_DELAY_MAX = 15
+COOLDOWN_CHAT = 30 * 60  # maks 1 balasan otomatis per chat per 30 menit
+OWNER_RECENT = 10 * 60   # diam kalau pemilik balas sendiri <10 menit lalu
+SIGNATURE = "\n\n(balasan otomatis — Arif sedang offline)"
+
+# ------------------------------------------------- filter: apa itu "penjualan"?
+# Dicocokkan per KATA (word boundary) supaya "ai" tidak nyangkut di "baik",
+# "lain", "main", dsb.
+SALES_PATTERNS = [
+    r"\bbeli\b", r"\bharga\b", r"\bpaket\b", r"\bqris\b", r"\bbayar\b",
+    r"\bpembayaran\b", r"\btoken\b", r"\bklip\b", r"\bclipper\b",
+    r"\barkael\b", r"\border\b", r"\bpromo\b", r"\bdiskon\b",
+    r"\bperpanjang\b", r"\bsonnet\b", r"\bhemat\b", r"\btop\s?up\b",
+    r"\bcara beli\b", r"\bberapa\b", r"\bbiaya\b", r"\btarif\b",
+    r"\bminat\b", r"\bbelum masuk\b", r"\bbelum dapat\b",
+    r"\bcara pakai\b", r"\btestimoni\b", r"\bgopay\b", r"\bshopeepay\b",
+    r"\bdana\b", r"\bovo\b", r"\btransfer\b", r"\bcek harga\b",
+    r"\bdaftar harga\b", r"\bsewa\b", r"\blangganan\b",
+    r"\bpromax\b", r"\bmuse\b",
+]
+SALES_RE = re.compile("|".join(SALES_PATTERNS), re.IGNORECASE)
+# Sengaja TIDAK ada pola "\bai", "\bpro", "\bmau" sendirian: terlalu umum
+# ("kamu AI ya?", "mau nanya", "kamu pro ya?") dan hampir selalu sudah
+# ketangkap pola lain kalau memang jualan ("mau beli" -> beli, dst).
+
+
+def is_sales(text: str) -> bool:
+    """True kalau pesan berkaitan dengan penjualan. Selain itu False."""
+    if not text or not text.strip():
+        return False
+    return bool(SALES_RE.search(text.strip()))
+
+
+# ------------------------------------------------------------- otak: Arkael AI
+SYSTEM_PROMPT = """Kamu asisten penjualan Arkael Clipper & Arkael AI di Telegram pribadi pemiliknya.
+Jawab SINGKAT, seperlunya saja, maksimal 4 kalimat, bahasa Indonesia santai tapi sopan.
+JANGAN pakai markdown, JANGAN basa-basi, JANGAN tawarkan hal di luar yang ditanya.
+JANGAN jawab topik di luar penjualan — kalau pertanyaannya bukan soal penjualan, jawab persis: "Untuk itu silakan tunggu Arif balas langsung ya."
+
+FAKTA (pakai hanya ini, jangan mengarang harga):
+- Arkael Clipper (potong video jadi klip TikTok/Reels/Shorts): 1 klip Rp2.000, 24 jam Rp5.000, 3 hari Rp7.500, 7 hari Rp10.000, 14 hari Rp15.000, 20 hari Rp25.000, 30 hari Rp49.500.
+- Arkael AI (chat AI + API, 19 model): Spesial Hemat 10jt token Rp3.000; 10jt Rp5.000; 20jt Rp10.000; 50jt Rp18.000; 100jt Rp25.000; 200jt Rp45.000; 500jt Rp105.000; 1 miliar Rp200.000; 2 miliar Rp400.000; Spesial Sonnet Rp50.000; Spesial ProMax Rp50.000.
+- Bayar: QRIS (GoPay, ShopeePay, DANA, OVO, m-banking). Nominal harus persis.
+- Beli: lewat bot Telegram @arkaelcliper_bot (ketik /paket atau /aipaket) atau web arkaelcliper.us.ci / arkaelai.us.ci.
+- Setelah bayar lunas, token/API key dikirim otomatis ke chat bot @arkaelcliper_bot.
+- Token belum masuk: pastikan sudah tekan Start di bot @arkaelcliper_bot, lalu kirim screenshot bukti bayar ke bot itu.
+"""
+
+
+def build_messages(user_text: str):
+    return [
+        {"role": "system", "content": SYSTEM_PROMPT},
+        {"role": "user", "content": user_text},
+    ]
+
+
+async def ask_ai(user_text: str) -> str | None:
+    """Tanya Arkael AI. Kembalikan jawaban teks, atau None kalau gagal."""
+    headers = {"Content-Type": "application/json"}
+    if ARKAEL_API_KEY:
+        headers["Authorization"] = "Bearer " + ARKAEL_API_KEY
+    payload = {
+        "model": ARKAEL_MODEL,
+        "messages": build_messages(user_text),
+        "max_tokens": 220,
+        "temperature": 0.3,
+    }
+    try:
+        async with aiohttp.ClientSession() as s:
+            async with s.post(
+                ARKAEL_BASE_URL + "/chat/completions",
+                json=payload,
+                headers=headers,
+                timeout=aiohttp.ClientTimeout(total=60),
+            ) as r:
+                data = await r.json()
+        if r.status != 200:
+            log.warning("Arkael AI HTTP %s: %s", r.status, str(data)[:200])
+            return None
+        text = (data["choices"][0]["message"]["content"] or "").strip()
+        return text or None
+    except Exception as e:  # noqa: BLE001 - gagal AI = diam, jangan crash
+        log.warning("Arkael AI gagal: %s", e)
+        return None
+
+
+FALLBACK_REPLY = (
+    "Untuk beli paket, chat bot @arkaelcliper_bot lalu ketik /paket "
+    "(Clipper) atau /aipaket (Arkael AI). Bayar QRIS, token dikirim "
+    "otomatis setelah lunas."
+)
+
+
+# ------------------------------------------------------------------- state
+def load_state() -> dict:
+    try:
+        with open(STATE_FILE, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {"enabled": True}
+
+
+def save_state(state: dict) -> None:
+    try:
+        with open(STATE_FILE, "w", encoding="utf-8") as f:
+            json.dump(state, f)
+    except OSError as e:
+        log.warning("tidak bisa simpan state: %s", e)
+
+
+state = load_state()
+last_auto_reply: dict[int, float] = {}   # chat_id -> waktu balasan otomatis terakhir
+last_owner_reply: dict[int, float] = {}  # chat_id -> waktu pemilik balas sendiri
+
+client = TelegramClient(SESSION_NAME, API_ID, API_HASH)
+
+
+# ------------------------------------------------------------------ handler
+@client.on(events.NewMessage(outgoing=True))
+async def on_outgoing(event):
+    """Catat kapan pemilik balas sendiri; tangani saklar .auto di Saved Messages."""
+    try:
+        chat_id = event.chat_id
+        text = (event.raw_text or "").strip()
+        me = await client.get_me()
+        # Saved Messages = chat dengan diri sendiri
+        if chat_id == me.id:
+            low = text.lower()
+            if low == ".auto off":
+                state["enabled"] = False
+                save_state(state)
+                await event.reply("Auto-reply dimatikan. Nyalakan lagi: .auto on")
+                return
+            if low == ".auto on":
+                state["enabled"] = True
+                save_state(state)
+                await event.reply("Auto-reply dinyalakan.")
+                return
+            return
+        if event.is_private:
+            last_owner_reply[chat_id] = time.time()
+    except Exception as e:  # noqa: BLE001
+        log.warning("on_outgoing gagal: %s", e)
+
+
+@client.on(events.NewMessage(incoming=True))
+async def on_incoming(event):
+    try:
+        if not state.get("enabled", True):
+            return
+        if not event.is_private:
+            return  # grup/channel jangan dibalas
+        sender = await event.get_sender()
+        if not sender or getattr(sender, "bot", False):
+            return  # jangan balas bot lain
+        text = (event.raw_text or "").strip()
+        if not text:
+            return  # foto/stiker tanpa teks: tidak bisa dinilai, diam saja
+        if not is_sales(text):
+            return  # bukan penjualan: biarkan pemilik jawab sendiri
+
+        chat_id = event.chat_id
+        now = time.time()
+        if now - last_auto_reply.get(chat_id, 0) < COOLDOWN_CHAT:
+            return  # sudah dibalas otomatis <30 menit lalu di chat ini
+        if now - last_owner_reply.get(chat_id, 0) < OWNER_RECENT:
+            return  # pemilik baru saja balas sendiri <10 menit lalu
+
+        # Jeda acak supaya terasa natural, bukan robot instan.
+        await asyncio.sleep(random.uniform(REPLY_DELAY_MIN, REPLY_DELAY_MAX))
+        # Cek ulang setelah jeda: pemilik mungkin sudah membalas saat kita menunggu.
+        if time.time() - last_owner_reply.get(chat_id, 0) < OWNER_RECENT:
+            return
+        if not state.get("enabled", True):
+            return
+
+        answer = await ask_ai(text)
+        if not answer:
+            answer = FALLBACK_REPLY
+        # Batasi panjang: jawaban AI yang kepanjangan dipotong rapi.
+        if len(answer) > 800:
+            answer = answer[:800].rsplit(" ", 1)[0] + "…"
+        await event.reply(answer + SIGNATURE)
+        last_auto_reply[chat_id] = time.time()
+        log.info("auto-reply ke chat %s: %s", chat_id, text[:60])
+    except Exception as e:  # noqa: BLE001 - satu chat gagal jangan matikan bot
+        log.warning("on_incoming gagal: %s", e)
+
+
+async def main():
+    if not API_ID or not API_HASH:
+        log.error("API_ID / API_HASH kosong. Isi file .env dulu (lihat .env.example).")
+        return
+    await client.start(phone=PHONE or None)
+    me = await client.get_me()
+    log.info("login sebagai %s (id %s). Auto-reply: %s",
+             getattr(me, "username", "?"), me.id,
+             "ON" if state.get("enabled", True) else "OFF")
+    log.info("Saklar: kirim .auto off / .auto on di Saved Messages.")
+    await client.run_until_disconnected()
+
+
+if __name__ == "__main__":
+    asyncio.run(main())
