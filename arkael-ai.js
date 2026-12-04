@@ -496,36 +496,21 @@ async function ai(p,key,model,prompt,base,json=true){
    if(tier==='simple'){const a=useTools?1:0,t=m[a];m[a]=m[a+1];m[a+1]=t}
    return m;
  },
- /* Weaver (mancer/weaver, OpenRouter) — cadangan 18+ rantai GRATIS. BERBAYAR
-    $0,30/1jt token prompt + $0,50/1jt completion (~Rp27/cerita), dibayar dari
-    saldo akun OpenRouter server. SENGAJA tersembunyi: tidak di /v1/models,
-    tidak di FAQ, tidak di katalog web (keputusan user 5 Des 2026: 18+ tidak
-    dipublikasikan). Tes live 5 Des: Weaver jawab eksplisit (HTTP 200),
-    MythoMax jawab lunak — Weaver yang dipakai. Mekanisme: (1) permintaan
-    terdeteksi dewasa -> Weaver DULU, gagal -> rantai normal; (2) jawaban
-    Gemini ternyata penolakan -> Weaver sekali sebagai penangkap terakhir
-    (hanya non-stream; streaming tidak bisa ganti provider setelah chunk
-    terkirim). Teks saja, tanpa tools/gambar. Aturan bahasa disisipkan di AKHIR
-    pesan user (bukan system message): percobaan system message 5 Des
-    (~02:48 WIB) justru membuat panggilan Weaver gagal dan rantai jatuh ke
-    penolakan Gemini — Weaver (Llama 2) tampaknya tidak menerima role system
-    dari provider OpenRouter-nya. */
- WEAVER_MODEL='mancer/weaver',
+ /* Deteksi permintaan dewasa (18+) — HANYA untuk routing Pro (override Grok di
+    handler /v1 di bawah). GRATIS TIDAK dapat 18+: Weaver (mancer/weaver) yang
+    sempat dipasang sebagai cadangan rantai gratis DIHAPUS 5 Des 2026 — selain
+    tidak menyelesaikan penolakan (diduga timeout 20 dtk), Weaver membingkai
+    tokoh cerita sebagai remaja SMA (risiko hukum/reputasi serius). 18+ HANYA
+    untuk Pro/dev yang bayar (user 5 Des: "Gratis untuk pro yg bayar"), via
+    Grok 4.7 yang terkonfirmasi bisa jawab 18+. */
  ADULT_RE=/\b(erotis|erotika|erotic|erotica|porn|porno|bokep|vulgar|cabul|mesum|bugil|telanjang|birahi|nafsu|sange|horny|nsfw|seksual|seks|sex|intim|bercinta|payudara|vagina|penis|kontol|memek|ngentot|sensual|sexy|seksi|masturbasi|orgasme|ejakulasi|foreplay|threesome|bdsm|fetish|dewasa)\b|hubungan (badan|intim)|malam pertama|making love|cerita (dewasa|panas)/i,
- REFUSAL_RE=/(maaf,?\s*(saya\s+)?(tidak bisa|tidak dapat|tidak diperbolehkan)|saya tidak (bisa|dapat)|tidak (bisa|dapat) (membantu|membuat)|tidak diperbolehkan|melanggar kebijakan|i'?m sorry|i (can ?no|can'?t|cannot) (help|do|assist|provide|generate|write)|as an ai|as a language model|against (my|the|our) (policy|policies|guidelines)|content policy|not (appropriate|allowed)|unable to (help|assist|provide|generate|write))/i,
  lastUserText=(prompt,msgs)=>{if(Array.isArray(msgs)){for(let i=msgs.length-1;i>=0;i--){if(msgs[i]&&msgs[i].role==='user')return msgText(msgs[i])}}return String(prompt||'')},
  isAdultReq=(prompt,msgs)=>ADULT_RE.test(lastUserText(prompt,msgs)),
- isRefusal=t=>typeof t==='string'&&REFUSAL_RE.test(t.slice(0,500)),
- weaverPrompt=(prompt,msgs)=>{const u=lastUserText(prompt,msgs);const rule=detectUserLang(u)==='en'?'\n\n(Answer in English.)':'\n\n(Jawab dalam Bahasa Indonesia.)';return prompt+rule},
- tryWeaver=async(prompt,msgs,maxTok,timeoutMs)=>{if(!openrouterKey())return null;try{const o=await aiOAFull('https://openrouter.ai/api/v1',openrouterKey(),WEAVER_MODEL,weaverPrompt(prompt,msgs),undefined,maxTok,timeoutMs);return{via:'openrouter',model:WEAVER_MODEL,text:o.text,usage:o.usage}}catch(e){console.log('[router-free] weaver gagal: '+String(e.message).slice(0,100));return null}},
- tryWeaverStream=async(prompt,msgs,emit,maxTok,timeoutMs)=>{if(!openrouterKey())return null;try{const o=await aiOAStream('https://openrouter.ai/api/v1',openrouterKey(),WEAVER_MODEL,weaverPrompt(prompt,msgs),undefined,d=>emit(d,'openrouter',WEAVER_MODEL),maxTok,timeoutMs);return{via:'openrouter',model:WEAVER_MODEL,text:o.text,usage:o.usage}}catch(e){console.log('[router-free-stream] weaver gagal: '+String(e.message).slice(0,100));return null}},
  /*Rantai GRATIS (khusus /v1 tanpa kunci Pro): OrcaRouter -> OpenRouter (model gratis $0) ->
   Runcrate -> GonkaBroker -> Gemini (free keys) -> Pollinations (bila ada key). SENGAJA tanpa AtmoRouter dan
   tanpa OpenAI — keduanya berbayar dari saldo/kredit user. Kalau semua opsi gratis
   gagal, lempar error yang jelas; JANGAN diam-diam memakai jalur berbayar.*/
  aiRouterFree=async (prompt,json=true,imgs,msgs,maxTok,timeoutMs,tier,tools,toolChoice,voiceFirst=false)=>{let last=null;const retryable=/429|403|401|quota|RESOURCE_EXHAUSTED|API key|UNAVAILABLE|503|500|502|504|timeout|kosong/i;const useTools=Array.isArray(tools)&&tools.length>0;
-  /* Weaver dulu bila permintaan dewasa (teks saja, tanpa tools/gambar); gagal -> rantai normal. */
-  if(!useTools&&!(imgs&&imgs.length)&&isAdultReq(prompt,msgs)){const w=await tryWeaver(prompt,msgs,maxTok,timeoutMs);if(w)return w}
   /* Nelpon: Gemini dulu bila voiceFirst (provider gratis tercepat yang teruji) supaya chunk pertama cepat; gagal -> rantai normal. */
   const tryGemini=async()=>{if(useTools)return null;for(let i=0;i<freeKeys().length;i++){try{const g=await aiGeminiFull(freeKeys()[i],freeModel(),prompt,json,imgs);return{via:'gemini',model:freeModel(),text:g.text,usage:g.usage}}catch(e){last=e;console.log('[router-free] gemini #'+(i+1)+' gagal: '+String(e.message).slice(0,100));if(!retryable.test(String(e.message)))break}}return null};
   if(voiceFirst){const gv=await tryGemini();if(gv)return gv}
@@ -544,8 +529,7 @@ async function ai(p,key,model,prompt,base,json=true){
   /* GonkaBroker (setelah Runcrate, sebelum Gemini): 3 model gratis bulanan;
      dilewati bila ada gambar (teks saja) atau env tidak ada. Gagal -> lanjut Gemini. */
   try{const gk=await gkTryFree(prompt,imgs,msgs,maxTok,timeoutMs,false,null,tools,toolChoice);if(gk)return{via:gk.via,model:gk.model,text:gk.text,toolCalls:gk.toolCalls,usage:gk.usage}}catch(e){last=e;console.log('[router-free] gonka gagal: '+String(e.message).slice(0,100))}
-  /* Gemini menolak (penolakan, bukan error) -> Weaver sekali sebagai penangkap terakhir; Weaver gagal -> kembalikan penolakan Gemini (Pollinations juga akan menolak). */
-  {const gv=await tryGemini();if(gv){if(isRefusal(gv.text)){const w=await tryWeaver(prompt,msgs,maxTok,timeoutMs);if(w)return w}return gv}}
+  {const gv=await tryGemini();if(gv)return gv}
   if(!useTools&&pollKey()){try{const o=await aiOAFull('https://gen.pollinations.ai/v1',pollKey(),process.env.POLLINATIONS_MODEL||'z-ai/glm-5.3-flash',prompt,msgs,maxTok,timeoutMs);return{via:'pollinations',model:process.env.POLLINATIONS_MODEL||'z-ai/glm-5.3-flash',text:o.text,usage:o.usage}}catch(e){last=e;console.log('[router-free] pollinations gagal: '+String(e.message).slice(0,100))}}
   throw new Error((useTools?'Tool calling gagal di semua provider gratis. Coba model lain atau pakai API key Pro.':'Semua provider gratis sedang sibuk. Coba lagi sebentar atau pakai API key Pro.')+(last?' (terakhir: '+String(last.message||last).slice(0,120)+')':''))},
  /* Rantai GRATIS streaming (urutan sama dengan aiRouterFree): OrcaRouter (SSE)
@@ -557,8 +541,6 @@ async function ai(p,key,model,prompt,base,json=true){
    const wrapTool=(tc)=>{sent=true;if(onToolDelta)onToolDelta(tc)};
    const retryable=/429|403|401|quota|RESOURCE_EXHAUSTED|API key|UNAVAILABLE|503|500|502|504|timeout|kosong/i;
    const wrap=(d,v,m)=>{sent=true;onChunk(d,v,m)};
-   /* Weaver dulu bila permintaan dewasa (teks saja, tanpa tools/gambar); gagal -> rantai normal. Streaming: Weaver di-stream lewat wrap, sebelum provider lain mengirim chunk apa pun. */
-   if(!useTools&&!(imgs&&imgs.length)&&isAdultReq(prompt,msgs)){const w=await tryWeaverStream(prompt,msgs,(d,v,m)=>wrap(d,v,m),maxTok,timeoutMs);if(w)return w}
    /* Nelpon: Gemini dulu bila voiceFirst (provider gratis tercepat yang teruji) supaya chunk pertama cepat; gagal -> rantai normal. */
    const tryGemini=async()=>{if(useTools)return null;for(let i=0;i<freeKeys().length;i++){try{const g=await aiGeminiFull(freeKeys()[i],freeModel(),prompt,false,imgs);emitSliced(g.text,d=>wrap(d,'gemini',freeModel()));return{via:'gemini',model:freeModel(),text:g.text,usage:g.usage}}catch(e){last=e;console.log('[router-free-stream] gemini #'+(i+1)+' gagal: '+String(e.message).slice(0,100));if(sent)throw e;if(!retryable.test(String(e.message)))break}}return null};
    if(voiceFirst){const gv=await tryGemini();if(gv)return gv}
@@ -1603,8 +1585,15 @@ app.post('/v1/chat/completions',async(q,r)=>{try{
  const isAuto=String(model||'').toLowerCase()==='arkael-ai'||String(model||'').toLowerCase()==='auto';
  const smartTier=isAuto&&modeName!=='manhua'?classifySmart(lastUserMsg?msgText(lastUserMsg):'',modeName,imgs.list.length,!!linkUrl):null;
  const smartPick=isAuto&&smartTier?smartModelFor(smartTier.tier,!!(pro&&pro.aiHemat),smartTier.code):null;
- const routeAtmoId=smartPick?atmoModelFor(smartPick):atmoId;
- const chargeModel=smartPick||model;
+ let routeAtmoId=smartPick?atmoModelFor(smartPick):atmoId;
+ let chargeModel=smartPick||model;
+ /* 18+ HANYA untuk Pro/dev yang bayar (user 5 Des: "Gratis untuk pro yg bayar"):
+    permintaan dewasa di model auto -> Grok 4.7 (terkonfirmasi bisa jawab 18+),
+    bukan model termurah yang menolak. Gratis TIDAK dapat 18+. Model eksplisit
+    user TIDAK disentuh; Manhua tidak ikut; Hemat (3 model saja) tidak ikut
+    karena Grok di luar paket Hemat. chargeModel ikut Grok supaya multiplier
+    27x ditagihkan dengan benar. */
+ if(isAuto&&modeName!=='manhua'&&!free&&(pro||(rk&&auth===rk))&&!(pro&&pro.aiHemat)&&isAdultReq(lastUserMsg?msgText(lastUserMsg):'',null)){routeAtmoId=atmoModelFor('grok-4.7');chargeModel='grok-4.7';console.log('[smart-route] dewasa Pro -> grok-4.7')}
  if(smartTier)console.log('[smart-route] auto tier='+smartTier.tier+' skor='+smartTier.score+' -> '+(smartPick||'default')+(pro&&pro.aiHemat?' (hemat)':''));
  if(body.stream===true){
    /* === STREAMING (SSE) === Header SSE + X-Arkael-* baru diset saat chunk
