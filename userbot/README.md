@@ -34,52 +34,33 @@ ke siapa pun — itu sama kuatnya dengan password akunmu.
 5. Catat **api_id** (angka) dan **api_hash** (huruf-angka). Ini bukan password,
    tapi tetap jangan disebar.
 
-### 2. Salin file ke VPS
+### 2. File sudah di VPS (otomatis)
 
-Salin folder ini ke `/home/clip/clipweb/userbot` di VPS (misalnya lewat Termux
-`scp`, atau upload manual). Isinya: `userbot.py`, `requirements.txt`,
+Folder ini ikut ter-deploy otomatis lewat GitHub ke `/home/clip/clipweb/userbot`.
+Tidak perlu disalin manual. Isinya: `userbot.py`, `requirements.txt`,
 `.env.example`, `arkael-userbot.service`, `README.md`.
 
-### 3. Install (tempel SATU perintah ini di terminal VPS)
+### 3. Install + login (tempel SATU perintah ini di terminal VPS)
+
+**Penting:** kamu login sebagai `administrator`, tapi folder userbot milik user
+`clip` — administrator tidak boleh masuk ke sana. Jadi bagian install + login
+dijalankan sebagai `clip` (`sudo -u clip`), bagian service tetap `sudo` biasa.
 
 ```bash
-cd /home/clip/clipweb/userbot && python3 -m venv venv && venv/bin/pip install -q -r requirements.txt && cp .env.example .env && nano .env
+sudo -u clip bash -c 'cd /home/clip/clipweb/userbot && python3 -m venv venv && venv/bin/pip install -q -r requirements.txt && cp -n .env.example .env && read -p "API ID Telegram: " AID && read -p "API Hash Telegram: " AHASH && read -p "Nomor HP (cth 6281234567890): " PHONE && printf "API_ID=%s\nAPI_HASH=%s\nPHONE=%s\nARKAEL_API_KEY=\n" "$AID" "$AHASH" "$PHONE" > .env && venv/bin/python userbot.py'; sudo cp /home/clip/clipweb/userbot/arkael-userbot.service /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl enable --now arkael-userbot && sleep 3 && sudo systemctl status arkael-userbot --no-pager | head -12
 ```
 
-### 4. Isi `.env`
-
-Di `nano`, isi tiga ini saja (yang lain boleh dibiarkan):
-
-```text
-API_ID=12345678
-API_HASH=abcdef1234567890abcdef1234567890
-PHONE=+6281234567890
-```
-
-`ARKAEL_API_KEY` **boleh kosong** — kalau kosong, userbot pakai gerbang gratis
-Arkael AI (jatah 200rb token/hari). Isi hanya kalau kamu mau pakai key Pro/dev.
-
-Simpan: `Ctrl+O`, `Enter`, `Ctrl+X`.
-
-### 5. Login sekali (membuat session)
-
-```bash
-cd /home/clip/clipweb/userbot && venv/bin/python userbot.py
-```
-
+- Perintah ini membuat venv, install Telethon, mengisi `.env` (API ID, API Hash,
+  nomor HP — `ARKAEL_API_KEY` dikosongkan = gerbang gratis Arkael AI, jatah
+  200rb token/hari), lalu login sekali.
 - Kalau diminta kode: cek Telegram (chat **Telegram** resmi) — masukkan kodenya.
 - Kalau kamu pakai verifikasi 2 langkah: masukkan password 2FA-mu.
-- Kalau muncul `login sebagai ... Auto-reply: ON`, berhasil. Tekan `Ctrl+C`.
+- Kalau muncul `login sebagai ... Auto-reply: ON`, berhasil. Tekan `Ctrl+C` —
+  perintah lanjut sendiri memasang + menjalankan service.
 - File `userbot.session` sekarang ada di folder ini. **Jangan pernah dibagikan
   atau di-upload ke mana pun.**
 
-### 6. Jalankan sebagai service (jalan terus walau terminal ditutup)
-
-```bash
-sudo cp /home/clip/clipweb/userbot/arkael-userbot.service /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl enable --now arkael-userbot && sleep 3 && sudo systemctl status arkael-userbot --no-pager | head -12
-```
-
-### 7. Selesai. Cek berkala
+### 4. Selesai. Cek berkala
 
 ```bash
 sudo journalctl -u arkael-userbot -f

@@ -1792,6 +1792,62 @@ app.post('/api/custom-chat',async(q,r)=>{try{
  try{r.set('Content-Type',ct||'application/json')}catch(e){}
  r.send(txt);
 }catch(e){const m=String(e.message||e);console.log('[custom-chat] gagal: '+m.slice(0,120));if(!r.headersSent)r.status(502).json({error:'Router kustom tidak dapat dihubungi.'})}});
+/*===== DAFTAR MODEL ROUTER KUSTOM (BYOK) — Fetch Model otomatis =====
+  POST /api/custom-models {base, key} -> {models:[{id, owned_by}]}
+  Dipakai fitur Fetch Model di pengaturan web: user cukup isi token +
+  base URL, daftar model diambil otomatis lalu dipilih dari dropdown —
+  tanpa ketik ID model manual (mis. KamiHub: 1 key = banyak model).
+  Keamanan sama seperti /api/custom-chat: base WAJIB https + host publik
+  (linkHostIsPublic dicek ulang tiap hop redirect, maks 5 hop, jadi tidak
+  bisa dipakai untuk SSRF ke IP privat/loopback/metadata); key HANYA
+  dipakai untuk memanggil {base}/v1/models, tidak disimpan, tidak
+  dicatat di log. Rate limit sama (custLim, 30/menit/IP). Timeout 15 dtk. */
+app.post('/api/custom-models',async(q,r)=>{try{
+ if(!custLim(q))return r.status(429).json({error:'Terlalu sering, tunggu sebentar.'});
+ const b=q.body||{};
+ const base=String(b.base||'').trim().replace(/\/+$/,'');
+ const key=String(b.key||'').trim();
+ if(!base||!key)return r.status(400).json({error:'base dan key wajib diisi.'});
+ if(key.length>500)return r.status(400).json({error:'key terlalu panjang.'});
+ let u;try{u=new URL(base)}catch(e){return r.status(400).json({error:'Base URL tidak valid.'})}
+ if(u.protocol!=='https:')return r.status(400).json({error:'Base URL harus https.'});
+ if(u.username||u.password)return r.status(400).json({error:'Base URL tidak boleh berisi kredensial.'});
+ // Base umumnya sudah berakhiran /v1 (mis. https://kamihub.us.ci/v1) —
+ // jadi tambahkan /models saja; bila base tanpa /v1, tambahkan /v1/models.
+ const _root=u.toString().replace(/\/+$/,'');
+ let cur=(_root.endsWith('/v1')?_root:_root+'/v1')+'/models';
+ let up=null;
+ for(let hop=0;hop<=5;hop++){
+   let uu;try{uu=new URL(cur)}catch(e){return r.status(400).json({error:'Base URL tidak valid.'})}
+   if(uu.protocol!=='https:')return r.status(400).json({error:'Base URL harus https.'});
+   if(!(await linkHostIsPublic(uu.hostname)))return r.status(400).json({error:'Host router tidak dapat dijangkau.'});
+   try{up=await fetch(cur,{method:'GET',headers:{'Accept':'application/json','Authorization':'Bearer '+key},signal:AbortSignal.timeout(15000),redirect:'manual'})}
+   catch(e){return r.status(502).json({error:'Router kustom tidak dapat dihubungi.'})}
+   if([301,302,303,307,308].indexOf(up.status)>=0){
+     if(up.body&&up.body.cancel){try{await up.body.cancel()}catch(e){}}
+     const loc=up.headers.get('location');
+     if(!loc||hop>=5)return r.status(502).json({error:'Router kustom tidak dapat dihubungi.'});
+     try{cur=new URL(loc,cur).toString()}catch(e){return r.status(502).json({error:'Router kustom tidak dapat dihubungi.'})}
+     continue;
+   }
+   break;
+ }
+ if(!up)return r.status(502).json({error:'Router kustom tidak dapat dihubungi.'});
+ if(up.status===401||up.status===403)return r.status(401).json({error:'API key ditolak router.'});
+ if(!up.ok)return r.status(502).json({error:'Router kustom tidak dapat dihubungi.'});
+ let data;try{data=await up.json()}catch(e){return r.status(502).json({error:'Respons router tidak dapat dibaca.'})}
+ const list=Array.isArray(data&&data.data)?data.data:[];
+ const models=[];
+ for(const m of list){
+   const id=m&&typeof m.id==='string'?m.id.trim():'';
+   if(!id||id.length>200)continue;
+   const o={id};
+   if(m&&typeof m.owned_by==='string'&&m.owned_by)o.owned_by=m.owned_by.slice(0,100);
+   models.push(o);
+   if(models.length>=500)break;
+ }
+ r.json({models});
+}catch(e){const m=String(e.message||e);console.log('[custom-models] gagal: '+m.slice(0,120));if(!r.headersSent)r.status(502).json({error:'Router kustom tidak dapat dihubungi.'})}});
 /*===== GAMBAR AI (Pollinations, gratis, tanpa key) =====
   POST /api/image {prompt} -> {ok, url, prompt}
   Gambar TIDAK memotong kuota token (gratis via Pollinations).
