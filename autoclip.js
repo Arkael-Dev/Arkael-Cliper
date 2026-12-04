@@ -85,6 +85,16 @@ function transcriptLines(words,maxChars){
   maxChars=maxChars||120000;
   const lines=sentencesFromWords(words).map(s=>'['+mm(s.start)+'] '+s.text);
   let out=lines.join('\n');
+  if(out.length<=maxChars)return out;
+  /* video panjang: sampel MERATA di sepanjang transkrip, bukan hanya awal —
+     momen di akhir video tetap bisa jadi kandidat (dulu: potong diam-diam
+     di 120 ribu karakter, video >~2 jam hanya dinilai dari ~60% awal).
+     Faktor 0,95 = margin aman supaya hasil sampel tetap di bawah batas. */
+  const keep=Math.max(1,Math.floor(lines.length*maxChars*0.95/out.length));
+  const step=lines.length/keep,picked=[];
+  for(let i=0;i<keep;i++)picked.push(lines[Math.floor(i*step)]);
+  if(keep>1&&picked[picked.length-1]!==lines[lines.length-1])picked[picked.length-1]=lines[lines.length-1];
+  out=picked.join('\n');
   if(out.length>maxChars){out=out.slice(0,maxChars);const i=out.lastIndexOf('\n');out=out.slice(0,i>0?i:maxChars)}
   return out;
 }
@@ -104,10 +114,39 @@ function buildPrompt(o){
   +'WAJIB: title dan reason SELALU dalam Bahasa Indonesia, title_en dan reason_en SELALU dalam Bahasa Inggris, apa pun bahasa transkripnya.';
 }
 
+/*--- ambil objek JSON dari jawaban Gemini: JSON murni dulu, lalu objek
+      berimbang pertama yang valid. Regex greedy lama (/\{[\s\S]*\}/) gagal
+      total bila Gemini menambah teks berkURUNG kurawal setelah JSON. ---*/
+function stripFences(t){
+  t=String(t||'').trim();
+  const m=t.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
+  return m?m[1].trim():t;
+}
+function extractJsonObject(t){
+  t=stripFences(t);
+  try{return JSON.parse(t)}catch(e){}
+  let i=0;
+  while(i<t.length){
+    const s=t.indexOf('{',i);if(s<0)break;
+    let depth=0,inStr=false,esc=false,done=-1;
+    for(let j=s;j<t.length;j++){
+      const ch=t[j];
+      if(inStr){if(esc)esc=false;else if(ch==='\\')esc=true;else if(ch==='"')inStr=false}
+      else if(ch==='"')inStr=true;
+      else if(ch==='{')depth++;
+      else if(ch==='}'){depth--;if(depth===0){done=j;break}}
+    }
+    if(done>0){try{return JSON.parse(t.slice(s,done+1))}catch(e){}}
+    i=s+1;
+  }
+  return null;
+}
+
 /*--- validasi + snap hasil Gemini; buang yang tumpang tindih ---*/
 function parseCandidates(text,sentences,videoDur,opts){
   opts=opts||{};const count=opts.count||8,minDur=opts.minDur||15,maxDur=opts.maxDur||90;
-  let o;try{const m=String(text||'').match(/\{[\s\S]*\}/);if(!m)throw new Error('tidak ada JSON');o=JSON.parse(m[0])}catch(e){return[]}
+  const o=extractJsonObject(text);
+  if(!o||typeof o!=='object')return[];
   const arr=Array.isArray(o.candidates)?o.candidates:Array.isArray(o.clips)?o.clips:[];
   const out=[];
   for(const c of arr){
@@ -171,6 +210,20 @@ function silenceFilter(segments){
   return parts.join(';');
 }
 
+/*--- peringkat file subtitle yt-dlp: id manual dulu, lalu id, en manual,
+      en, lalu bahasa lain (lebih baik ada subtitle daripada tidak ada),
+      terakhir yang tidak dikenali. Kenali kode regional (en-US, id-ID,
+      pt-BR, ...) — dulu hanya .id/.en persis yang dikenali. Prioritas
+      -orig vs auto TIDAK diubah (belum terverifikasi terhadap yt-dlp). ---*/
+function subRank(x){
+  const m=String(x||'').match(/\.([a-z]{2})(-orig)?(-[a-z]+)?\./i);
+  if(!m)return 9;
+  const lang=m[1].toLowerCase();
+  if(lang==='id')return m[2]?0:1;
+  if(lang==='en')return m[2]?2:3;
+  return 4;
+}
+
 module.exports=function(deps){
   deps=deps||{};
   const sh=deps.sh,runp=deps.runp,OUT=deps.OUT||path.join(__dirname,'out'),aiMod=deps.aiMod,
@@ -186,11 +239,10 @@ module.exports=function(deps){
     const raw=await sh('yt-dlp',['-J','--no-playlist','--',url],120000);
     const info=JSON.parse(raw);
     const f='ac_'+id();
-    const rank=x=>/\.id-orig\./.test(x)?0:/\.id\./.test(x)?1:/\.en-orig\./.test(x)?2:/\.en\./.test(x)?3:9;
     try{
       try{await sh('yt-dlp',['--skip-download','--write-subs','--write-auto-subs','--sub-langs','id.*,en.*','--sub-format','vtt','--no-playlist','-o',path.join(OUT,f),'--',url],120000)}catch(e){}
-      const files=fs.readdirSync(OUT).filter(x=>x.startsWith(f)&&x.endsWith('.vtt')).sort((a,b)=>rank(a)-rank(b));
-      const sf=files.find(x=>rank(x)<9);
+      const files=fs.readdirSync(OUT).filter(x=>x.startsWith(f)&&x.endsWith('.vtt')).sort((a,b)=>subRank(a)-subRank(b));
+      const sf=files.find(x=>subRank(x)<9);
       if(!sf)return{info,words:[],sentences:[],subLang:''};
       const words=parseVttWords(fs.readFileSync(path.join(OUT,sf),'utf8'));
       return{info,words,sentences:sentencesFromWords(words),subLang:(sf.match(/\.([a-z]{2}(?:-[a-z]+)?)\.vtt$/i)||[])[1]||''};
@@ -259,5 +311,6 @@ module.exports=function(deps){
   }
 
   return{parseVttWords,sentencesFromWords,snapClip,transcriptLines,buildPrompt,parseCandidates,
+    extractJsonObject,subRank,
     parseSilence,keepSegments,silenceFilter,fetchSubtitles,candidates,removeSilence};
 };

@@ -720,4 +720,15 @@ app.get('/api/youtube/trending',async(q,r)=>{try{
  if(tr===null)return r.status(502).json({error:'YouTube gagal menjawab, coba lagi.'});
  r.json({items:tr.items})}catch(e){r.status(500).json({error:'Gagal memuat trending YouTube.'})}});
 app.post('/api/youtube/logout',(q,r)=>{const sid=ytSes(q);if(sid){delete YT[sid];ytSave()}ytSetCk(q,r,'ac_yt','',0);r.json({ok:1})});
+/*Fase 1 bug #3 (5 Des 2026): body JSON rusak -> Express membalas HTML 400 berisi
+  stack trace + path server (/home/clip/clipweb/node_modules/...). Middleware error
+  ini selalu membalas JSON rapi dan tidak pernah membocorkan stack/path.
+  Didaftarkan SETELAH semua route supaya menangkap error dari parser
+  (express.json di arkael-ai.js) maupun route mana pun. */
+app.use((err,q,r,next)=>{
+  if(err&&err.type==='entity.parse.failed')return r.status(400).json({error:'Body JSON tidak valid.'});
+  if(err&&err.type==='entity.too.large')return r.status(413).json({error:'Body terlalu besar.'});
+  if(err){const s=+err.status||500;return r.status(s>=400&&s<600?s:500).json({error:'Terjadi kesalahan di server.'})}
+  next();
+});
 app.listen(3000,'127.0.0.1',()=>console.log('Web jalan di port 3000'));
