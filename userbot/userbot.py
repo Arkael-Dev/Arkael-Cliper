@@ -13,7 +13,7 @@ PERILAKU (sesuai permintaan pemilik):
 - Jawaban natural seperti penjual asli (panggil pembeli "kak"), daftar
   harga rapi satu paket per baris, dari otak Arkael AI.
 - HANYA membalas kalau pemilik sedang OFFLINE: tidak ada aktivitas
-  (kirim pesan / baca chat) dalam 15 menit terakhir. Kalau pemilik sedang
+  (kirim pesan / baca chat) dalam 2 menit terakhir. Kalau pemilik sedang
   online, userbot TIDAK membalas apa-apa.
 - HANYA chat privat. Grup/channel tidak pernah dibalas.
 - Balasan dikirim sebagai pesan BIASA (tanpa quote, tanpa label
@@ -63,7 +63,7 @@ REPLY_DELAY_MIN = 5     # jeda sebelum membalas (detik, acak)
 REPLY_DELAY_MAX = 15
 COOLDOWN_CHAT = 30 * 60  # maks 1 balasan otomatis per chat per 30 menit
 OWNER_RECENT = 10 * 60   # diam kalau pemilik balas sendiri <10 menit lalu
-OWNER_ACTIVE_WINDOW = 15 * 60  # pemilik dianggap online kalau ada aktivitas <15 mnt lalu
+OWNER_ACTIVE_WINDOW = 2 * 60  # pemilik dianggap online kalau ada aktivitas <2 mnt lalu
 
 # ------------------------------------------------- filter: apa itu "penjualan"?
 # Dicocokkan per KATA (word boundary) supaya "ai" tidak nyangkut di "baik",
@@ -177,7 +177,7 @@ state = load_state()
 last_auto_reply: dict[int, float] = {}   # chat_id -> waktu balasan otomatis terakhir
 last_owner_reply: dict[int, float] = {}  # chat_id -> waktu pemilik balas sendiri
 # Kapan pemilik terakhir aktif (kirim pesan / baca chat, di chat mana pun).
-# Diisi waktu start: anggap pemilik online dulu (aman) sampai 15 menit tanpa aktivitas.
+# Diisi waktu start: anggap pemilik online dulu (aman) sampai 2 menit tanpa aktivitas.
 last_owner_active: float = time.time()
 
 client = TelegramClient(SESSION_NAME, API_ID, API_HASH)
