@@ -15,7 +15,7 @@ PERILAKU (sesuai permintaan pemilik):
 - Anti-spam: jeda acak 5-15 detik sebelum balas; maks 1 balasan otomatis
   per chat per 30 menit; diam kalau pemilik sudah balas sendiri di chat itu
   dalam 10 menit terakhir; saklar ".auto on" / ".auto off" di Saved Messages.
-- Setiap balasan otomatis diakhiri penanda "(balasan otomatis — Arif sedang offline)".
+- Setiap balasan otomatis diakhiri penanda "(balasan otomatis — @arqzey sedang offline)".
 
 Jalankan: python3 userbot.py  (login interaktif sekali saat pertama kali;
 session tersimpan di userbot.session — JANGAN dibagikan ke siapa pun.)
@@ -51,7 +51,7 @@ REPLY_DELAY_MIN = 5     # jeda sebelum membalas (detik, acak)
 REPLY_DELAY_MAX = 15
 COOLDOWN_CHAT = 30 * 60  # maks 1 balasan otomatis per chat per 30 menit
 OWNER_RECENT = 10 * 60   # diam kalau pemilik balas sendiri <10 menit lalu
-SIGNATURE = "\n\n(balasan otomatis — Arif sedang offline)"
+SIGNATURE = "\n\n(balasan otomatis — @arqzey sedang offline)"
 
 # ------------------------------------------------- filter: apa itu "penjualan"?
 # Dicocokkan per KATA (word boundary) supaya "ai" tidak nyangkut di "baik",

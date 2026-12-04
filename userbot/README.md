@@ -12,7 +12,7 @@ dan membalas otomatis pesan **penjualan** saat kamu lagi offline. Otaknya Arkael
 - **Anti-spam:** jeda acak 5–15 detik sebelum membalas (biar natural), maksimal
   1 balasan otomatis per chat per 30 menit, dan diam kalau kamu sudah membalas
   sendiri di chat itu dalam 10 menit terakhir.
-- Setiap balasan otomatis ditandai: *(balasan otomatis — Arif sedang offline)*.
+- Setiap balasan otomatis ditandai: *(balasan otomatis — @arqzey sedang offline)*.
 
 ## Risiko — baca dulu
 
