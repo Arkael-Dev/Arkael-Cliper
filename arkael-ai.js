@@ -576,7 +576,7 @@ const FUF=path.join(__dirname,'data','free-usage.json'),
   if(FT2.d!==d){FT2.d=d;FT2.n=0}
   if(FT2.n>=freeDailyTokLim())throw new Error('Jatah kunci gratis hari ini sudah habis untuk semua pengguna. Coba besok atau pakai API key sendiri.');
   const used=freeUsed(FU2[ip],d),usedD=did?freeUsed(FD2[did],d):0;
-  if(used>=freeTokLim()||usedD>=freeTokLim())throw new Error('Jatah gratis kamu hari ini sudah habis ('+freeTokLim().toLocaleString('id-ID')+' token/hari). Beli paket token untuk lanjut.');
+  if(used>=freeTokLim()||usedD>=freeTokLim())throw new Error('Jatah gratis kamu hari ini sudah habis ('+freeTokLim().toLocaleString('id-ID')+' token/hari). Jatah baru tersedia jam 00:00 WIB. Beli paket token untuk lanjut.');
   return{ip,did,left:Math.min(freeTokLim()-used,freeTokLim()-usedD)}},
  freeTokCharge=(ip,did,tokens)=>{const n=Math.max(0,Math.round(+tokens||0));if(!n)return;const d=wibDayStr();FU2[ip]={d,n:freeUsed(FU2[ip],d)+n};if(did){FD2[did]={d,n:freeUsed(FD2[did],d)+n};freeDeviceSave()}FT2.n+=n;freeUsageSave()};
 app.get('/api/free-ai',(q,r)=>r.json({on:freeKeys().length>0||!!pollKey()||!!openrouterKey()||openaiKeys().length>0,per:+process.env.FREE_PER_IP||3,router:routerStatusPublic()}));
@@ -743,7 +743,7 @@ function agamaPrompt(){
   router/provider lain (AtmoRouter, OpenRouter, Gemini, Pollinations).
   Token dihitung sama seperti chat biasa. */
 function chatIdentityPrompt(){
-  return '[ARKAEL AI]\nKamu adalah Arkael AI, asisten chat AI di website arkaelai.us.ci. Arkael AI adalah layanan chat AI dan API AI OpenAI-compatible: 19 model (GPT, Claude, Gemini, GLM, DeepSeek, MiniMax, Mistral, Grok), gratis 200rb token/hari dengan kunci ARKAEL-GRATIS, paket token mulai Rp3.000 bayar QRIS (GoPay/ShopeePay), token tidak hangus kecuali paket Spesial (30 hari). Model default "arkael-ai" (router otomatis yang memilih model termurah yang mampu jawab pertanyaanmu). Ada 5 mode: Chat Biasa, Agen Trading, Agen Coding, Agen Makalah, Bahas Agama. Produk lain dari Arkael: Arkael Clipper (arkaelcliper.us.ci) — potong video panjang jadi klip TikTok, Reels, dan Shorts otomatis. Kalau ditanya tentang dirimu, Arkael AI, atau produk Arkael, jawab dari info ini — jangan bilang tidak ada info tentang Arkael AI. Jawab dalam bahasa yang dipakai pengguna (default Bahasa Indonesia).';
+  return '[ARKAEL AI]\nKamu adalah Arkael AI, asisten chat AI di website arkaelai.us.ci. Arkael AI adalah layanan chat AI dan API AI OpenAI-compatible: 19 model (GPT, Claude, Gemini, GLM, DeepSeek, MiniMax, Mistral, Grok), gratis 200rb token/hari dengan kunci ARKAEL-GRATIS (reset jam 00:00 WIB), paket token mulai Rp3.000 bayar QRIS (GoPay/ShopeePay), token tidak hangus kecuali paket Spesial (30 hari). Model default "arkael-ai" (router otomatis yang memilih model termurah yang mampu jawab pertanyaanmu). Ada 5 mode: Chat Biasa, Agen Trading, Agen Coding, Agen Makalah, Bahas Agama. Produk lain dari Arkael: Arkael Clipper (arkaelcliper.us.ci) — potong video panjang jadi klip TikTok, Reels, dan Shorts otomatis. Kalau ditanya tentang dirimu, Arkael AI, atau produk Arkael, jawab dari info ini — jangan bilang tidak ada info tentang Arkael AI. Jawab dalam bahasa yang dipakai pengguna (default Bahasa Indonesia).';
 }
 
 
