@@ -1569,7 +1569,8 @@ app.post('/v1/chat/completions',async(q,r)=>{try{
      /* Multi-batch: tambah usage semua batch (gambar+segmen) supaya kuota tidak undercharge. */
      if(manhuaExtraUsage){pt+=(manhuaExtraUsage.prompt_tokens||0);ct+=(manhuaExtraUsage.completion_tokens||0);tok+=(manhuaExtraUsage.total_tokens||0)}
      if(free){freeTokCharge(free.ip,free.did,tok)}
-     if(pro&&pro.ai&&app.locals.aiCharge){app.locals.aiCharge(auth,chargeModel,tok)}
+     /* S5: multiplier penuh hanya bila AtmoRouter yang melayani; bila rantai fallback (gratis) yang melayani, tagih 1x. */
+     if(pro&&pro.ai&&app.locals.aiCharge){app.locals.aiCharge(auth,streamVia==='atmo'?chargeModel:'arkael-ai',tok)}
      if(!sentAny)setSseHeaders();
      /* Panel Manhua (bila ada) dikirim sebagai event SSE sendiri sebelum [DONE],
         supaya klien streaming tetap menampilkannya di chat. */
@@ -1654,7 +1655,8 @@ app.post('/v1/chat/completions',async(q,r)=>{try{
  /* Multi-batch: tambah usage semua batch (gambar+segmen) supaya kuota tidak undercharge. */
  if(manhuaExtraUsage){pt+=(manhuaExtraUsage.prompt_tokens||0);ct+=(manhuaExtraUsage.completion_tokens||0);tok+=(manhuaExtraUsage.total_tokens||0)}
  if(free){freeTokCharge(free.ip,free.did,tok);r.set('X-Arkael-Free-Left',String(Math.max(0,free.left-tok)))}
- if(pro&&pro.ai&&app.locals.aiCharge){const left=app.locals.aiCharge(auth,chargeModel,tok);r.set('X-Arkael-Tokens-Left',String(left))}
+ /* S5: multiplier penuh hanya bila AtmoRouter yang melayani; bila rantai fallback (gratis) yang melayani, tagih 1x. */
+ if(pro&&pro.ai&&app.locals.aiCharge){const left=app.locals.aiCharge(auth,via==='atmo'?chargeModel:'arkael-ai',tok);r.set('X-Arkael-Tokens-Left',String(left))}
  r.set('X-Arkael-Via',via);r.set('X-Arkael-Model',usedModel);if(tradeMode)r.set('X-Arkael-Trade','1');if(codingMode)r.set('X-Arkael-Mode','coding');if(makalahMode)r.set('X-Arkael-Mode','makalah');if(agamaMode)r.set('X-Arkael-Mode','agama');if(modeName==='manhua')r.set('X-Arkael-Mode','manhua');if(modeName==='trending')r.set('X-Arkael-Mode','trending');if(pro)r.set('X-Arkael-Pro','1');
  /* Panel manhua dikirim balik sebagai field `panels` (data URL) supaya klien
     web menampilkannya di chat. Narasi di choices tetap murni teks; klien API
