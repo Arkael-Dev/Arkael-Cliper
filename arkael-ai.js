@@ -1434,9 +1434,14 @@ app.post('/v1/chat/completions',async(q,r)=>{try{
  if(pro&&pro.ai){
   const mm2=String(model||'').toLowerCase();
   if(mm2==='claude-sonnet-5.5'&&!pro.aiSonnet)return r.status(403).json({error:{message:'Claude Sonnet hanya untuk paket Spesial Sonnet (10 jt token, Rp50.000, 30 hari). Beli lewat bot Telegram atau web Arkael AI.',type:'forbidden'}});
-  if(pro.aiSonnet&&mm2!=='claude-sonnet-5.5')return r.status(403).json({error:{message:'Paket Spesial Sonnet hanya untuk Claude Sonnet 5.5.',type:'forbidden'}});
+  /* Pembeli Rp50rb (Spesial Sonnet / Spesial ProMax) boleh pakai SEMUA model
+     (5 Des 2026): dinding eksklusif dihapus — Sonnet boleh pakai model murah
+     + router otomatis, ProMax boleh pakai model biasa. Saldo token (aiLeft)
+     + multiplier tetap jadi batasnya, jadi biaya server tetap terkendali:
+     model murah justru lebih murah daripada Sonnet/Muse. Paket reguler
+     (mis. ai200 Rp45.000) tetap TIDAK boleh Sonnet/Muse — saldo 200jt token
+     di Sonnet 15x akan menghabiskan biaya server jauh di atas Rp45.000. */
   if((app.locals.aiPromaxModels||[]).includes(mm2)&&!pro.aiPromax)return r.status(403).json({error:{message:'Model Muse hanya untuk paket Spesial ProMax (10 jt token, Rp50.000, 30 hari). Beli lewat bot Telegram atau web Arkael AI.',type:'forbidden'}});
-  if(pro.aiPromax&&!(app.locals.aiPromaxModels||[]).includes(mm2))return r.status(403).json({error:{message:'Paket Spesial ProMax hanya untuk model Muse.',type:'forbidden'}});
   if(pro.aiHemat&&mm2!=='arkael-ai'&&mm2!=='auto'&&!(app.locals.aiHematModels||[]).includes(mm2))return r.status(403).json({error:{message:'Paket Spesial Hemat hanya untuk 3 model Hemat: GLM 5.3 Flash, DeepSeek V4.1 Flash, MiniMax M2.5.',type:'forbidden'}});
   if((pro.aiLeft||0)<=0)return r.status(402).json({error:{message:'Kuota token kunci ini sudah habis. Beli paket token lagi lewat bot Telegram.',type:'insufficient_quota'}});
  }
