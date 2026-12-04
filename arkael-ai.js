@@ -500,7 +500,10 @@ async function ai(p,key,model,prompt,base,json=true){
   Runcrate -> GonkaBroker -> Gemini (free keys) -> Pollinations (bila ada key). SENGAJA tanpa AtmoRouter dan
   tanpa OpenAI — keduanya berbayar dari saldo/kredit user. Kalau semua opsi gratis
   gagal, lempar error yang jelas; JANGAN diam-diam memakai jalur berbayar.*/
- aiRouterFree=async (prompt,json=true,imgs,msgs,maxTok,timeoutMs,tier,tools,toolChoice)=>{let last=null;const retryable=/429|403|401|quota|RESOURCE_EXHAUSTED|API key|UNAVAILABLE|503|500|502|504|timeout|kosong/i;const useTools=Array.isArray(tools)&&tools.length>0;
+ aiRouterFree=async (prompt,json=true,imgs,msgs,maxTok,timeoutMs,tier,tools,toolChoice,voiceFirst=false)=>{let last=null;const retryable=/429|403|401|quota|RESOURCE_EXHAUSTED|API key|UNAVAILABLE|503|500|502|504|timeout|kosong/i;const useTools=Array.isArray(tools)&&tools.length>0;
+  /* Nelpon: Gemini dulu bila voiceFirst (provider gratis tercepat yang teruji) supaya chunk pertama cepat; gagal -> rantai normal. */
+  const tryGemini=async()=>{if(useTools)return null;for(let i=0;i<freeKeys().length;i++){try{const g=await aiGeminiFull(freeKeys()[i],freeModel(),prompt,json,imgs);return{via:'gemini',model:freeModel(),text:g.text,usage:g.usage}}catch(e){last=e;console.log('[router-free] gemini #'+(i+1)+' gagal: '+String(e.message).slice(0,100));if(!retryable.test(String(e.message)))break}}return null};
+  if(voiceFirst){const gv=await tryGemini();if(gv)return gv}
   /* OrcaRouter dulu (alias smart-route), lalu rantai lama. Gagal -> lanjut, tidak lempar. */
   try{const orca=await orcaTryFree(prompt,imgs,msgs,maxTok,timeoutMs,false,null,tools,toolChoice);if(orca)return{via:orca.via,model:orca.model,text:orca.text,toolCalls:orca.toolCalls,usage:orca.usage}}catch(e){last=e;console.log('[router-free] orca gagal: '+String(e.message).slice(0,100))}
   /* OpenRouter gratis (orFreeModels): 2 utama (Nemotron 3 Ultra + Ernie,
@@ -516,18 +519,21 @@ async function ai(p,key,model,prompt,base,json=true){
   /* GonkaBroker (setelah Runcrate, sebelum Gemini): 3 model gratis bulanan;
      dilewati bila ada gambar (teks saja) atau env tidak ada. Gagal -> lanjut Gemini. */
   try{const gk=await gkTryFree(prompt,imgs,msgs,maxTok,timeoutMs,false,null,tools,toolChoice);if(gk)return{via:gk.via,model:gk.model,text:gk.text,toolCalls:gk.toolCalls,usage:gk.usage}}catch(e){last=e;console.log('[router-free] gonka gagal: '+String(e.message).slice(0,100))}
-  if(!useTools)for(let i=0;i<freeKeys().length;i++){try{const g=await aiGeminiFull(freeKeys()[i],freeModel(),prompt,json,imgs);return{via:'gemini',model:freeModel(),text:g.text,usage:g.usage}}catch(e){last=e;console.log('[router-free] gemini #'+(i+1)+' gagal: '+String(e.message).slice(0,100));if(!retryable.test(String(e.message)))break}}
+  {const gv=await tryGemini();if(gv)return gv}
   if(!useTools&&pollKey()){try{const o=await aiOAFull('https://gen.pollinations.ai/v1',pollKey(),process.env.POLLINATIONS_MODEL||'z-ai/glm-5.3-flash',prompt,msgs,maxTok,timeoutMs);return{via:'pollinations',model:process.env.POLLINATIONS_MODEL||'z-ai/glm-5.3-flash',text:o.text,usage:o.usage}}catch(e){last=e;console.log('[router-free] pollinations gagal: '+String(e.message).slice(0,100))}}
   throw new Error((useTools?'Tool calling gagal di semua provider gratis. Coba model lain atau pakai API key Pro.':'Semua provider gratis sedang sibuk. Coba lagi sebentar atau pakai API key Pro.')+(last?' (terakhir: '+String(last.message||last).slice(0,120)+')':''))},
  /* Rantai GRATIS streaming (urutan sama dengan aiRouterFree): OrcaRouter (SSE)
     -> OpenRouter (SSE) -> Runcrate (SSE) -> GonkaBroker (SSE) -> Gemini (non-streaming, dikirim
     sebagai chunk) -> Pollinations (SSE). SENGAJA tanpa AtmoRouter dan tanpa OpenAI. */
- aiRouterFreeStream=async(prompt,imgs,msgs,onChunk,maxTok,timeoutMs,tier,tools,toolChoice,onToolDelta)=>{
+ aiRouterFreeStream=async(prompt,imgs,msgs,onChunk,maxTok,timeoutMs,tier,tools,toolChoice,onToolDelta,voiceFirst=false)=>{
    let last=null,sent=false;
    const useTools=Array.isArray(tools)&&tools.length>0;
    const wrapTool=(tc)=>{sent=true;if(onToolDelta)onToolDelta(tc)};
    const retryable=/429|403|401|quota|RESOURCE_EXHAUSTED|API key|UNAVAILABLE|503|500|502|504|timeout|kosong/i;
    const wrap=(d,v,m)=>{sent=true;onChunk(d,v,m)};
+   /* Nelpon: Gemini dulu bila voiceFirst (provider gratis tercepat yang teruji) supaya chunk pertama cepat; gagal -> rantai normal. */
+   const tryGemini=async()=>{if(useTools)return null;for(let i=0;i<freeKeys().length;i++){try{const g=await aiGeminiFull(freeKeys()[i],freeModel(),prompt,false,imgs);emitSliced(g.text,d=>wrap(d,'gemini',freeModel()));return{via:'gemini',model:freeModel(),text:g.text,usage:g.usage}}catch(e){last=e;console.log('[router-free-stream] gemini #'+(i+1)+' gagal: '+String(e.message).slice(0,100));if(sent)throw e;if(!retryable.test(String(e.message)))break}}return null};
+   if(voiceFirst){const gv=await tryGemini();if(gv)return gv}
    /* OrcaRouter dulu (streaming). Gagal sebelum chunk -> lanjut rantai lama; gagal sesudah chunk -> lempar. */
    try{const orca=await orcaTryFree(prompt,imgs,msgs,maxTok,timeoutMs,true,(d,v,m)=>wrap(d,v,m),tools,toolChoice,tc=>wrapTool(tc));if(orca)return{via:orca.via,model:orca.model,text:orca.text,toolCalls:orca.toolCalls,usage:orca.usage}}catch(e){last=e;console.log('[router-free-stream] orca gagal: '+String(e.message).slice(0,100));if(sent)throw e}
    if(openrouterKey()){const hasImgs=!!(imgs&&imgs.length);const orModels=orFreeModels(tier,useTools,hasImgs);for(const m of orModels){try{const o=await aiOAStream('https://openrouter.ai/api/v1',openrouterKey(),m,prompt,(useTools||hasImgs)?msgs:null,d=>wrap(d,'openrouter',m),maxTok,timeoutMs,tools,toolChoice,tc=>wrapTool(tc));return{via:'openrouter',model:m,text:o.text,toolCalls:o.toolCalls,usage:o.usage}}catch(e){last=e;console.log('[router-free-stream] openrouter '+m+' gagal: '+String(e.message).slice(0,100));if(sent)throw e;if(!retryable.test(String(e.message)))break}}}
@@ -535,7 +541,7 @@ async function ai(p,key,model,prompt,base,json=true){
    try{const rc=await rcTryFree(prompt,imgs,msgs,maxTok,timeoutMs,true,(d,v,m)=>wrap(d,v,m),tools,toolChoice,tc=>wrapTool(tc));if(rc)return{via:rc.via,model:rc.model,text:rc.text,toolCalls:rc.toolCalls,usage:rc.usage}}catch(e){last=e;console.log('[router-free-stream] runcrate gagal: '+String(e.message).slice(0,100));if(sent)throw e}
    /* GonkaBroker (streaming, setelah Runcrate, sebelum Gemini). Gagal sebelum chunk -> lanjut Gemini; gagal sesudah chunk -> lempar. */
    try{const gk=await gkTryFree(prompt,imgs,msgs,maxTok,timeoutMs,true,(d,v,m)=>wrap(d,v,m),tools,toolChoice,tc=>wrapTool(tc));if(gk)return{via:gk.via,model:gk.model,text:gk.text,toolCalls:gk.toolCalls,usage:gk.usage}}catch(e){last=e;console.log('[router-free-stream] gonka gagal: '+String(e.message).slice(0,100));if(sent)throw e}
-   if(!useTools)for(let i=0;i<freeKeys().length;i++){try{const g=await aiGeminiFull(freeKeys()[i],freeModel(),prompt,false,imgs);emitSliced(g.text,d=>wrap(d,'gemini',freeModel()));return{via:'gemini',model:freeModel(),text:g.text,usage:g.usage}}catch(e){last=e;console.log('[router-free-stream] gemini #'+(i+1)+' gagal: '+String(e.message).slice(0,100));if(sent)throw e;if(!retryable.test(String(e.message)))break}}
+   {const gv=await tryGemini();if(gv)return gv}
    if(!useTools&&pollKey()){try{const o=await aiOAStream('https://gen.pollinations.ai/v1',pollKey(),process.env.POLLINATIONS_MODEL||'z-ai/glm-5.3-flash',prompt,msgs,d=>wrap(d,'pollinations',process.env.POLLINATIONS_MODEL||'z-ai/glm-5.3-flash'),maxTok,timeoutMs);return{via:'pollinations',model:process.env.POLLINATIONS_MODEL||'z-ai/glm-5.3-flash',text:o.text,usage:o.usage}}catch(e){last=e;console.log('[router-free-stream] pollinations gagal: '+String(e.message).slice(0,100));if(sent)throw e}}
    throw new Error((useTools?'Tool calling gagal di semua provider gratis. Coba model lain atau pakai API key Pro.':'Semua provider gratis sedang sibuk. Coba lagi sebentar atau pakai API key Pro.')+(last?' (terakhir: '+String(last.message||last).slice(0,120)+')':''))},
  aiX=async(p,key,model,prompt,base,json=true)=>{if(!isFree(key))return ai(p==='arkael'?'custom':p,key,model,prompt,p==='arkael'?'https://arkaelcliper.us.ci/v1':base,json);try{return(await aiRouter(prompt,json)).text}catch(e){throw new Error('Kunci gratis sedang sibuk. Coba lagi sebentar atau pakai API key sendiri.')}};
@@ -1621,7 +1627,7 @@ app.post('/v1/chat/completions',async(q,r)=>{try{
          console.log('[manhua] multi-batch selesai: '+resM.batches+' batch, '+manhuaMulti.panels.length+' panel'+(resM.failedParts.length?', gagal: '+resM.failedParts.join('; '):''));
        }finally{clearInterval(keepAlive)}
      }
-     else if(free){const resS=await aiRouterFreeStream(prompt,imgs.list.length?imgs.list:null,callMsgs,onDelta,mTok,mTO,smartTier?smartTier.tier:null,toolList,toolChoice,onToolDelta);streamUsage=resS.usage}
+     else if(free){const resS=await aiRouterFreeStream(prompt,imgs.list.length?imgs.list:null,callMsgs,onDelta,mTok,mTO,smartTier?smartTier.tier:null,toolList,toolChoice,onToolDelta,voiceCall);streamUsage=resS.usage}
      else{
        let streamed=false;
        if(atmoKey()&&routeAtmoId){try{const o=await aiOAStream(ATMO_BASE(),atmoKey(),routeAtmoId,prompt,callMsgs,d=>onDelta(d,'atmo',routeAtmoId),mTok,mTO,toolList,toolChoice,onToolDelta);streamUsage=o.usage;streamed=true}catch(e){console.log('[arkaelrouter] atmo stream gagal, fallback rantai lama: '+String(e.message).slice(0,100));if(sentAny)throw e}}
@@ -1649,7 +1655,7 @@ app.post('/v1/chat/completions',async(q,r)=>{try{
      }else{
        if(clientGone)return;
        try{
-         const res2=free?await aiRouterFree(prompt,false,imgs.list.length?imgs.list:null,callMsgs,mTok,mTO,smartTier?smartTier.tier:null,toolList,toolChoice):await aiRouter(prompt,false,imgs.list.length?imgs.list:null,callMsgs,mTok,mTO,toolList,toolChoice);
+         const res2=free?await aiRouterFree(prompt,false,imgs.list.length?imgs.list:null,callMsgs,mTok,mTO,smartTier?smartTier.tier:null,toolList,toolChoice,voiceCall):await aiRouter(prompt,false,imgs.list.length?imgs.list:null,callMsgs,mTok,mTO,toolList,toolChoice);
          streamVia=res2.via;streamUsage=res2.usage;if(res2.model)usedModel=res2.model;if(res2.toolCalls&&res2.toolCalls.length)onToolDelta(res2.toolCalls.map((c,i)=>({index:i,id:c.id,type:c.type,function:{name:c.function.name,arguments:c.function.arguments}})));
          emitSliced(res2.text,d=>onDelta(d,streamVia,usedModel));
          if(!streamText&&!streamToolCalls.length)throw new Error('Router: jawaban kosong');
@@ -1848,6 +1854,53 @@ app.post('/api/custom-models',async(q,r)=>{try{
  }
  r.json({models});
 }catch(e){const m=String(e.message||e);console.log('[custom-models] gagal: '+m.slice(0,120));if(!r.headersSent)r.status(502).json({error:'Router kustom tidak dapat dihubungi.'})}});
+/*===== HARGA LIVE UNTUK MONITOR TRADING =====
+  GET /api/price?symbol=EURUSD -> {symbol, price, ts}
+  Dipakai panel Monitor Trading di Agen Trading: harga berjalan tiap
+  posisi terbuka supaya P/L mengambang ter-update. Sumber: Yahoo
+  Finance chart API (gratis, tanpa key) lewat fetchPublicFollow
+  (SSRF guard, redirect divalidasi tiap hop). Cache 10 detik per
+  simbol + rate limit 60/menit/IP supaya tidak membanjiri Yahoo.
+  Bila Yahoo gagal/429 → 502 dengan pesan jelas, klien menampilkan
+  "—" untuk P/L. Simbol forex "EURUSD" -> "EURUSD=X", emas XAUUSD ->
+  kontrak berjangka "GC=F", perak XAGUSD -> "SI=F", kripto "BTCUSD" ->
+  "BTC-USD"; simbol yang sudah format Yahoo (mis. BBCA.JK) diteruskan
+  apa adanya (charset dibatasi). */
+const PRICE_CACHE={};
+const PRICEH={};
+const priceLim=q=>{const ip=chatIp(q),n=Date.now();PRICEH[ip]=(PRICEH[ip]||[]).filter(t=>n-t<6e4);if(PRICEH[ip].length>=60)return false;PRICEH[ip].push(n);return true};
+function priceYahooSymbol(sym){
+  sym=String(sym||'').trim().toUpperCase();
+  if(!/^[A-Z0-9.\-=^]{1,20}$/.test(sym))return null;
+  if(sym==='XAUUSD')return 'GC=F';
+  if(sym==='XAGUSD')return 'SI=F';
+  if(/^(BTC|ETH|SOL|XRP|DOGE|LTC|ADA|BNB)USD$/.test(sym))return sym.slice(0,3)+'-USD';
+  if(/^[A-Z]{3}USD$/.test(sym))return sym+'=X';
+  if(/^USD[A-Z]{3}$/.test(sym))return sym+'=X';
+  if(/^[A-Z]{3}[A-Z]{3}$/.test(sym))return sym+'=X';
+  return sym;
+}
+app.get('/api/price',async(q,r)=>{try{
+ if(!priceLim(q))return r.status(429).json({error:'Terlalu sering, tunggu sebentar.'});
+ const raw=String(q.query.symbol||'').trim().toUpperCase();
+ if(!raw)return r.status(400).json({error:'symbol wajib diisi.'});
+ if(raw.length>20)return r.status(400).json({error:'symbol terlalu panjang.'});
+ const ysym=priceYahooSymbol(raw);
+ if(!ysym)return r.status(400).json({error:'symbol tidak valid.'});
+ const now=Date.now();
+ const c=PRICE_CACHE[ysym];
+ if(c&&now-c.ts<10000)return r.json({symbol:raw,price:c.price,ts:c.ts});
+ const f=await fetchPublicFollow('https://query1.finance.yahoo.com/v8/finance/chart/'+encodeURIComponent(ysym),{timeoutMs:8000,headers:{'User-Agent':'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36','Accept':'application/json'}});
+ if(f.error)return r.status(502).json({error:'Harga tidak dapat diambil.'});
+ const res=f.res;
+ if(!res.ok)return r.status(502).json({error:'Harga tidak dapat diambil.'});
+ let data;try{data=await res.json()}catch(e){return r.status(502).json({error:'Harga tidak dapat dibaca.'})}
+ const meta=data&&data.chart&&data.chart.result&&data.chart.result[0]&&data.chart.result[0].meta;
+ const price=meta&&typeof meta.regularMarketPrice==='number'?meta.regularMarketPrice:null;
+ if(price==null||!(price>0))return r.status(502).json({error:'Harga tidak tersedia untuk simbol ini.'});
+ PRICE_CACHE[ysym]={price:price,ts:now};
+ r.json({symbol:raw,price:price,ts:now});
+}catch(e){console.log('[price] gagal: '+String(e.message||e).slice(0,120));if(!r.headersSent)r.status(502).json({error:'Harga tidak dapat diambil.'})}});
 /*===== GAMBAR AI (Pollinations, gratis, tanpa key) =====
   POST /api/image {prompt} -> {ok, url, prompt}
   Gambar TIDAK memotong kuota token (gratis via Pollinations).
