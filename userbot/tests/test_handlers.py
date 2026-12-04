@@ -88,13 +88,19 @@ class FakeEvent:
         self.chat_id = chat_id
         self.is_private = is_private
         self._sender_bot = sender_bot
-        self.replies = []
+        self.sent = []     # semua pesan terkirim (reply + respond)
+        self.quoted = []   # yang dikirim sebagai reply/quote
 
     async def get_sender(self):
         return FakeSender(bot=self._sender_bot)
 
     async def reply(self, text):
-        self.replies.append(text)
+        self.sent.append(text)
+        self.quoted.append(text)
+        return None
+
+    async def respond(self, text):
+        self.sent.append(text)
         return None
 
 
@@ -119,56 +125,57 @@ async def main():
     userbot.last_auto_reply.clear()
     userbot.last_owner_reply.clear()
 
-    # 1. Pesan jualan di privat -> dibalas + ada signature
+    # 1. Pesan jualan di privat -> dibalas sebagai pesan BIASA (tanpa quote,
+    # tanpa label "balasan otomatis") supaya terlihat seperti pemilik sendiri
     ev = FakeEvent("bang harga 7 hari berapa?", chat_id=111)
     await on_in(ev)
-    check("1 jualan privat dibalas", len(ev.replies) == 1 and "(balasan otomatis" in ev.replies[0], str(ev.replies))
+    check("1 jualan privat dibalas natural", len(ev.sent) == 1 and len(ev.quoted) == 0 and "(balasan otomatis" not in ev.sent[0], str(ev.sent))
 
     # 2. Pesan curhat -> diam
     ev2 = FakeEvent("curhat dong bang lagi pusing", chat_id=112)
     await on_in(ev2)
-    check("2 curhat tidak dibalas", len(ev2.replies) == 0)
+    check("2 curhat tidak dibalas", len(ev2.sent) == 0)
 
     # 3. Grup -> diam walau isinya jualan
     ev3 = FakeEvent("harga paket berapa?", chat_id=-100123, is_private=False)
     await on_in(ev3)
-    check("3 grup tidak dibalas", len(ev3.replies) == 0)
+    check("3 grup tidak dibalas", len(ev3.sent) == 0)
 
     # 4. Pesan dari bot lain -> diam
     ev4 = FakeEvent("harga berapa?", chat_id=113, sender_bot=True)
     await on_in(ev4)
-    check("4 pesan bot lain tidak dibalas", len(ev4.replies) == 0)
+    check("4 pesan bot lain tidak dibalas", len(ev4.sent) == 0)
 
     # 5. Cooldown: pesan jualan kedua di chat sama <30 mnt -> diam
     ev5 = FakeEvent("kalau 30 hari berapa?", chat_id=111)
     await on_in(ev5)
-    check("5 cooldown 30 mnt menahan balasan ke-2", len(ev5.replies) == 0)
+    check("5 cooldown 30 mnt menahan balasan ke-2", len(ev5.sent) == 0)
 
     # 6. Pemilik balas sendiri -> userbot diam 10 mnt berikutnya
     out = FakeEvent("iya kak, 7 hari Rp10.000", chat_id=114)
     await on_out(out)
     ev6 = FakeEvent("mau beli dong", chat_id=114)
     await on_in(ev6)
-    check("6 diam setelah pemilik balas sendiri", len(ev6.replies) == 0)
+    check("6 diam setelah pemilik balas sendiri", len(ev6.sent) == 0)
 
     # 7. Saklar .auto off di Saved Messages -> diam; .auto on -> balas lagi
     me = FakeEvent(".auto off", chat_id=999)
     await on_out(me)
-    check("7a .auto off menonaktifkan", userbot.state.get("enabled") is False and len(me.replies) == 1)
+    check("7a .auto off menonaktifkan", userbot.state.get("enabled") is False and len(me.sent) == 1)
     ev7 = FakeEvent("harga 1 klip berapa?", chat_id=115)
     await on_in(ev7)
-    check("7b saat off, jualan tidak dibalas", len(ev7.replies) == 0)
+    check("7b saat off, jualan tidak dibalas", len(ev7.sent) == 0)
     me2 = FakeEvent(".auto on", chat_id=999)
     await on_out(me2)
     check("7c .auto on mengaktifkan lagi", userbot.state.get("enabled") is True)
     ev8 = FakeEvent("harga 1 klip berapa?", chat_id=115)
     await on_in(ev8)
-    check("7d setelah on, jualan dibalas lagi", len(ev8.replies) == 1)
+    check("7d setelah on, jualan dibalas lagi", len(ev8.sent) == 1)
 
     # 8. Pesan tanpa teks (foto) -> diam, tidak crash
     ev9 = FakeEvent("", chat_id=116)
     await on_in(ev9)
-    check("8 pesan tanpa teks tidak dibalas", len(ev9.replies) == 0)
+    check("8 pesan tanpa teks tidak dibalas", len(ev9.sent) == 0)
 
     # 9. ask_ai dipanggil dengan teks asli pembeli
     check("9 otak AI menerima teks pembeli", answered and answered[0].startswith("bang harga 7 hari"), str(answered))

@@ -10,12 +10,16 @@ PERILAKU (sesuai permintaan pemilik):
 - HANYA membalas pesan PENJUALAN di chat privat: mau beli, tanya harga/paket,
   cara bayar QRIS, token belum masuk, cara pakai token. Pesan lain (curhat,
   tanya umum, coding, dsb) TIDAK dibalas — pemilik jawab sendiri.
-- Jawaban singkat (maks ~4 kalimat), faktual, dari otak Arkael AI
-  (https://arkaelcliper.us.ci/v1, model arkael-ai).
+- Jawaban natural seperti penjual asli (panggil pembeli "kak"), faktual,
+  dari otak Arkael AI (https://arkaelcliper.us.ci/v1, model arkael-ai).
+  Daftar harga ditulis rapi, satu paket per baris.
+- Balasan dikirim sebagai pesan BIASA (tanpa quote, tanpa label
+  "balasan otomatis") supaya terlihat seperti dibalas pemilik sendiri.
+  Diakhiri satu kalimat natural: pemilik sedang offline, pembelian bisa
+  langsung lewat bot @arkaelcliper_bot.
 - Anti-spam: jeda acak 5-15 detik sebelum balas; maks 1 balasan otomatis
   per chat per 30 menit; diam kalau pemilik sudah balas sendiri di chat itu
   dalam 10 menit terakhir; saklar ".auto on" / ".auto off" di Saved Messages.
-- Setiap balasan otomatis diakhiri penanda "(balasan otomatis — @arqzey sedang offline)".
 
 Jalankan: python3 userbot.py  (login interaktif sekali saat pertama kali;
 session tersimpan di userbot.session — JANGAN dibagikan ke siapa pun.)
@@ -51,7 +55,6 @@ REPLY_DELAY_MIN = 5     # jeda sebelum membalas (detik, acak)
 REPLY_DELAY_MAX = 15
 COOLDOWN_CHAT = 30 * 60  # maks 1 balasan otomatis per chat per 30 menit
 OWNER_RECENT = 10 * 60   # diam kalau pemilik balas sendiri <10 menit lalu
-SIGNATURE = "\n\n(balasan otomatis — @arqzey sedang offline)"
 
 # ------------------------------------------------- filter: apa itu "penjualan"?
 # Dicocokkan per KATA (word boundary) supaya "ai" tidak nyangkut di "baik",
@@ -83,9 +86,12 @@ def is_sales(text: str) -> bool:
 
 # ------------------------------------------------------------- otak: Arkael AI
 SYSTEM_PROMPT = """Kamu asisten penjualan Arkael Clipper & Arkael AI di Telegram pribadi pemiliknya.
-Jawab SINGKAT, seperlunya saja, maksimal 4 kalimat, bahasa Indonesia santai tapi sopan.
-JANGAN pakai markdown, JANGAN basa-basi, JANGAN tawarkan hal di luar yang ditanya.
-JANGAN jawab topik di luar penjualan — kalau pertanyaannya bukan soal penjualan, jawab persis: "Untuk itu silakan tunggu Arif balas langsung ya."
+Jawab seperti PENJUAL ASLI: panggil pembeli "kak", bahasa Indonesia santai sopan, natural, profesional.
+JANGAN pakai markdown, JANGAN pakai label "balasan otomatis", JANGAN sebut nama Arif, JANGAN basa-basi.
+Kalau ditanya harga: tulis daftar harga yang RELEVAN SAJA, satu paket per baris, rapi — jangan satu paragraf padat.
+Maksimal 5 kalimat pendek, atau satu daftar harga + 1-2 kalimat.
+Akhiri dengan satu kalimat natural: kamu sedang offline dulu, tapi pembelian bisa langsung lewat bot @arkaelcliper_bot, token dikirim otomatis setelah lunas.
+JANGAN jawab topik di luar penjualan — kalau pertanyaannya bukan soal penjualan, jawab persis: "Untuk itu silakan tunggu saya balas langsung ya kak."
 
 FAKTA (pakai hanya ini, jangan mengarang harga):
 - Arkael Clipper (potong video jadi klip TikTok/Reels/Shorts): 1 klip Rp2.000, 24 jam Rp5.000, 3 hari Rp7.500, 7 hari Rp10.000, 14 hari Rp15.000, 20 hari Rp25.000, 30 hari Rp49.500.
@@ -135,9 +141,9 @@ async def ask_ai(user_text: str) -> str | None:
 
 
 FALLBACK_REPLY = (
-    "Untuk beli paket, chat bot @arkaelcliper_bot lalu ketik /paket "
+    "Halo kak, beli paket bisa lewat bot @arkaelcliper_bot — ketik /paket "
     "(Clipper) atau /aipaket (Arkael AI). Bayar QRIS, token dikirim "
-    "otomatis setelah lunas."
+    "otomatis setelah lunas. Saya lagi offline dulu ya kak."
 )
 
 
@@ -228,9 +234,10 @@ async def on_incoming(event):
         if not answer:
             answer = FALLBACK_REPLY
         # Batasi panjang: jawaban AI yang kepanjangan dipotong rapi.
-        if len(answer) > 800:
-            answer = answer[:800].rsplit(" ", 1)[0] + "…"
-        await event.reply(answer + SIGNATURE)
+        if len(answer) > 1000:
+            answer = answer[:1000].rsplit(" ", 1)[0] + "…"
+        # Pesan BIASA (bukan reply/quote) supaya terlihat seperti dibalas pemilik.
+        await event.respond(answer)
         last_auto_reply[chat_id] = time.time()
         log.info("auto-reply ke chat %s: %s", chat_id, text[:60])
     except Exception as e:  # noqa: BLE001 - satu chat gagal jangan matikan bot

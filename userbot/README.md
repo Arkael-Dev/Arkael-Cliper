@@ -6,13 +6,18 @@ dan membalas otomatis pesan **penjualan** saat kamu lagi offline. Otaknya Arkael
 ## Yang dibalas (dan yang tidak)
 
 - **Dibalas:** mau beli, tanya harga/paket, cara bayar QRIS, token belum masuk,
-  cara pakai token. Jawaban singkat, maksimal ~4 kalimat.
+  cara pakai token. Jawaban natural seperti penjual asli (panggil pembeli
+  "kak"), daftar harga rapi per baris, dikirim sebagai pesan biasa tanpa
+  label "balasan otomatis" dan tanpa quote — supaya terlihat seperti
+  dibalas pemilik sendiri.
 - **TIDAK dibalas:** curhat, tanya umum, coding, sapaan biasa. Itu urusanmu.
 - **Hanya chat privat.** Grup, channel, dan bot lain tidak pernah dibalas.
 - **Anti-spam:** jeda acak 5–15 detik sebelum membalas (biar natural), maksimal
   1 balasan otomatis per chat per 30 menit, dan diam kalau kamu sudah membalas
   sendiri di chat itu dalam 10 menit terakhir.
-- Setiap balasan otomatis ditandai: *(balasan otomatis — @arqzey sedang offline)*.
+- Setiap balasan diakhiri satu kalimat natural bahwa pemilik sedang offline
+  dan pembelian bisa langsung lewat bot @arkaelcliper_bot (token dikirim
+  otomatis setelah lunas).
 
 ## Risiko — baca dulu
 

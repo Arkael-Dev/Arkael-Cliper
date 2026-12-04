@@ -71,7 +71,7 @@ for msg in SHOULD_NOT_REPLY:
 msgs = userbot.build_messages("berapa harga 7 hari?")
 sys_prompt = msgs[0]["content"]
 for needle in ["Rp10.000", "Rp2.000", "Rp49.500", "Rp3.000", "Rp50.000",
-               "@arkaelcliper_bot", "QRIS", "maksimal 4 kalimat"]:
+               "@arkaelcliper_bot", "QRIS", "Maksimal 5 kalimat pendek"]:
     if needle not in sys_prompt:
         print("FAIL prompt tidak berisi:", needle)
         fails += 1
