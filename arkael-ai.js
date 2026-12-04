@@ -1729,7 +1729,7 @@ app.post('/api/tts',async(q,r)=>{try{
   POST /api/custom-chat {base, key, model, messages, stream?}
   Web Arkael AI memanggil endpoint ini (relative path, origin sama) bila
   user mengisi Router Kustom di pengaturan — mis. KamiHub
-  (https://kamihub.us.ci/v1) + key KamiHub sendiri.
+  (https://kamihub.my.id/v1) + key KamiHub sendiri.
   Kenapa lewat server, bukan langsung dari browser: endpoint chat router
   lain (mis. KamiHub) tidak menjawab OPTIONS preflight dengan header CORS
   (dicek live 4 Des 2026: OPTIONS ke /v1/chat/completions dibalas 401 tanpa
@@ -1818,7 +1818,7 @@ app.post('/api/custom-models',async(q,r)=>{try{
  let u;try{u=new URL(base)}catch(e){return r.status(400).json({error:'Base URL tidak valid.'})}
  if(u.protocol!=='https:')return r.status(400).json({error:'Base URL harus https.'});
  if(u.username||u.password)return r.status(400).json({error:'Base URL tidak boleh berisi kredensial.'});
- // Base umumnya sudah berakhiran /v1 (mis. https://kamihub.us.ci/v1) —
+ // Base umumnya sudah berakhiran /v1 (mis. https://kamihub.my.id/v1) —
  // jadi tambahkan /models saja; bila base tanpa /v1, tambahkan /v1/models.
  const _root=u.toString().replace(/\/+$/,'');
  let cur=(_root.endsWith('/v1')?_root:_root+'/v1')+'/models';
