@@ -68,7 +68,7 @@ function statusView(){
  if(me.dev){s.append(t('Mode developer: render gratis. ','Developer mode: rendering is free. '),E('a',{href:'/auth/out',s:'color:inherit;text-decoration:underline',t:t('Keluar','Log out')}));return s}
  if(me.access){const a=me.access;s.textContent=t('Aktif: ','Active: ')+a.plan+(a.left!=null?' · '+t('sisa klip ','clips left ')+a.left:'')+' · '+t('sampai ','until ')+dt(a.exp);s.style.color='#7dffb0';return s}
  if(me.free){s.textContent=t('Kamu punya 1x klip GRATIS. Langsung buat klip sekarang! Setelah itu pilih paket di bawah.','You have 1 FREE clip. Make one now! After that, pick a plan below.');s.style.color='#ffe08a';return s}
- s.textContent=t('Jatah gratis sudah dipakai. Pilih paket di bawah untuk lanjut membuat klip.','Your free clip is used. Pick a plan below to keep clipping.');s.style.color='#ff8a8a';return s}
+ s.textContent=t('Jatah gratis hari ini sudah habis (3 klip/hari). Pilih paket di bawah untuk lanjut membuat klip.','Your free clips for today are used up (3/day). Pick a plan below to keep clipping.');s.style.color='#ff8a8a';return s}
 
 function plansView(){
  if(me.access&&!showPlans)return E('div',{s:'text-align:center'},E('button',{type:'button',c:'gh',onclick:()=>{showPlans=true;render()}},IC('<path d="M5 12h14"/><path d="M12 5v14"/>'),t('Perpanjang / beli paket lagi','Renew / buy another plan')));
@@ -177,7 +177,7 @@ const isRender=(u,o)=>{try{const s=typeof u==='string'?u:(u&&u.url)||String(u),m
 window.fetch=async(u,o)=>{
  const isR=isRender(u,o);
  if(isR&&!me.dev){await reload();
-  if(!me.access&&!me.free){view='plans';render();box.scrollIntoView({behavior:'smooth',block:'start'});say(t('Jatah gratis habis. Pilih paket, bayar QRIS, lalu lanjut membuat klip.','Free clip used. Pick a plan and pay with QRIS to continue.'),1);throw new Error(t('Jatah gratis habis. Pilih paket di menu Beli Paket.','Free clip used. Pick a plan in the Buy menu.'))}}
+  if(!me.access&&!me.free){view='plans';render();box.scrollIntoView({behavior:'smooth',block:'start'});say(t('Jatah gratis hari ini sudah habis (3 klip/hari). Pilih paket, bayar QRIS, lalu lanjut membuat klip.','Your free clips for today are used up (3/day). Pick a plan and pay with QRIS to continue.'),1);throw new Error(t('Jatah gratis hari ini sudah habis (3 klip/hari). Pilih paket di menu Beli Paket.','Your free clips for today are used up (3/day). Pick a plan in the Buy menu.'))}}
  const r=await F(u,o);if(isR&&!me.dev){[600,3000,10000].forEach(d=>setTimeout(reload,d))}return r};
 
 // status selalu sinkron dengan server (bayar di HP, pakai di PC, dll.)

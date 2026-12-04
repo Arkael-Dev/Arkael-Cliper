@@ -38,18 +38,24 @@ const save=()=>{try{fs.mkdirSync(DIR,{recursive:true});fs.writeFileSync(F,JSON.s
 const hit={},lim=(k,max)=>{const n=Date.now();hit[k]=(hit[k]||[]).filter(x=>n-x<6e4);if(hit[k].length>=max)return false;hit[k].push(n);return true};
 const ipOf=q=>String(q.headers['cf-connecting-ip']||(q.headers['x-forwarded-for']||'').split(',')[0].trim()||q.socket.remoteAddress||'');
 const rp=n=>'Rp'+n.toLocaleString('id-ID');
-// ---- gratis 1 klip untuk pengguna baru (per perangkat via cookie + batas per IP) ----
-const FF=path.join(DIR,'free.json'),FREE_IP_MAX=+E.FREE_IP_MAX||3,FREE_DAYS=30;let FR={d:{},i:{}};
+// ---- gratis 3 klip/hari untuk pengguna baru (per perangkat via cookie + batas per IP, reset tiap hari kalender WIB) ----
+const FF=path.join(DIR,'free.json'),FREE_IP_MAX=+E.FREE_IP_MAX||3,FREE_PER_DAY=+E.FREE_PER_DAY||3;let FR={d:{},i:{}};
 /* pantauan bug: jumlah refund jatah gratis/token, dibaca /api/admin/diag lewat app.locals.payDiag */
 const PD={freeRefund:0,tokenRefund:0};
 try{FR=JSON.parse(fs.readFileSync(FF,'utf8'));FR.d=FR.d||{};FR.i=FR.i||{}}catch(e){}
 const saveF=()=>{try{fs.mkdirSync(DIR,{recursive:true});fs.writeFileSync(FF,JSON.stringify(FR))}catch(e){}};
 const iph=q=>crypto.createHmac('sha256',SECRET).update(ipOf(q)).digest('hex').slice(0,16);
-const ipUse=h=>(FR.i[h]||[]).filter(x=>Date.now()-x<FREE_DAYS*DAY);
+const wibDay=(t)=>{const d=new Date((t==null?Date.now():t)+7*36e5);return isNaN(d.getTime())?'':d.toISOString().slice(0,10)};
+const ipUse=h=>(FR.i[h]||[]).filter(x=>wibDay(x)===wibDay());
 const devId=(q,r)=>{let v=unsign(ck(q).ac_dv);if(v.startsWith('d:'))return v;v='d:'+crypto.randomBytes(10).toString('hex');if(r)setCk(q,r,'ac_dv',sign(v),365*86400);return v};
-const freeLeft=(q,id)=>!FR.d[id]&&ipUse(iph(q)).length<FREE_IP_MAX;
-const useFree=(q,id)=>{const h=iph(q);FR.d[id]={t:Date.now(),job:null};FR.i[h]=[...ipUse(h),Date.now()];saveF();return h};
-const unFree=(id,h)=>{delete FR.d[id];if(FR.i[h]){FR.i[h]=ipUse(h);FR.i[h].pop()}saveF()};
+/* pemakaian perangkat hari ini: rekaman baru {d:'YYYY-MM-DD',n,job}; rekaman lama {t,job} dihitung 1 bila t masih hari ini WIB, 0 bila sudah lewat */
+const devUse=id=>{const rec=FR.d[id];if(!rec||typeof rec!=='object')return 0;
+ if(rec.d)return rec.d===wibDay()?rec.n||0:0;
+ if(typeof rec.t==='number')return wibDay(rec.t)===wibDay()?1:0;
+ return 0};
+const freeLeft=(q,id)=>devUse(id)<FREE_PER_DAY&&ipUse(iph(q)).length<FREE_IP_MAX;
+const useFree=(q,id)=>{const h=iph(q);FR.d[id]={d:wibDay(),n:devUse(id)+1,job:null};FR.i[h]=[...ipUse(h),Date.now()];saveF();return h};
+const unFree=(id,h)=>{if(devUse(id)<=1)delete FR.d[id];else FR.d[id]={d:wibDay(),n:devUse(id)-1,job:null};if(FR.i[h]){FR.i[h]=ipUse(h);FR.i[h].pop()}saveF()};
 const tf=async(u,o={},ms=15e3)=>{let e;for(let i=0;i<3;i++){try{const r=await fetch(u,o.signal?o:{...o,signal:AbortSignal.timeout(ms)});if(r.status===429){const j=await r.json().catch(()=>({}));await new Promise(k=>setTimeout(k,Math.min((j.parameters||{}).retry_after||1,5)*1e3));e=new Error('429');continue}if(r.status>=500&&i<2){e=new Error('HTTP '+r.status);await new Promise(k=>setTimeout(k,500*(i+1)));continue}return r}catch(x){e=x;await new Promise(k=>setTimeout(k,400*(i+1)))}}throw e};
 const tg=t=>{if(E.TG_TOKEN&&E.TG_CHAT)tf('https://api.telegram.org/bot'+E.TG_TOKEN+'/sendMessage',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({chat_id:E.TG_CHAT,text:t})}).catch(()=>{})};
 const newTok=()=>Array.from(crypto.randomBytes(12),b=>'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[b%32]).join('');
@@ -516,9 +522,9 @@ module.exports=function(app,jobs){
   if(o)q._order=o;
   if(!o){
    const id=devId(q,r);
-   if(!freeLive(q,id))return r.status(402).json({error:'Jatah gratis 1 klip sudah dipakai. Pilih paket di menu Beli Paket, bayar QRIS, lalu masukkan token.'});
+   if(!freeLive(q,id))return r.status(402).json({error:'Jatah gratis hari ini sudah habis (3 klip/hari). Pilih paket di menu Beli Paket, bayar QRIS, lalu masukkan token.'});
    const h=useFree(q,id),oj=r.json.bind(r);
-   r.json=b=>{if(r.statusCode>=400||!b||!b.id)unFree(id,h);else{FR.d[id]={t:Date.now(),job:b.id};saveF();let k=0;const iv=setInterval(()=>{const J=jobs[b.id];
+   r.json=b=>{if(r.statusCode>=400||!b||!b.id)unFree(id,h);else{FR.d[id]={d:wibDay(),n:devUse(id),job:b.id};saveF();let k=0;const iv=setInterval(()=>{const J=jobs[b.id];
      if(!J){unFree(id,h);PD.freeRefund++;return clearInterval(iv)}
      if(++k>360){unFree(id,h);PD.freeRefund++;return clearInterval(iv)}
      if(J.status==='error'||J.status==='cancelled'){unFree(id,h);PD.freeRefund++;clearInterval(iv)}else if(J.status==='done')clearInterval(iv)},5000)}return oj(b)};
