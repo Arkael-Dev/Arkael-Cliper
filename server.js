@@ -19,7 +19,7 @@ const chatIp=q=>String(q.headers['cf-connecting-ip']||String(q.headers['x-forwar
   dipisah ke arkael-ai.js — server tetap satu proses. Modul ini memasang
   vhost Arkael AI + parser + express.json + semua route AI. */
 const aiMod=require('./arkael-ai')(app,{id,chatIp});
-/*jobify*/const _post=app.post.bind(app);app.post=(p,h)=>{if(p!=='/api/analyze'&&p!=='/api/frame')return _post(p,h);return _post(p,(q,r)=>{const j=id();jobs[j]={status:'run'};r.json({id:j});const f={c:200,status(c){this.c=c;return this},json(o){if(this.c>=400){jobs[j]={status:'error',error:o.error};DIAG.counts.analyzeErr++;diagPush(DIAG.jobs,{kind:p==='/api/frame'?'frame':'analyze',stage:'',err:String(o.error||'').slice(0,300),url:String((q.body&&q.body.url)||'').slice(0,200),dur:0})}else jobs[j]={status:'done',result:o}}};h(q,f)})};app.use(express.static('public',{setHeaders:(res,p)=>{if(/\.html?$/i.test(p))res.setHeader('Cache-Control','no-cache')}}));app.use('/out',express.static(OUT,{setHeaders:(res)=>{res.setHeader('X-Robots-Tag','noindex, nofollow')}}));
+/*jobify*/const _post=app.post.bind(app);app.post=(p,h)=>{if(p!=='/api/analyze'&&p!=='/api/frame'&&p!=='/api/autoclip/candidates')return _post(p,h);return _post(p,(q,r)=>{const j=id();jobs[j]={status:'run'};r.json({id:j});const f={c:200,status(c){this.c=c;return this},json(o){if(this.c>=400){jobs[j]={status:'error',error:o.error};DIAG.counts.analyzeErr++;diagPush(DIAG.jobs,{kind:p==='/api/frame'?'frame':'analyze',stage:'',err:String(o.error||'').slice(0,300),url:String((q.body&&q.body.url)||'').slice(0,200),dur:0})}else jobs[j]={status:'done',result:o}}};h(q,f)})};app.use(express.static('public',{setHeaders:(res,p)=>{if(/\.html?$/i.test(p))res.setHeader('Cache-Control','no-cache')}}));app.use('/out',express.static(OUT,{setHeaders:(res)=>{res.setHeader('X-Robots-Tag','noindex, nofollow')}}));
 require('./pay')(app,jobs);const errlog=require('./errlog')(jobs);
 const RC=(()=>{try{return require('child_process').execFileSync('yt-dlp',['--help'],{encoding:'utf8',maxBuffer:1<<26}).includes('--remote-components')}catch(e){return false}})();
 const ytJs=a=>process.env.YTDLP_JS?['--js-runtimes','node',...(RC?['--remote-components','ejs:github']:[]),...a]:a;
@@ -63,6 +63,10 @@ const rlOk=(k,max,win)=>{const n=Date.now();RLH[k]=(RLH[k]||[]).filter(t=>n-t<wi
 const rlIp=q=>'rl:'+chatIp(q);
 let prevRun=0,frameRun=0; /* job pratinjau/frame yang sedang jalan (batas global) */
 const RL429='Terlalu sering, tunggu sebentar.',BUSY429='Server sedang sibuk, coba lagi sebentar.';
+/*Fase 1 auto-clipper (5 Des 2026): kandidat momen dari transkrip + hapus
+  jeda sunyi. Modul autoclip.js — subtitle yt-dlp + Gemini gratis + ffmpeg. */
+const autoClip=require('./autoclip')({sh,runp,OUT,aiMod,id,chatIp,rlOk,RL429,BUSY429});
+app.post('/api/autoclip/candidates',autoClip.candidates);
 app.post('/api/upload',(q,r)=>{if(!rlOk(rlIp(q)+':up',5,3600e3))return r.status(429).json({error:RL429});
  const name=upSafe(decodeURIComponent(String(q.query.name||'video.mp4'))),ext=(name.split('.').pop()||'mp4').toLowerCase();
  if(!UPEXT[ext])return r.status(400).json({error:'Format video tidak didukung (MP4/MOV/MKV/WebM/AVI).'});
@@ -496,6 +500,9 @@ app.post('/api/render',(q,r)=>{const{url,start,end,cfg}=q.body;if(!upGet(url)&&!
    if(isErr)return;let m;
    if(m=l.match(/^out_time_(?:us|ms)=(\d+)/)){const sec=+m[1]/1e6;J.pct=Math.max(J.pct,Math.min(99,Math.round(45+55*Math.min(1,sec/T))));J.line='Render '+sec.toFixed(1)+'s / '+T+'s'+(J.speed?' - kecepatan '+J.speed:'');J.last=Date.now()}
    else if(m=l.match(/^speed=\s*(\S+)/)){J.speed=m[1];J.last=Date.now()}});
+  /* Fase 1: hapus jeda sunyi (post-pass; video+audio dipotong bersamaan
+     supaya tetap sinkron — gagal = klip asli tetap dipakai, render jalan terus) */
+  if(cfg&&cfg.silence&&!mute&&!useVo){try{const sr=await autoClip.removeSilence(j,J,o,T,eo,t=>jlog(j,t));if(sr)jlog(j,'Jeda sunyi dihapus: '+sr.removed.toFixed(1)+' dtk ('+sr.n+' segmen)')}catch(x){jlog(j,'Hapus jeda sunyi dilewati: '+String(x.message).slice(0,100))}}
   if(cfg&&cfg.cover)await mkCover(j,J,v,cfg,T);
   try{fs.unlinkSync(v)}catch(x){}
   if(voFile)try{fs.unlinkSync(voFile)}catch(x){}
