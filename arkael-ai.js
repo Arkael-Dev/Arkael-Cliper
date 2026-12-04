@@ -1453,6 +1453,12 @@ app.post('/v1/chat/completions',async(q,r)=>{try{
   }
   if(modeName==='manhua')return r.status(400).json({error:{message:'Tool calling tidak didukung di mode Manhua.',type:'invalid_request'}});
  }
+ /* Mode telepon (nelpon): jawaban dibacakan dengan suara — harus singkat,
+    lisan, dan tanpa format berat. Klien web mengirim voiceCall:true saat
+    panggilan aktif. Didefinisikan di sini (sebelum mTok) supaya tidak kena
+    TDZ — mTok memakai voiceCall. */
+ const voiceCall=body.voiceCall===true;
+ const voiceRule='[PERCAKAPAN SUARA] Pengguna sedang menelepon (percakapan suara). Jawab SINGKAT dan natural seperti sedang mengobrol di telepon: langsung ke intinya, pakai bahasa lisan sehari-hari, sekitar 2-4 kalimat pendek kecuali pengguna minta penjelasan panjang. Jangan pakai tabel, heading, daftar panjang, blok kode, atau format markdown berat — jawaban akan dibacakan dengan suara.';
  const mTok=modeName==='manhua'?MANHUA_MAX_TOKENS:(voiceCall?1000:0),mTO=modeName==='manhua'?MANHUA_TIMEOUT_MS:0; // Manhua: jawaban panjang (8000 token) + timeout 240 dtk supaya cerita selesai; mode telepon: maks 1000 token supaya jawaban singkat & cepat selesai; mode lain 0 = perilaku lama
  const imgs=msgImgs(msgs);
  const userImgCount=imgs.list.length; // lampiran gambar user (maks 4) — panel Manhua punya batas sendiri (COMIC_BATCH_IMG per request, multi-batch bila lebih)
@@ -1515,11 +1521,8 @@ app.post('/v1/chat/completions',async(q,r)=>{try{
  const uLang=detectUserLang(lastUserMsg?msgText(lastUserMsg):'');
  const langRule=uLang==='en'?'[ATURAN BAHASA — WAJIB: Pengguna menulis dalam Bahasa Inggris. Jawab SELALU dalam Bahasa Inggris. Jangan pakai Bahasa Indonesia.]':'[ATURAN BAHASA: Pengguna menulis dalam Bahasa Indonesia. Jawab dalam Bahasa Indonesia.]';
  prompt=langRule+'\n\n'+prompt;
- /* Mode telepon (nelpon): jawaban dibacakan dengan suara — harus singkat,
-    lisan, dan tanpa format berat supaya cepat selesai dan enak didengar.
-    Klien web mengirim voiceCall:true saat panggilan aktif. */
- const voiceCall=body.voiceCall===true;
- const voiceRule='[PERCAKAPAN SUARA] Pengguna sedang menelepon (percakapan suara). Jawab SINGKAT dan natural seperti sedang mengobrol di telepon: langsung ke intinya, pakai bahasa lisan sehari-hari, sekitar 2-4 kalimat pendek kecuali pengguna minta penjelasan panjang. Jangan pakai tabel, heading, daftar panjang, blok kode, atau format markdown berat — jawaban akan dibacakan dengan suara.';
+ /* Mode telepon: suntik aturan suara ke prompt (voiceCall/voiceRule
+    didefinisikan sebelum mTok di atas). */
  if(voiceCall)prompt=voiceRule+'\n\n'+prompt;
  const upMsgs=imgs.list.length?[{role:'user',content:[{type:'text',text:prompt}].concat(imgs.list.map(im=>({type:'image_url',image_url:{url:'data:'+im.mime+';base64,'+im.data}})))}]:null;
  const tradeMode=body.trade===true||modeName==='trading';
