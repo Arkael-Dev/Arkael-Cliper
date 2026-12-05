@@ -329,8 +329,22 @@ const cmd=txt=>{const[c0,a]=txt.trim().split(/\s+/),c=String(c0||'').toLowerCase
   const o=pickOldest(waiting().filter(x=>x.amt===v));if(!o)return tg('❌ Tidak ada pesanan menunggu dengan nominal '+rp(v)+' (24 jam terakhir).\nCek /status');settle(o)}
  else if(c==='/token'){const v=+String(a||'').replace(/[^\d]/g,'');const o=Object.values(O).filter(x=>x.st==='paid'&&x.amt===v).sort((x,y)=>y.t-x.t)[0];tgH(o?(AIPLANS[o.plan]?'🔑 API Key Pro '+rp(o.amt)+'\n<code>'+o.apiKey+'</code>\n🪙 Sisa: '+(o.aiLeft||0).toLocaleString('id-ID')+' token':(o.dev?'🛠 Token developer':'🔑 Token '+rp(o.amt))+'\n<code>'+o.tok.match(/.{4}/g).join('-')+'</code>')+'\n👤 Kontak: '+H(o.ct||'-'):'❌ Tidak ada pesanan lunas dengan nominal '+rp(v))}
  else if(c==='/cabut'){const v=+String(a||'').replace(/[^\d]/g,'');if(!v)return tg('ℹ️ Format: /cabut 25061');const o=Object.values(O).filter(x=>x.st==='paid'&&!x.dev&&x.amt===v).sort((x,y)=>y.t-x.t)[0];if(!o)return tg('❌ Tidak ada pesanan lunas dengan nominal '+rp(v));o.st='revoked';o.exp=0;save();tg('🚫 Token pesanan '+rp(v)+' dicabut ('+(o.ct||'-')+')')}
- else if(c==='/dev'){const tok=newTok(),u=siteUrl(),f=tok.match(/.{4}/g).join('-');
-  const dvO={st:'paid',t:Date.now(),amt:0,plan:'bulan',ct:'developer',tok,apiKey:newApiKey(),apiUsed:0,exp:Date.now()+365*DAY,left:0,sids:[],dev:1};O['dv'+Date.now().toString(36)]=dvO;save();
+ else if(c==='/dev'){
+  /* /dev idempotent: kalau sudah ada token developer yang masih berlaku,
+     kembalikan token & API key YANG SAMA, jangan buat yang baru.
+     Sebelumnya tiap /dev bikin token baru, jadi user harus tempel ulang
+     token berkali-kali dan token lama jadi tidak dikenal ("Token Saya"
+     error, harus /devoff lalu /dev lagi). Sekarang token dev permanen:
+     satu token dipakai terus sampai dicabut pakai /devoff. */
+  const now=Date.now();
+  let dvO=Object.values(O).filter(o=>o&&o.dev&&o.st==='paid'&&o.exp>now&&o.tok&&o.apiKey).sort((a,b)=>(b.t||0)-(a.t||0))[0];
+  let tok;
+  if(dvO){ tok=dvO.tok; }
+  else{
+    tok=newTok();
+    dvO={st:'paid',t:now,amt:0,plan:'bulan',ct:'developer',tok,apiKey:newApiKey(),apiUsed:0,exp:now+365*DAY,left:0,sids:[],dev:1};O['dv'+now.toString(36)]=dvO;save();
+  }
+  const u=siteUrl(),f=tok.match(/.{4}/g).join('-');
   api('sendMessage',{chat_id:E.TG_CHAT,parse_mode:'HTML',text:'🛠 Token developer (akses penuh tanpa bayar, 1 tahun)\n<code>'+f+'</code>\nKetuk token untuk menyalin, tempel di kolom "Punya token?" lalu Aktifkan.\n\n🔑 API Key Pro (Arkael AI): <code>'+dvO.apiKey+'</code>\nTempel di web (Custom AI) atau di OpenCode/Cursor, Base URL https://arkaelcliper.us.ci/v1, model arkael-ai. Jangan bagikan key ini.'+(u?'\nAtau ketuk tombol di bawah untuk langsung masuk.':''),reply_markup:u?{inline_keyboard:[[{text:'🌐 Buka sebagai developer',url:u+'/auth/dt?t='+tok}]]}:undefined})}
  else if(c==='/devoff'){let n=0;for(const k in O)if(O[k].dev){delete O[k];n++}save();tg('🧹 Token developer dicabut: '+n)}
  else if(c==='/gentoken'){const p=txt.trim().split(/\s+/),dArg=String(p[1]||''),uArg=String(p[2]||'').trim();
