@@ -1732,6 +1732,12 @@ app.post('/v1/chat/completions',async(q,r)=>{try{
    Dipakai tombol speaker di Chat AI — membacakan jawaban AI. Bukan untuk render.
    Rate limit: 20/menit/IP. Teks maks 2000 karakter. Suara hanya id-ID (Ardi cowok / Gadis cewek). */
 const {edgeTTS:edgeSpeak,VOICES:TTS_VOICES}=require('./edge-tts');
+/* Suara kustom developer (voice-upload.js): upload MP3 / YouTube -> Fish Audio
+   clone. Endpoint dev-only di /api/dev/voice/*; TTS suara kustom lewat
+   /api/tts {voice:'custom'} (atau 'custom:<id>'). Tanpa FISH_AUDIO_API_KEY,
+   upload tetap tersimpan tapi TTS custom fallback ke Ardi/Gadis. */
+const devVoice=require('./voice-upload');
+devVoice.registerDevVoice(app,{chatIp});
 const TTSH={};
 const ttsLim=q=>{const ip=chatIp(q),n=Date.now();TTSH[ip]=(TTSH[ip]||[]).filter(t=>n-t<6e4);if(TTSH[ip].length>=20)return false;TTSH[ip].push(n);return true};
 app.post('/api/tts',async(q,r)=>{try{
@@ -1744,8 +1750,27 @@ app.post('/api/tts',async(q,r)=>{try{
  text=text.replace(/https?:\/\/\S+/g,' tautan ').replace(/[*_`#>\[\]()]/g,'').replace(/\n+/g,' ').slice(0,2000);
  const voice=TTS_VOICES[String(b.voice||'').toLowerCase()]||undefined;
  const rate=String(b.rate||'').toLowerCase();
- const mp3=await edgeSpeak(text,voice,rate);
- r.set('Content-Type','audio/mpeg');r.set('Cache-Control','no-store');r.send(mp3);
+ /* Suara kustom (dev-only): voice 'custom' = suara aktif pilihan dev,
+    'custom:<id>' = suara tertentu. Tanpa key Fish / gagal Fish -> fallback
+    ke Edge bawaan (Ardi/Gadis) supaya Dengarkan/Nelpon tetap bunyi; alasan
+    fallback dikirim lewat header X-Arkael-Voice-Fallback. Non-dev yang
+    meminta suara kustom diam-diam dapat suara bawaan. */
+ let mp3=null,usedCustom=null,fallbackNote='';
+ const custom=devVoice.resolveCustom(String(b.voice||''));
+ if(custom){
+   let isDev=false;
+   try{isDev=!!(app.locals.chatAuth&&app.locals.chatAuth(q).dev)}catch(e){}
+   if(!isDev){console.log('[tts] suara kustom diminta non-dev, fallback bawaan')}
+   else{
+     try{mp3=await devVoice.speakCustom(text,custom);usedCustom=custom.id}
+     catch(e){fallbackNote=(e&&e.needKey)?'fish-key-missing':'fish-error';console.log('[tts] custom fallback ('+fallbackNote+'): '+String(e.message||e).slice(0,120))}
+   }
+ }
+ if(fallbackNote)r.set('X-Arkael-Voice-Fallback',fallbackNote);
+ if(!mp3)mp3=await edgeSpeak(text,voice,rate);
+ r.set('Content-Type','audio/mpeg');r.set('Cache-Control','no-store');
+ if(usedCustom)r.set('X-Arkael-Voice','custom:'+usedCustom);
+ r.send(mp3);
 }catch(e){const m=String(e.message||e);console.log('[tts] gagal: '+m.slice(0,120));r.status(/Terlalu sering/i.test(m)?429:502).json({error:m.slice(0,300)})}});
 /*===== ROUTER KUSTOM (BYOK) — teruskan chat ke router AI lain =====
   POST /api/custom-chat {base, key, model, messages, stream?}
