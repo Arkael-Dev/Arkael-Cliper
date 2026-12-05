@@ -1626,7 +1626,7 @@ app.post('/v1/chat/completions',async(q,r)=>{try{
     gate 403 di atas sudah memastikan hanya Dev yang sampai sini). Seluruh
     mode ini bertema dewasa, jadi tidak perlu menunggu ADULT_RE cocok dulu.
     (6 Des 2026: pindah dari Grok 4.7 ke rute AZ biar ASMR juga murah.) */
- if(modeName==='asmr18'&&isAuto&&!free&&isDevUser){routeAtmoId=atmoModelFor('glm-5.3-flash');chargeModel='glm-5.3-flash';console.log('[smart-route] asmr18 Dev -> glm-5.3-flash (AZ murah)')}
+ if(modeName==='asmr18'&&isAuto&&!free&&isDevUser){routeAtmoId=atmoModelFor('deepseek-v4.1-flash');chargeModel='deepseek-v4.1-flash';console.log('[smart-route] asmr18 Dev -> deepseek-v4.1-flash (GLM menolak konten eksplisit di tengah adegan, DeepSeek lebih longgar)')}
  if(smartTier)console.log('[smart-route] auto tier='+smartTier.tier+' skor='+smartTier.score+' -> '+(smartPick||'default')+(pro&&pro.aiHemat?' (hemat)':''));
  if(body.stream===true){
    /* === STREAMING (SSE) === Header SSE + X-Arkael-* baru diset saat chunk
