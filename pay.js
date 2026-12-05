@@ -27,7 +27,7 @@ const sign=v=>v+'.'+crypto.createHmac('sha256',SECRET).update(v).digest('hex');
 const same=(a,b)=>{a=Buffer.from(String(a));b=Buffer.from(String(b));return a.length===b.length&&crypto.timingSafeEqual(a,b)};
 const unsign=s=>{if(!s)return'';const i=s.lastIndexOf('.'),v=s.slice(0,i);return same(sign(v),s)?v:''};
 const ck=q=>{const o={};for(const x of(q.headers.cookie||'').split(';')){const i=x.indexOf('=');if(i>0)o[x.slice(0,i).trim()]=x.slice(i+1).trim()}return o};
-const isDev=q=>{const v=unsign(ck(q).ac_dev);return v.startsWith('dev:')&&+v.slice(4)>Date.now()};
+const isDev=q=>{const v=unsign(ck(q).ac_dev);if(v.startsWith('dev:')&&+v.slice(4)>Date.now())return true;/* Dev juga dikenali dari API key Dev (?key=/Bearer) — bukan hanya cookie ac_dev. Sebelumnya /api/dev/* (termasuk /api/dev/voices yang merender tombol Generate Token Dev) menolak pengguna yang hanya menempel kunci Dev di web, jadi panel Dev gagal muat ("Gagal memuat daftar suara") dan tombol Generate tidak pernah muncul (6 Des 2026). */const k=String(q.query.key||'').trim()||String(q.headers.authorization||'').replace(/^Bearer\s+/i,'').trim();if(!k)return false;const o=byApiKey(k);return !!(o&&o.dev&&o.exp>Date.now())};
 const https=q=>q.headers['x-forwarded-proto']==='https'||q.protocol==='https';
 const setCk=(q,r,n,v,age)=>r.append('Set-Cookie',`${n}=${v}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${age}${https(q)?'; Secure':''}`);
 const base=q=>(E.BASE_URL||(https(q)?'https':'http')+'://'+(q.headers['x-forwarded-host']||q.headers.host)).replace(/\/$/,'');
