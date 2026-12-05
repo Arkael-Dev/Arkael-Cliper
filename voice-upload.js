@@ -194,7 +194,7 @@ async function fishSpeak(text, referenceId) {
     const r = await fetch(FISH_BASE() + '/v1/tts', {
       method: 'POST',
       headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json', model: fishModel() },
-      body: JSON.stringify({ text: ch, reference_id: referenceId, format: 'mp3' }),
+      body: JSON.stringify({ text: ch, reference_id: referenceId, format: 'mp3', latency: 'balanced' }),
       signal: AbortSignal.timeout(60000)
     });
     if (!r.ok) {
