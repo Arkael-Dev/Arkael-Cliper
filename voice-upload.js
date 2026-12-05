@@ -13,7 +13,7 @@
      fallback ke suara bawaan (Ardi/Gadis) dan memberi header
      X-Arkael-Voice-Fallback: fish-key-missing. Pemilik perlu daftar di
      fish.audio dan isi key itu bila mau cloning jalan (kuota gratis
-     Fish Audio +/-7 menit/bulan; model default s2.1-pro-free).
+     Fish Audio +/-7 menit/bulan; model default s3-pro-free).
    - Keamanan: semua endpoint /api/dev/voice/* HANYA untuk developer
      (app.locals.chatAuth().dev — cookie dev yang sama seperti akses dev
      lainnya); selain itu 403. Batas file 10 MB, durasi 5-60 detik (lebih
@@ -34,7 +34,7 @@ const MAX_BYTES = 10 * 1024 * 1024;      // 10 MB
 const MIN_SEC = 5, MAX_SEC = 60;         // durasi referensi 5-60 detik
 const FISH_BASE = () => String(process.env.FISH_AUDIO_BASE || 'https://api.fish.audio').replace(/\/+$/, '');
 const fishKey = () => String(process.env.FISH_AUDIO_API_KEY || process.env.FISH_API_KEY || '').trim();
-const fishModel = () => String(process.env.FISH_AUDIO_MODEL || 's2.1-pro-free').trim();
+const fishModel = () => String(process.env.FISH_AUDIO_MODEL || 's3-pro-free').trim();
 const YT_HOSTS = new Set(['youtube.com', 'www.youtube.com', 'm.youtube.com', 'music.youtube.com', 'youtu.be', 'www.youtu.be']);
 
 /*--- store (data/voices/meta.json): {voices:[{id,name,file,duration,created,source,sourceUrl,fishVoiceId,fishState}], activeId} ---*/
