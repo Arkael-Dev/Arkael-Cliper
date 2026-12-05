@@ -9,6 +9,20 @@
      MP3), suara didaftarkan ke Fish Audio (POST /model) lalu TTS lewat
      Fish Audio (POST /v1/tts, reference_id). Kunci dibaca dari env
      FISH_AUDIO_API_KEY (fallback FISH_API_KEY) — JANGAN tulis kunci di sini.
+   - Provider kedua (cadangan): Replicavox (OpenAI-compatible,
+     https://api.replicavox.com/v1, kunci env REPLICAVOX_API_KEY):
+     clone via POST /v1/audio/clones (multipart: name, file, language,
+     description) lalu TTS via POST /v1/audio/speech JSON
+     {model:'replicavox-expressive-v2', voice:'clone_...', input,
+     response_format:'mp3'}. Paket gratis: 15.000 karakter/bulan,
+     1 clone publik; bahasa hanya 10 (EN/ES/FR/DE/IT/PT/RU/ZH/JA/KO) —
+     TANPA Indonesia, jadi Replicavox hanya cadangan (terutama teks
+     non-Indonesia); Fish tetap utama untuk Indonesia.
+   - Provider aktif disimpan di meta.json (provider: 'fish' | 'replicavox',
+     default 'fish'), bisa diganti developer lewat
+     POST /api/dev/voice/provider. speakCustom memakai provider aktif;
+     bila gagal / tidak terkonfigurasi, fallback ke provider lain yang
+     terkonfigurasi, lalu ke Ardi/Gadis (handler /api/tts) seperti biasa.
    - Tanpa kunci Fish: upload + simpan + pilih TETAP jalan; TTS suara kustom
      fallback ke suara bawaan (Ardi/Gadis) dan memberi header
      X-Arkael-Voice-Fallback: fish-key-missing. Pemilik perlu daftar di
@@ -35,15 +49,30 @@ const MIN_SEC = 5, MAX_SEC = 60;         // durasi referensi 5-60 detik
 const FISH_BASE = () => String(process.env.FISH_AUDIO_BASE || 'https://api.fish.audio').replace(/\/+$/, '');
 const fishKey = () => String(process.env.FISH_AUDIO_API_KEY || process.env.FISH_API_KEY || '').trim();
 const fishModel = () => String(process.env.FISH_AUDIO_MODEL || 's3-pro-free').trim();
+const REPLICA_BASE = () => String(process.env.REPLICAVOX_BASE || 'https://api.replicavox.com/v1').replace(/\/+$/, '');
+const replicaKey = () => String(process.env.REPLICAVOX_API_KEY || '').trim();
+const replicaModel = () => String(process.env.REPLICAVOX_MODEL || 'replicavox-expressive-v2').trim();
+const PROVIDERS = ['fish', 'replicavox'];
 const YT_HOSTS = new Set(['youtube.com', 'www.youtube.com', 'm.youtube.com', 'music.youtube.com', 'youtu.be', 'www.youtu.be']);
 
-/*--- store (data/voices/meta.json): {voices:[{id,name,file,duration,created,source,sourceUrl,fishVoiceId,fishState}], activeId} ---*/
+/*--- store (data/voices/meta.json): {voices:[{id,name,file,duration,created,source,sourceUrl,fishVoiceId,fishState,replicaCloneId,replicaState}], activeId, provider} ---*/
 function loadMeta() {
   try {
     const j = JSON.parse(fs.readFileSync(META_FILE(), 'utf8'));
-    if (j && Array.isArray(j.voices)) return { voices: j.voices, activeId: j.activeId || null };
+    if (j && Array.isArray(j.voices)) {
+      const provider = PROVIDERS.includes(j.provider) ? j.provider : 'fish';
+      return { voices: j.voices, activeId: j.activeId || null, provider };
+    }
   } catch (e) {}
-  return { voices: [], activeId: null };
+  return { voices: [], activeId: null, provider: 'fish' };
+}
+/* Provider suara kustom aktif (default 'fish'). */
+function getProvider() { const m = loadMeta(); return m.provider || 'fish'; }
+function setProvider(p) {
+  const provider = String(p || '').trim().toLowerCase();
+  if (!PROVIDERS.includes(provider)) throw new Error('Provider tidak dikenal (pakai fish atau replicavox).');
+  const m = loadMeta(); m.provider = provider; saveMeta(m);
+  return provider;
 }
 function saveMeta(m) {
   fs.mkdirSync(VOICES_DIR(), { recursive: true });
@@ -144,10 +173,64 @@ async function fishSpeak(text, referenceId) {
   if (!buf.length) throw new Error('Fish Audio mengembalikan audio kosong.');
   return buf;
 }
-/* Bicara dengan suara kustom: daftarkan dulu ke Fish bila belum (lazy —
-   jadi upload tanpa key tetap bisa dipakai setelah key diisi), lalu TTS. */
-async function speakCustom(text, voice) {
-  if (!voice) throw new Error('Suara kustom tidak ditemukan.');
+/*--- Replicavox API (OpenAI-compatible, tanpa SDK) ---
+   Clone: POST /v1/audio/clones (multipart: name, file, language,
+   description) -> {id:'clone_...', status:'ready'}. TTS:
+   POST /v1/audio/speech JSON {model:'replicavox-expressive-v2',
+   voice:'clone_...', input, response_format:'mp3'} -> byte mp3.
+   Bahasa clone 'en' (Replicavox tidak mendukung Indonesia; suara tetap
+   meniru timbre referensi, bahasa ditentukan teks input). */
+async function replicaCreateVoice({ title, filePath }) {
+  const key = replicaKey();
+  if (!key) { const e = new Error('REPLICAVOX_API_KEY belum diisi di server.'); e.needKey = true; e.provider = 'replicavox'; e.fallbackNote = 'replica-key-missing'; throw e; }
+  const buf = fs.readFileSync(filePath);
+  const fd = new FormData();
+  fd.append('name', title);
+  fd.append('file', new Blob([buf], { type: 'audio/mpeg' }), path.basename(filePath));
+  fd.append('language', 'en');
+  fd.append('description', 'Arkael AI custom voice (dev)');
+  const r = await fetch(REPLICA_BASE() + '/audio/clones', {
+    method: 'POST', headers: { Authorization: 'Bearer ' + key }, body: fd,
+    signal: AbortSignal.timeout(120000)
+  });
+  const txt = await r.text().catch(() => '');
+  if (!r.ok) { const e = new Error('Replicavox menolak pembuatan suara (HTTP ' + r.status + '): ' + txt.slice(0, 200)); e.provider = 'replicavox'; e.fallbackNote = 'replica-error'; throw e; }
+  let j = null; try { j = JSON.parse(txt); } catch (e) {}
+  const id = j && String(j.id || '');
+  if (!id) { const e = new Error('Replicavox tidak mengembalikan id clone.'); e.provider = 'replicavox'; e.fallbackNote = 'replica-error'; throw e; }
+  return { replicaCloneId: id, state: String((j && j.status) || 'ready') };
+}
+async function replicaSpeak(text, cloneId) {
+  const key = replicaKey();
+  if (!key) { const e = new Error('REPLICAVOX_API_KEY belum diisi di server.'); e.needKey = true; e.provider = 'replicavox'; e.fallbackNote = 'replica-key-missing'; throw e; }
+  const r = await fetch(REPLICA_BASE() + '/audio/speech', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ model: replicaModel(), voice: cloneId, input: String(text || '').slice(0, 2000), response_format: 'mp3' }),
+    signal: AbortSignal.timeout(60000)
+  });
+  if (!r.ok) {
+    const t = await r.text().catch(() => '');
+    const e = new Error('Replicavox TTS gagal (HTTP ' + r.status + '): ' + t.slice(0, 200));
+    e.provider = 'replicavox'; e.fallbackNote = 'replica-error'; throw e;
+  }
+  const buf = Buffer.from(await r.arrayBuffer());
+  if (!buf.length) { const e = new Error('Replicavox mengembalikan audio kosong.'); e.provider = 'replicavox'; e.fallbackNote = 'replica-error'; throw e; }
+  return buf;
+}
+/* Bicara lewat satu provider: daftarkan dulu ke provider itu bila belum
+   (lazy — jadi upload tanpa key tetap bisa dipakai setelah key diisi). */
+async function speakVia(provider, text, voice) {
+  if (provider === 'replicavox') {
+    if (!voice.replicaCloneId) {
+      const made = await replicaCreateVoice({ title: voice.name, filePath: path.join(VOICES_DIR(), voice.file) });
+      voice.replicaCloneId = made.replicaCloneId; voice.replicaState = made.state || 'ready';
+      const m = loadMeta();
+      const v = m.voices.find(x => x.id === voice.id);
+      if (v) { v.replicaCloneId = voice.replicaCloneId; v.replicaState = voice.replicaState; saveMeta(m); }
+    }
+    return replicaSpeak(text, voice.replicaCloneId);
+  }
   if (!voice.fishVoiceId) {
     const made = await fishCreateVoice({ title: voice.name, filePath: path.join(VOICES_DIR(), voice.file) });
     voice.fishVoiceId = made.fishVoiceId; voice.fishState = made.state || 'ready';
@@ -156,6 +239,29 @@ async function speakCustom(text, voice) {
     if (v) { v.fishVoiceId = voice.fishVoiceId; v.fishState = voice.fishState; saveMeta(m); }
   }
   return fishSpeak(text, voice.fishVoiceId);
+}
+/* Bicara dengan suara kustom: pakai provider aktif (meta.provider,
+   default fish). Bila provider aktif gagal / tidak terkonfigurasi,
+   fallback ke provider lain yang terkonfigurasi; bila keduanya gagal,
+   lempar error provider aktif (handler /api/tts lalu fallback ke
+   Ardi/Gadis seperti biasa). */
+async function speakCustom(text, voice) {
+  if (!voice) throw new Error('Suara kustom tidak ditemukan.');
+  const active = getProvider();
+  const other = active === 'replicavox' ? 'fish' : 'replicavox';
+  const otherConfigured = other === 'replicavox' ? !!replicaKey() : !!fishKey();
+  try {
+    return await speakVia(active, text, voice);
+  } catch (e) {
+    if (!otherConfigured) throw e;
+    console.log('[devvoice] provider ' + active + ' gagal, fallback ke ' + other + ': ' + String(e.message || e).slice(0, 120));
+    try {
+      return await speakVia(other, text, voice);
+    } catch (e2) {
+      console.log('[devvoice] provider ' + other + ' juga gagal: ' + String(e2.message || e2).slice(0, 120));
+      throw e;
+    }
+  }
 }
 /* voice param dari klien: 'custom' = suara aktif, 'custom:<id>' = suara tertentu. */
 function resolveCustom(rawVoice) {
@@ -182,7 +288,7 @@ async function storeVoice({ tmpPath, ext, name, source, sourceUrl }) {
   fs.mkdirSync(VOICES_DIR(), { recursive: true });
   fs.renameSync(tmpPath, finalPath);
   const meta = loadMeta();
-  const rec = { id, name: cleanName(name), file, duration: Math.round(dur * 10) / 10, created: Date.now(), source, sourceUrl: sourceUrl || '', fishVoiceId: null, fishState: fishKey() ? 'pending' : 'no-key', trimmed: !!trimmed };
+  const rec = { id, name: cleanName(name), file, duration: Math.round(dur * 10) / 10, created: Date.now(), source, sourceUrl: sourceUrl || '', fishVoiceId: null, fishState: fishKey() ? 'pending' : 'no-key', replicaCloneId: null, replicaState: replicaKey() ? 'pending' : 'no-key', trimmed: !!trimmed };
   meta.voices.push(rec);
   saveMeta(meta);
   /* Daftarkan ke Fish bila ada key — gagal Fish TIDAK menggagalkan upload. */
@@ -197,6 +303,20 @@ async function storeVoice({ tmpPath, ext, name, source, sourceUrl }) {
       const m2 = loadMeta(); const v2 = m2.voices.find(x => x.id === id);
       if (v2) { v2.fishState = rec.fishState; saveMeta(m2); }
       console.log('[devvoice] Fish create gagal (upload tetap tersimpan): ' + String(e.message || e).slice(0, 150));
+    }
+  }
+  /* Daftarkan ke Replicavox bila ada key — gagal Replicavox TIDAK menggagalkan upload. */
+  if (replicaKey()) {
+    try {
+      const made = await replicaCreateVoice({ title: rec.name, filePath: finalPath });
+      rec.replicaCloneId = made.replicaCloneId; rec.replicaState = made.state || 'ready';
+      const m2 = loadMeta(); const v2 = m2.voices.find(x => x.id === id);
+      if (v2) { v2.replicaCloneId = rec.replicaCloneId; v2.replicaState = rec.replicaState; saveMeta(m2); }
+    } catch (e) {
+      rec.replicaState = 'error: ' + String(e.message || e).slice(0, 120);
+      const m2 = loadMeta(); const v2 = m2.voices.find(x => x.id === id);
+      if (v2) { v2.replicaState = rec.replicaState; saveMeta(m2); }
+      console.log('[devvoice] Replicavox create gagal (upload tetap tersimpan): ' + String(e.message || e).slice(0, 150));
     }
   }
   return rec;
@@ -215,13 +335,31 @@ function registerDevVoice(app, opts) {
     if (!isDevReq(app, q)) { r.status(403).json({ error: 'Hanya developer.' }); return false; }
     return true;
   };
-  const pub = v => ({ id: v.id, name: v.name, duration: v.duration, created: v.created, source: v.source, fishVoiceId: v.fishVoiceId || null, fishState: v.fishState || 'no-key', trimmed: !!v.trimmed });
+  const pub = v => ({ id: v.id, name: v.name, duration: v.duration, created: v.created, source: v.source, fishVoiceId: v.fishVoiceId || null, fishState: v.fishState || 'no-key', replicaCloneId: v.replicaCloneId || null, replicaState: v.replicaState || 'no-key', trimmed: !!v.trimmed });
 
-  /* Daftar suara + status kunci Fish + suara aktif. */
+  /* Daftar suara + status kedua provider + provider aktif. */
   app.get('/api/dev/voices', (q, r) => {
     if (!needDev(q, r)) return;
     const m = loadMeta();
-    r.json({ fishConfigured: !!fishKey(), fishModel: fishModel(), activeId: m.activeId, voices: m.voices.map(pub) });
+    r.json({ fishConfigured: !!fishKey(), fishModel: fishModel(), replicaConfigured: !!replicaKey(), replicaModel: replicaModel(), provider: m.provider || 'fish', activeId: m.activeId, voices: m.voices.map(pub) });
+  });
+
+  /* Lihat / ganti provider suara kustom aktif ('fish' default, 'replicavox' cadangan). */
+  app.get('/api/dev/voice/provider', (q, r) => {
+    if (!needDev(q, r)) return;
+    const m = loadMeta();
+    r.json({ ok: true, provider: m.provider || 'fish', fishConfigured: !!fishKey(), replicaConfigured: !!replicaKey() });
+  });
+  app.post('/api/dev/voice/provider', (q, r) => {
+    if (!needDev(q, r)) return;
+    if (!lim(q, 30)) return r.status(429).json({ error: 'Terlalu sering, tunggu sebentar.' });
+    const b = q.body || {};
+    try {
+      const provider = setProvider(b.provider);
+      r.json({ ok: true, provider });
+    } catch (e) {
+      r.status(400).json({ error: String(e.message || e).slice(0, 200) });
+    }
   });
 
   /* Pilih suara aktif (atau null = kembali ke bawaan Ardi/Gadis). */
@@ -302,4 +440,4 @@ function registerDevVoice(app, opts) {
     });
 }
 
-module.exports = { registerDevVoice, resolveCustom, speakCustom, fishSpeak, fishCreateVoice, fishKey, loadMeta, saveMeta, _internals: { sniffAudio, cleanName, probeDuration, YT_HOSTS } };
+module.exports = { registerDevVoice, resolveCustom, speakCustom, fishSpeak, fishCreateVoice, fishKey, replicaSpeak, replicaCreateVoice, replicaKey, getProvider, setProvider, loadMeta, saveMeta, _internals: { sniffAudio, cleanName, probeDuration, YT_HOSTS } };
