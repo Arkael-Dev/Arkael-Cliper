@@ -34,7 +34,23 @@ const base=q=>(E.BASE_URL||(https(q)?'https':'http')+'://'+(q.headers['x-forward
 const DIR=path.join(__dirname,'data'),F=path.join(DIR,'orders.json');let O={};
 try{O=JSON.parse(fs.readFileSync(F,'utf8'))}catch(e){}
 for(const k in O){const o=O[k];if(!(o.st==='paid'&&o.exp>Date.now())&&Date.now()-o.t>7*DAY)delete O[k]}
-const save=()=>{try{fs.mkdirSync(DIR,{recursive:true});fs.writeFileSync(F,JSON.stringify(O))}catch(e){}};
+/* Simpan orders: gabungkan dulu order dari disk supaya save() tidak
+   menghapus order yang dibuat proses lain (bot) setelah server start.
+   Bot dan server web berbagi file orders.json; tanpa merge ini, save()
+   dari server (mis. saat proKey menambah apiUsed) menimpa disk dengan
+   memori server yang usang dan MENGHAPUS kunci dev/pembeli yang baru
+   dibuat bot — itulah sebab /api/me/pro-key 200 tapi /v1 401 untuk
+   kunci yang sama (terbukti 5 Des 2026). */
+const save=()=>{
+  try{
+    fs.mkdirSync(DIR,{recursive:true});
+    try{
+      const disk=JSON.parse(fs.readFileSync(F,'utf8'));
+      for(const id in disk){ if(!O[id]) O[id]=disk[id]; else if((disk[id].t||0)>(O[id].t||0)) O[id]=disk[id]; }
+    }catch(e){}
+    fs.writeFileSync(F,JSON.stringify(O))
+  }catch(e){}
+};
 const hit={},lim=(k,max)=>{const n=Date.now();hit[k]=(hit[k]||[]).filter(x=>n-x<6e4);if(hit[k].length>=max)return false;hit[k].push(n);return true};
 const ipOf=q=>String(q.headers['cf-connecting-ip']||(q.headers['x-forwarded-for']||'').split(',')[0].trim()||q.socket.remoteAddress||'');
 const rp=n=>'Rp'+n.toLocaleString('id-ID');
