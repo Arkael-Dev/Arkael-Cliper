@@ -21,6 +21,10 @@ const chatIp=q=>String(q.headers['cf-connecting-ip']||String(q.headers['x-forwar
 const aiMod=require('./arkael-ai')(app,{id,chatIp});
 /*jobify*/const _post=app.post.bind(app);app.post=(p,h)=>{if(p!=='/api/analyze'&&p!=='/api/frame'&&p!=='/api/autoclip/candidates')return _post(p,h);return _post(p,(q,r)=>{const j=id();jobs[j]={status:'run'};r.json({id:j});const f={c:200,status(c){this.c=c;return this},json(o){if(this.c>=400){jobs[j]={status:'error',error:o.error};DIAG.counts.analyzeErr++;diagPush(DIAG.jobs,{kind:p==='/api/frame'?'frame':'analyze',stage:'',err:String(o.error||'').slice(0,300),url:String((q.body&&q.body.url)||'').slice(0,200),dur:0})}else jobs[j]={status:'done',result:o}}};h(q,f)})};app.use(express.static('public',{setHeaders:(res,p)=>{if(/\.html?$/i.test(p))res.setHeader('Cache-Control','no-cache')}}));app.use('/out',express.static(OUT,{setHeaders:(res)=>{res.setHeader('X-Robots-Tag','noindex, nofollow')}}));
 require('./pay')(app,jobs);const errlog=require('./errlog')(jobs);
+/* Token render "include" API key (5 Des 2026) — logika di keyresolve.js.
+   Dipakai HANYA handler Clipper di bawah (/api/analyze, /api/chat). */
+const {createKeyResolver}=require('./keyresolve');
+const resolveAiKey=createKeyResolver({byTok:k=>app.locals.byTok?app.locals.byTok(k):null,isFreeKey:k=>aiMod.isFreeKey(k)});
 const RC=(()=>{try{return require('child_process').execFileSync('yt-dlp',['--help'],{encoding:'utf8',maxBuffer:1<<26}).includes('--remote-components')}catch(e){return false}})();
 const ytJs=a=>process.env.YTDLP_JS?['--js-runtimes','node',...(RC?['--remote-components','ejs:github']:[]),...a]:a;
 const NICE=(()=>{try{require('child_process').execFileSync('nice',['-n','0','true']);return true}catch(e){return false}})();const nz=(c,a)=>NICE?['nice',['-n','15',c,...a]]:[c,a];
@@ -161,16 +165,26 @@ app.post('/api/chat',async(q,r)=>{try{
  let via='router',left=null,proOrder=null;
  const auth=app.locals.chatAuth?app.locals.chatAuth(q):{dev:false,paid:false},isDev=!!(auth&&auth.dev);
  const key=String(b.key||'').trim();
+ let effKey=key; /* key efektif untuk AI: sama dengan key, kecuali token render provider Arkael yang di-resolusi ke apiKey order-nya */
  if(key){
-  if(key.startsWith('arkael-')){
+  /* Token render "include" API key — HANYA provider Arkael. Provider lain
+     key-nya milik provider itu; jangan sampai API key Arkael terkirim ke
+     provider pihak ketiga. */
+  const pv0=String(b.provider||'arkael').toLowerCase();
+  if(pv0==='arkael'){
+   let rk;try{rk=resolveAiKey(key)}catch(e){return r.status(400).json({error:String(e.message||e).slice(0,300)})}
+   if(rk.free){aiMod.freeGate(q,'chat');via='free';left=aiMod.freeChatLeft(chatIp(q))}
+   else effKey=rk.apiKey;
+  }
+  if(via!=='free'&&effKey.startsWith('arkael-')){
    if(!app.locals.proKey)return r.status(401).json({error:'Kunci Pro tidak dikenal.'});
-   const res=app.locals.proKey(key);
+   const res=app.locals.proKey(effKey);
    if(!res)return r.status(401).json({error:'API key Pro salah atau masa aktif sudah habis.'});
    if(res.limited)return r.status(429).json({error:res.limited==='quota'?'Kuota API paket 1 klip sudah habis (20 panggilan).':'Terlalu sering, tunggu sebentar.'});
    via='pro';proOrder=res.order;
    /* C1 — samakan dengan /v1: kunci AI yang kuotanya habis tidak dilayani. */
    if(proOrder&&proOrder.ai&&(proOrder.aiLeft||0)<=0)return r.status(402).json({error:'Kuota token kunci ini sudah habis. Beli paket token lagi lewat bot Telegram.'});
-  }else{
+  }else if(via!=='free'){
    const pv=String(b.provider||'').toLowerCase();
    if(!CHAT_PROVIDERS.includes(pv))return r.status(400).json({error:'Provider kunci sendiri tidak dikenal.'});
    if(pv==='custom'&&!String(b.base||'').trim())return r.status(400).json({error:'Base URL wajib diisi untuk Custom AI.'});
@@ -203,7 +217,7 @@ app.post('/api/chat',async(q,r)=>{try{
      token pakai usage provider bila ada, kalau tidak estimasi seperti /v1. */
   if(via==='pro'&&proOrder&&proOrder.ai&&app.locals.aiCharge){
    const tok=res.usage&&res.usage.total_tokens?res.usage.total_tokens:aiMod.estTokens(prompt,text);
-   left=app.locals.aiCharge(key,res.model||'arkael-ai',tok);
+   left=app.locals.aiCharge(effKey,res.model||'arkael-ai',tok);
   }
  }
  DIAG.counts.chatOk=(DIAG.counts.chatOk||0)+1;
@@ -213,10 +227,29 @@ app.post('/api/chat',async(q,r)=>{try{
  r.status(/habis|Kunci gratis|Terlalu sering/i.test(m)?429:500).json({error:m.slice(0,300)})}});
 /*===== /AGEN VIDEO =====*/
 
+/* Pesan error ramah (5 Des 2026): ai() melempar body JSON mentah /v1 sebagai
+   Error.message (mis. {"message":"API key ArkaelRouter salah...","type":"invalid_key"})
+   — jangan tampilkan JSON itu ke pengguna. Terjemahkan di sini (server) supaya
+   semua client — termasuk halaman lama yang masih ter-cache di HP — melihat
+   pesan yang jelas. */
+const friendlyErr=m=>{let s=String(m||'');
+ try{const o=JSON.parse(s);if(o&&typeof o.message==='string')s=o.message;else if(typeof o==='string')s=o}catch(e){}
+ if(/invalid_key/i.test(s)||/API key ArkaelRouter salah/i.test(s))return 'API key salah atau masa aktifnya sudah habis. Periksa kunci di kolom API key — untuk Cari klip pakai kunci gratis ARKAEL-GRATIS atau API key dari Token Saya.';
+ return s.slice(0,300)};
+
 app.post('/api/analyze',async(q,r)=>{try{
  const{url,provider,key,model,dur,query,lang}=q.body;
  const up=upGet(url);
- if(!up&&!okUrl(url))throw new Error('URL tidak valid');if(!key)throw new Error('API key kosong');if(aiMod.isFreeKey(key))aiMod.freeGate(q,provider);
+ if(!up&&!okUrl(url))throw new Error('URL tidak valid');if(!key)throw new Error('API key kosong');
+ /* Token render "include" API key — HANYA provider Arkael (bawaan). Untuk
+    provider lain, key diteruskan apa adanya ke provider itu; jangan sampai
+    API key Arkael terkirim ke provider pihak ketiga. Resolusi di sini
+    (sebelum yt-dlp) supaya key yang salah jenis gagal cepat dengan pesan
+    yang jelas, tanpa membuang waktu mengambil video. */
+ const pvA=String(provider||'arkael').toLowerCase();
+ let effKey=key;
+ if(pvA==='arkael'){const rk=resolveAiKey(key);if(rk.free)aiMod.freeGate(q,provider);else effKey=rk.apiKey}
+ else if(aiMod.isFreeKey(key))aiMod.freeGate(q,provider);
  let info,tr='',WD=[],hm='';
  if(up){info={title:up.name,channel:'',uploader:'',duration:up.dur,tags:[]};
   const words=await whisperWords('up',{last:Date.now(),line:''},up.file,up.dur).catch(()=>[]);
@@ -239,8 +272,8 @@ app.post('/api/analyze',async(q,r)=>{try{
  const fix=a=>a.map(k=>{let x=Math.max(0,+k.start||0),y=+k.end||0;const min=long?(+dur||420):+dur>=60?Math.max(65,+dur):0;if(y-x<min){y=x+min;if(vd&&y>vd){y=vd;x=Math.max(0,y-min)}}return{...k,start:x,end:y}}).filter(k=>k.end>k.start);
  const wajib=+dur>=60&&!long?` Setiap klip WAJIB berdurasi minimal ${Math.max(65,+dur)} detik.`:'';
  const prompt=`Kamu editor klip viral TikTok/Shorts. Video: "${info.title}" (durasi ${mm(info.duration||0)}).\nBagian paling sering diputar ulang: ${hm||'tidak ada data'}.\n${query?'Cari momen: '+query+'\n':''}Transkrip:\n${tr.slice(0,200000)||'(tidak ada transkrip)'}\n\nPilih ${jumlah}, tiap klip sekitar ${d}, tanpa tumpang tindih. Info channel: ${info.channel||info.uploader||'-'}. Tag video: ${(info.tags||[]).slice(0,15).join(', ')||'-'}.\nBalas HANYA JSON: {"clips":[{"start":detik,"end":detik,"title":"judul singkat","reason":"alasan singkat","title_en":"short title","reason_en":"short reason","score":1-10}],"hashtags":["#tag1","#tag2"]}. Isi hashtags dengan ${hn} hashtag yang cocok dengan niche channel dan isi video untuk TikTok/Shorts/Reels, campur yang luas dan spesifik, tanpa spasi. WAJIB: title dan reason SELALU dalam bahasa Indonesia, title_en dan reason_en SELALU dalam bahasa Inggris, apa pun bahasa transkripnya.`;
- const txt=await aiMod.completeViaKey(provider,key,model,prompt+aturan+wajib+(mode==='podcast'?'\n\nAkhir (end) setiap klip WAJIB tepat setelah kalimat terakhir selesai diucapkan. Jangan pernah memotong pembicara di tengah kalimat atau tengah cerita; lebih baik klip sedikit lebih panjang.':'')+hookP(plat),q.body.base);
- /*tags*/{const o=JSON.parse(txt.match(/\{[\s\S]*\}/)[0]);r.json({title:info.title,channel:info.channel||info.uploader||'',clips:endSnap(fix(o.clips||[]),WD,long?(+dur||420):+dur>=60?Math.max(65,+dur):0),hashtags:fixTags(o.hashtags,plat)})}}catch(e){r.status(500).json({error:e.message})}});
+ const txt=await aiMod.completeViaKey(provider,effKey,model,prompt+aturan+wajib+(mode==='podcast'?'\n\nAkhir (end) setiap klip WAJIB tepat setelah kalimat terakhir selesai diucapkan. Jangan pernah memotong pembicara di tengah kalimat atau tengah cerita; lebih baik klip sedikit lebih panjang.':'')+hookP(plat),q.body.base);
+ /*tags*/{const o=JSON.parse(txt.match(/\{[\s\S]*\}/)[0]);r.json({title:info.title,channel:info.channel||info.uploader||'',clips:endSnap(fix(o.clips||[]),WD,long?(+dur||420):+dur>=60?Math.max(65,+dur):0),hashtags:fixTags(o.hashtags,plat)})}}catch(e){r.status(500).json({error:friendlyErr(e.message)})}});
 app.post('/api/frame',async(q,r)=>{if(!rlOk(rlIp(q)+':fr',30,6e4))return r.status(429).json({error:RL429});
  if(frameRun>=4)return r.status(429).json({error:BUSY429});
  frameRun++;try{const{url,t}=q.body;const up0=upGet(url);if(!up0&&!okUrl(url))throw new Error('URL tidak valid');
