@@ -52,6 +52,12 @@ const save=()=>{
   }catch(e){}
 };
 const hit={},lim=(k,max)=>{const n=Date.now();hit[k]=(hit[k]||[]).filter(x=>n-x<6e4);if(hit[k].length>=max)return false;hit[k].push(n);return true};
+/* Baca ulang orders.json dari disk ke memori (tambah yang belum ada,
+   ganti dengan versi disk bila lebih baru). Dipakai /dev & /devoff supaya
+   bot tidak mengembalikan kunci Dev usang dari memori (terbukti 6 Des
+   2026: /dev mengembalikan 8ad5 yang sudah dihapus, padahal disk hanya
+   punya c88e yang valid — memori server usang setelah /devoff). */
+const reloadO=()=>{ try{ const disk=JSON.parse(fs.readFileSync(F,'utf8')); for(const id in disk){ if(!O[id]) O[id]=disk[id]; else if((disk[id].t||0)>(O[id].t||0)) O[id]=disk[id]; } }catch(e){} };
 const ipOf=q=>String(q.headers['cf-connecting-ip']||(q.headers['x-forwarded-for']||'').split(',')[0].trim()||q.socket.remoteAddress||'');
 const rp=n=>'Rp'+n.toLocaleString('id-ID');
 // ---- gratis 3 klip/hari untuk pengguna baru (per perangkat via cookie + batas per IP, reset tiap hari kalender WIB) ----
@@ -353,7 +359,11 @@ const cmd=txt=>{const[c0,a]=txt.trim().split(/\s+/),c=String(c0||'').toLowerCase
      error, harus /devoff lalu /dev lagi). Sekarang token dev permanen:
      satu token dipakai terus sampai dicabut pakai /devoff. */
   const now=Date.now();
-  let dvO=Object.values(O).filter(o=>o&&o.dev&&o.st==='paid'&&o.exp>now&&o.tok&&o.apiKey).sort((a,b)=>(b.t||0)-(a.t||0))[0];
+  reloadO(); /* sinkronkan memori dari disk dulu — tanpa ini /dev bisa
+    mengembalikan kunci usang dari memori (8ad5) padahal disk sudah
+    hanya punya kunci yang valid (c88e). */
+  let diskIds=null; try{ diskIds=new Set(Object.keys(JSON.parse(fs.readFileSync(F,'utf8')))); }catch(e){}
+  let dvO=Object.entries(O).filter(([id,o])=>o&&o.dev&&o.st==='paid'&&o.exp>now&&o.tok&&o.apiKey&&(!diskIds||diskIds.has(id))).map(([,o])=>o).sort((a,b)=>(b.t||0)-(a.t||0))[0];
   let tok;
   if(dvO){ tok=dvO.tok; }
   else{
@@ -361,8 +371,8 @@ const cmd=txt=>{const[c0,a]=txt.trim().split(/\s+/),c=String(c0||'').toLowerCase
     dvO={st:'paid',t:now,amt:0,plan:'bulan',ct:'developer',tok,apiKey:newApiKey(),apiUsed:0,exp:now+365*DAY,left:0,sids:[],dev:1};O['dv'+now.toString(36)]=dvO;save();
   }
   const u=siteUrl(),f=tok.match(/.{4}/g).join('-');
-  api('sendMessage',{chat_id:E.TG_CHAT,parse_mode:'HTML',text:'🛠 Token developer (akses penuh tanpa bayar, 1 tahun)\n<code>'+f+'</code>\nKetuk token untuk menyalin, tempel di kolom "Punya token?" lalu Aktifkan.\n\n🔑 API Key Pro (Arkael AI): <code>'+dvO.apiKey+'</code>\nTempel di web (Custom AI) atau di OpenCode/Cursor, Base URL https://arkaelcliper.us.ci/v1, model arkael-ai. Jangan bagikan key ini.'+(u?'\nAtau ketuk tombol di bawah untuk langsung masuk.':''),reply_markup:u?{inline_keyboard:[[{text:'🌐 Buka sebagai developer',url:u+'/auth/dt?t='+tok}]]}:undefined})}
- else if(c==='/devoff'){let n=0;for(const k in O)if(O[k].dev){delete O[k];n++}save();tg('🧹 Token developer dicabut: '+n)}
+  api('sendMessage',{chat_id:E.TG_CHAT,parse_mode:'HTML',text:'🛠 Token developer (akses penuh tanpa bayar, 1 tahun)\n<code>'+f+'</code>\nKetuk token untuk menyalin, tempel di kolom "Punya token?" lalu Aktifkan.\n\n🔑 API Key Developer (Arkael AI): <code>'+dvO.apiKey+'</code>\nTempel di web (Custom AI) atau di OpenCode/Cursor, Base URL https://arkaelcliper.us.ci/v1, model arkael-ai. Jangan bagikan key ini.'+(u?'\nAtau ketuk tombol di bawah untuk langsung masuk.':''),reply_markup:u?{inline_keyboard:[[{text:'🌐 Buka sebagai developer',url:u+'/auth/dt?t='+tok}]]}:undefined})}
+ else if(c==='/devoff'){reloadO();let n=0;for(const k in O)if(O[k].dev){delete O[k];n++}save();tg('🧹 Token developer dicabut: '+n)}
  else if(c==='/gentoken'){const p=txt.trim().split(/\s+/),dArg=String(p[1]||''),uArg=String(p[2]||'').trim();
   const usage='ℹ️ Format: /gentoken HARI [@username]\nContoh:\n/gentoken 30 @pemilikvideo\n/gentoken 30\n\nHARI: angka 1-365. Tanpa @username, token dikirim ke chat ini untuk diteruskan manual.';
   if(!/^\d+$/.test(dArg))return tg(usage);
