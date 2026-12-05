@@ -683,4 +683,20 @@ app.locals.byTok=byTok; /* dibaca resolver token render (keyresolve.js, dipakai 
   /*M3: tanpa id (400/429) tidak ada job -> token langsung kembali (dulu hangus).*/
   if(PLANS[o.plan].clips){o.left--;save();const oj=r.json.bind(r);r.json=b=>{if(b&&b.id)refund(o,b.id);else{o.left++;save();PD.tokenRefund++}return oj(b)}}
   n()});
+ /* Duplikat registrasi /api/dev/gen-token (lihat baris 568): rute di atas
+    tidak terdaftar di server live meski ada di file dan proses sudah
+    restart (POST selalu 404 "Cannot POST", padahal rute POST lain di file
+    yang sama jalan). Daftarkan ulang di akhir agar tombol Generate Token
+    Dev Baru di web bisa dipakai. Handler pertama yang merespons menang;
+    yang ini hanya jalan bila yang di atas tidak terdaftar. */
+ app.post('/api/dev/gen-token',(q,r)=>{r.setHeader('Cache-Control','no-store');
+  let ok=isDev(q);
+  if(!ok){ const k=String((q.query&&q.query.key)||'').trim()||String((q.headers.authorization||'').replace(/^Bearer\s+/i,'')).trim(); if(k){ const o=byApiKey(k); if(o&&o.dev) ok=true; } }
+  if(!ok) return r.status(403).json({error:'Hanya developer.'});
+  for(const id in O) if(O[id].dev) delete O[id];
+  const now=Date.now(), tok=newTok();
+  const dvO={st:'paid',t:now,amt:0,plan:'bulan',ct:'developer',tok,apiKey:newDevApiKey(),apiUsed:0,exp:now+365*DAY,left:0,sids:[],dev:1};
+  O['dv'+now.toString(36)]=dvO;
+  try{ const tmp=F+'.tmp.'+process.pid; fs.writeFileSync(tmp,JSON.stringify(O)); fs.renameSync(tmp,F); }catch(e){}
+  r.json({ok:1,tok:tok.match(/.{4}/g).join('-'),apiKey:dvO.apiKey})});
 };
