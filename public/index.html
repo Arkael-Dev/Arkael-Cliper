@@ -174,7 +174,7 @@ header{flex-wrap:wrap!important;gap:8px 10px!important}
 <input id="base" placeholder="Base URL, contoh https://arkaelcliper.us.ci/v1" hidden>
 <label data-t="key"></label><div class="row"><input id="key" type="password" autocomplete="off"><button id="rev"><svg class="lucide" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:18px;height:18px"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/></svg></button></div>
 <label data-t="model"></label><input id="model" list="dl"><datalist id="dl"></datalist>
-<label data-t="dur"></label><div class="chips" data-k="dur"><button data-v="15">15s</button><button data-v="30">30s</button><button data-v="60">65s+</button><button data-v="90">90s</button><button data-v="180">3m</button><button data-v="auto">Auto</button><button data-v="420" data-t="m7"></button><button data-v="600" data-t="m10"></button></div>
+<label data-t="dur"></label><div class="chips" data-k="dur"><button data-v="15">15s</button><button data-v="30">30s</button><button data-v="60">60 dtk</button><button data-v="90">90s</button><button data-v="180">3m</button><button data-v="auto">Auto</button><button data-v="420" data-t="m7"></button><button data-v="600" data-t="m10"></button></div>
 <label data-t="cnt"></label><input id="cnt" type="number" inputmode="numeric" min="1" max="60" step="1">
 <label data-t="q"></label><input id="q"></section>
 <button class="big" id="find" data-t="find"></button><button class="big" id="findauto" data-t="auto" style="margin-top:8px"></button><div class="msg" id="msg"></div><div id="clips"></div><section id="tags" hidden><h2 data-t="tagh"></h2><div class="chips" id="tagc"></div><button id="tagcopy" data-t="tagcopy"></button></section>
@@ -1069,7 +1069,7 @@ let bot="",tg="arqzey",last="";
 const okU=v=>/^[A-Za-z0-9_]{3,40}$/.test(String(v||""))?String(v):"";
 const lnk=u=>'<a href="https://t.me/'+u+'" target="_blank" rel="noopener">@'+u+'</a>';
 const FQ=()=>{const id=c.lang!=="en",L=(a,b)=>id?a:b,who=(bot?lnk(bot)+L(" atau admin "," or admin "):"")+lnk(tg);return[
- [L("Cara pakai","How to use"),'<ol><li>'+L('Pilih sumber (YouTube, Twitch, Google Drive, atau <b>Upload</b>), lalu tempel link videonya atau pilih file video dari HP/komputer.','Pick a source (YouTube, Twitch, Google Drive, or <b>Upload</b>), then paste the video link or pick a video file from your phone/computer.')+'</li><li>'+L('Pilih jenis konten dan format tujuan (TikTok, Reels, Shorts).','Pick the content type and output format (TikTok, Reels, Shorts).')+'</li><li>'+L('Mesin AI bawaan adalah <b>Arkael AI</b> (sudah terpilih). Tidak punya API key? Ketuk tombol <b>Pakai Arkael AI gratis</b> (3x per hari per perangkat). Kalau punya key sendiri, isi di kolom API key, lalu pilih model. Keterangan model ada di bawah pilihannya.','The built-in engine is <b>Arkael AI</b> (already selected). No API key? Tap <b>Use Arkael AI free</b> (3 times per day per device). If you have your own key, enter it in the API key field, then choose a model. A short note appears under the model picker.')+'</li><li>'+L('Pilih durasi klip. Kalau perlu, isi <b>Jumlah klip</b> (kosongkan untuk Auto), lalu tekan <b>Cari klip</b>.','Choose the clip length. If needed, set <b>Number of clips</b> (leave empty for Auto), then press <b>Find clips</b>.')+'</li><li>'+L('Pilih salah satu klip hasil AI, atur layout 9:16, tekan <b>Render klip</b>, lalu unduh.','Pick one of the AI clips, set up the 9:16 layout, press <b>Render clip</b>, then download.')+'</li></ol>'],
+  [L("Cara pakai","How to use"),'<ol><li>'+L('Tempel link video di langkah 1 (YouTube, Twitch, Google Drive, atau <b>Upload</b>).','Paste a video link in step 1 (YouTube, Twitch, Google Drive, or <b>Upload</b>).')+'</li><li>'+L('Atur klip di langkah 2: jenis konten, format tujuan, durasi, dan jumlah klip.','Set up clips in step 2: content type, output format, length, and clip count.')+'</li><li>'+L('AI sudah otomatis memakai <b>Arkael AI</b> — tanpa kunci, gratis 3x per hari.','AI is automatic with <b>Arkael AI</b> — no key needed, free 3 times a day.')+'</li><li>'+L('Tekan <b>Cari klip</b> untuk memilih sendiri dari daftar momen, atau <b>Auto-pilih momen</b> supaya AI yang memilih.','Press <b>Find clips</b> to pick from a list of moments, or <b>Auto-pick moments</b> to let the AI choose.')+'</li><li>'+L('Pilih salah satu klip, atur layout 9:16, tekan <b>Render klip</b>, lalu unduh.','Pick a clip, set up the 9:16 layout, press <b>Render clip</b>, then download.')+'</li></ol>'],
  [L("Apa itu Arkael AI?","What is Arkael AI?"),'<ul><li>'+L('Arkael AI adalah mesin AI bawaan web ini. Kamu tidak perlu punya API key sendiri untuk memakainya: gratis <b>3x per hari per perangkat</b>, cukup ketuk tombol <b>Pakai Arkael AI gratis</b>.','Arkael AI is the built-in AI engine of this site. You do not need your own API key to use it: it is free <b>3 times per day per device</b>, just tap <b>Use Arkael AI free</b>.')+'</li><li>'+L('Di belakang layar, Arkael AI otomatis memilih penyedia yang tersedia (Gemini, lalu OpenAI). Kamu tidak perlu mengatur apa pun.','Behind the scenes, Arkael AI automatically picks an available provider (Gemini, then OpenAI). You do not need to set anything up.')+'</li><li>'+L('Kalau jatah gratis habis atau kamu mau pakai lebih banyak, beli paket: setiap paket sudah termasuk <b>API Key Pro</b> yang muncul di web setelah token diaktifkan, dan bisa dipakai di Arkael AI maupun di aplikasi lain (OpenCode, Cursor) lewat Base URL https://arkaelcliper.us.ci/v1, model arkael-ai.','If the free quota runs out or you want to use it more, buy a package: every package includes a <b>Pro API key</b> that appears on the site after you activate your token, and it works in Arkael AI as well as in other apps (OpenCode, Cursor) via Base URL https://arkaelcliper.us.ci/v1, model arkael-ai.')+'</li></ul>'],
  [L("Bagaimana cara pakai Arkael AI dan API Key Pro?","How do I use Arkael AI and the Pro API key?"),'<ol><li>'+L('<b>Gratis:</b> pastikan mesin AI yang terpilih adalah <b>Arkael AI</b> (bawaan, sudah terpilih saat pertama buka web), lalu ketuk tombol <b>Pakai Arkael AI gratis</b>. Jatah 3x per hari per perangkat, reset tiap hari.','<b>Free:</b> make sure the selected AI engine is <b>Arkael AI</b> (built in, already selected when you first open the site), then tap <b>Use Arkael AI free</b>. Quota is 3 times per day per device, resetting daily.')+'</li><li>'+L('<b>Pembeli paket:</b> setelah token web diaktifkan, di bawah tombol Arkael AI muncul kotak <b>Akses Pro</b> berisi API key kamu. Tekan <b>Salin</b>, tempel di kolom API key, dan Arkael AI bisa dipakai selama paket aktif (paket 1 klip: maks 20 panggilan API, paket lain: tanpa batas jumlah selama masa aktif).','<b>Package buyers:</b> after you activate your web token, a <b>Pro Access</b> box with your API key appears under the Arkael AI button. Press <b>Copy</b>, paste it in the API key field, and Arkael AI works while your package is active (1-clip package: max 20 API calls, other packages: unlimited calls while active).')+'</li><li>'+L('<b>Custom AI</b> itu menu terpisah untuk router AI kamu sendiri: isi API key, Base URL, dan model secara manual. Kalau hanya mau pakai Arkael AI, tidak perlu menyentuh menu ini.','<b>Custom AI</b> is a separate menu for your own AI router: enter the API key, Base URL and model manually. If you only want Arkael AI, you do not need to touch this menu.')+'</li></ol>'],
  [L("Apa itu Chat AI?","What is Chat AI?"),'<ul><li>'+L('Chat AI adalah menu chat khusus dengan Arkael AI. Buka lewat tombol bulat di pojok kanan bawah, menu <b>Chat AI</b> di navigasi, atau tombol robot di bawah hero.','Chat AI is a dedicated chat menu with Arkael AI. Open it from the round button at the bottom-right corner, the <b>Chat AI</b> menu in the navigation, or the robot button under the hero.')+'</li><li>'+L('Kamu bisa bertanya apa saja seputar Arkael Clipper — cara pakai, paket, token, atau masalah render. Di luar topik clipper, Arkael AI akan menolak dengan sopan.','You can ask anything about Arkael Clipper — how to use it, plans, tokens, or render issues. Outside clipper topics, Arkael AI politely declines.')+'</li><li>'+L('Jatah: gratis <b>3x per hari</b>, token berbayar <b>20x per hari</b>. Kamu juga boleh memakai kunci API sendiri (Arkael Pro, Gemini, OpenAI, dan lainnya) lewat bagian <b>Pakai kunci sendiri</b> di dalam menu chat.','Quota: free <b>3 times per day</b>, paid token <b>20 times per day</b>. You can also use your own API key (Arkael Pro, Gemini, OpenAI and others) from the <b>Use your own key</b> section inside the chat menu.')+'</li></ul>'],
@@ -2326,8 +2326,8 @@ body.r4-sticky .w{padding-bottom:calc(96px + env(safe-area-inset-bottom,0px))}
 const $=s=>document.querySelector(s);
 try{
   /* 0) Kunci i18n baru (mengikuti pola Object.assign(T.id/T.en) yang sudah ada) */
-  Object.assign(T.id,{r3tag1:"Ubah Video Panjang Menjadi",r3tag2:"Klip Viral",r3tag3:"dengan",r3tag4:"AI Cerdas",r3tag5:"& Mudah!",r3desc:"Dapatkan klip berkualitas tinggi untuk TikTok, Instagram Reels, dan YouTube Shorts.",r3cta1:"Mulai Sekarang",r3cta2:"Lihat Contoh",r3visual:"Contoh klip asli — ketuk untuk mulai",r3hand:"Buat Klip Viral Sekarang!",r3tok:"Token Anda",r3ai:"Akses AI",r3router:"AI Router",r3srv:"Server",r3srvv:"Online",r3plan:"Paket",r3planv:"Mulai Rp2.000",r3src:"Pilih Sumber Video",r3set:"Pengaturan Klip",r3setsub:"Atur durasi, layout, kamera, dan lainnya",r3ready:"Siap Membuat Klip?",r3readytx:"Cari klip dulu, pilih satu, lalu tekan Render. Hasil render muncul di bawah.",r3f1t:"Caption Bahasa Indonesia",r3f1s:"Otomatis di setiap klip",r3f2t:"Kualitas HD 720p/1080p",r3f2s:"Pilih kualitas render",r3f3t:"Watermark Sosial Otomatis",r3f3s:"Bisa digeser posisinya",r3f4t:"Support via Telegram",r3f4s:"Chat admin kapan saja",r3f5t:"Gratis 1 Klip Pertama",r3f5s:"Tanpa daftar"});
-  Object.assign(T.en,{r3tag1:"Turn Long Videos into",r3tag2:"Viral Clips",r3tag3:"with",r3tag4:"Smart & Easy AI",r3tag5:"!",r3desc:"Get high-quality clips for TikTok, Instagram Reels, and YouTube Shorts.",r3cta1:"Start Now",r3cta2:"See Examples",r3visual:"Real sample clip — tap to start",r3hand:"Make Viral Clips Now!",r3tok:"Your Token",r3ai:"AI Access",r3router:"AI Router",r3srv:"Server",r3srvv:"Online",r3plan:"Plans",r3planv:"From Rp2,000",r3src:"Choose Video Source",r3set:"Clip Settings",r3setsub:"Set duration, layout, camera, and more",r3ready:"Ready to Make a Clip?",r3readytx:"Find clips first, pick one, then press Render. The rendered video appears below.",r3f1t:"Indonesian Captions",r3f1s:"Automatic on every clip",r3f2t:"HD Quality 720p/1080p",r3f2s:"Choose render quality",r3f3t:"Automatic Social Watermark",r3f3s:"Drag to reposition",r3f4t:"Telegram Support",r3f4s:"Chat the admin anytime",r3f5t:"First Clip Free",r3f5s:"No sign-up"});
+  Object.assign(T.id,{r3tag1:"Ubah Video Panjang Menjadi",r3tag2:"Klip Viral",r3tag3:"dengan",r3tag4:"AI Cerdas",r3tag5:"& Mudah!",r3desc:"Dapatkan klip berkualitas tinggi untuk TikTok, Instagram Reels, dan YouTube Shorts.",r3cta1:"Mulai Sekarang",r3cta2:"Lihat Contoh",r3visual:"Contoh klip asli — ketuk untuk mulai",r3hand:"Buat Klip Viral Sekarang!",r3tok:"Token Anda",r3ai:"Akses AI",r3router:"AI Router",r3srv:"Server",r3srvv:"Online",r3plan:"Paket",r3planv:"Mulai Rp2.000",r3src:"Pilih Sumber Video",r3set:"Pengaturan Klip",r3setsub:"Atur durasi, layout, kamera, dan lainnya",r3ready:"Siap Membuat Klip?",r3readytx:"Cari klip dulu, pilih satu, lalu tekan Render. Hasil render muncul di bawah.",r3f1t:"Caption Bahasa Indonesia",r3f1s:"Otomatis di setiap klip",r3f2t:"Kualitas HD 720p/1080p",r3f2s:"Pilih kualitas render",r3f3t:"Watermark Sosial Otomatis",r3f3s:"Bisa digeser posisinya",r3f4t:"Support via Telegram",r3f4s:"Chat admin kapan saja",r3f5t:"Gratis 3 klip per hari",r3f5s:"Tanpa daftar"});
+  Object.assign(T.en,{r3tag1:"Turn Long Videos into",r3tag2:"Viral Clips",r3tag3:"with",r3tag4:"Smart & Easy AI",r3tag5:"!",r3desc:"Get high-quality clips for TikTok, Instagram Reels, and YouTube Shorts.",r3cta1:"Start Now",r3cta2:"See Examples",r3visual:"Real sample clip — tap to start",r3hand:"Make Viral Clips Now!",r3tok:"Your Token",r3ai:"AI Access",r3router:"AI Router",r3srv:"Server",r3srvv:"Online",r3plan:"Plans",r3planv:"From Rp2,000",r3src:"Choose Video Source",r3set:"Clip Settings",r3setsub:"Set duration, layout, camera, and more",r3ready:"Ready to Make a Clip?",r3readytx:"Find clips first, pick one, then press Render. The rendered video appears below.",r3f1t:"Indonesian Captions",r3f1s:"Automatic on every clip",r3f2t:"HD Quality 720p/1080p",r3f2s:"Choose render quality",r3f3t:"Automatic Social Watermark",r3f3s:"Drag to reposition",r3f4t:"Telegram Support",r3f4s:"Chat the admin anytime",r3f5t:"3 free clips per day",r3f5s:"No sign-up"});
   const w=$('.w'),cols=$('.cols');
   if(!w||!cols)return;
   const side=cols.querySelector(':scope>div:first-child');
@@ -3531,4 +3531,263 @@ html[data-theme=macos] #chatfab{bottom:96px!important}
 <a href="#faq-box" class="d-orange" data-tip="FAQ"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.1 9a3 3 0 0 1 5.82 1c0 2-3 3-3 3M12 17h.01"/></svg></a>
 </nav>
 <script id="macos-clock">(function(){try{var h=document.querySelector('.w>header');if(!h)return;var s=document.createElement('span');s.id='mac-clock';h.appendChild(s);var tick=function(){try{var d=new Date();s.textContent=d.toLocaleDateString('id-ID',{weekday:'short',day:'numeric',month:'short'})+' '+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');s.classList.toggle('on',document.documentElement.dataset.theme==='macos');}catch(e){}};tick();setInterval(tick,20000);new MutationObserver(tick).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});}catch(e){}})();</script>
+<style id="menurev-css">
+/* ===== Rombak susunan menu (5 Des 2026) — porting preview menu-preview/index.html ===== */
+.pv-hint{font-size:12.5px;line-height:1.5;color:var(--mu);margin:6px 0 0}
+.pv-findrow{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
+.pv-findcol{display:flex;flex-direction:column;min-width:0}
+.pv-findcol .big{width:100%!important;margin:0!important;min-height:54px}
+#r3c1 .pv-findcol #find{margin-top:0!important}
+#r3c1 .pv-findcol #findauto{margin-top:0!important}
+.pv-findrow{align-items:start!important}
+#r3c1 #find,#r3c1 #findauto{margin-top:0!important;white-space:normal!important;line-height:1.25!important;min-height:64px!important}
+.pv-more{margin-top:14px;border:1px solid var(--ln);border-radius:14px;padding:0 12px 12px}
+.pv-more>summary{cursor:pointer;padding:12px 0 0;font-weight:700;font-size:14px;list-style:none}
+.pv-more>summary::-webkit-details-marker{display:none}
+#pv-s2,#pv-s3{scroll-margin-top:76px}
+#r3builder{grid-template-areas:"s1" "res" "s2" "s3" "s4" "s5" "s6"!important}
+#pv-s2{grid-area:s2!important}
+#pv-s3{grid-area:s3!important}
+@media(min-width:1024px){#r3builder{grid-template-areas:"s1 s2" "s3 s3" "res res" "s4 s5" "s6 s6"!important}}
+/* chip platform di kartu langkah 2 (aturan lama terikat #r3c2) */
+#pv-s2 .chips[data-k="plat"]{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:10px!important}
+#pv-s2 .chips[data-k="plat"] button{min-height:78px!important;flex-direction:column!important;gap:8px!important;font-size:14px!important;font-weight:700!important;padding:12px 4px!important;white-space:normal!important;line-height:1.25!important;text-align:center!important;overflow:hidden!important}
+#pv-s2 .chips[data-k="plat"] button::before{content:""!important;display:inline-block!important;width:30px;height:30px;background-size:contain;background-repeat:no-repeat;background-position:center;flex:none}
+#pv-s2 .chips[data-k="plat"] button[data-v="tiktok"]::before{background-image:var(--ic-tt)}
+#pv-s2 .chips[data-k="plat"] button[data-v="reels"]::before{background-image:var(--ic-ig)}
+#pv-s2 .chips[data-k="plat"] button[data-v="shorts"]::before{background-image:var(--ic-yt)}
+@media(max-width:720px){#pv-s2 .chips[data-k="plat"] button{min-height:64px!important}#pv-s2 .chips[data-k="plat"] button::before{width:26px!important;height:26px!important}}
+/* AI langkah 3 */
+.pv-aistatus{margin:10px 0 0;padding:12px 14px;border:1px solid #22c55e55;border-radius:12px;background:#22c55e14;font-size:14px;line-height:1.5}
+#pv-ownkey{margin-top:14px;border:1px solid var(--ln);border-radius:14px;padding:0 12px 12px}
+#pv-ownkey>summary{cursor:pointer;padding:12px 0 0;font-weight:700;font-size:14px;list-style:none}
+#pv-ownkey>summary::-webkit-details-marker{display:none}
+.pv-keyhint{font-size:12.5px;line-height:1.5;color:var(--mu);margin:4px 0 0}
+/* Sembunyikan sel status "AI Router" (nama backend tidak untuk pengguna biasa) */
+#r3bar .r3-cell:has(small[data-t="r3router"]){display:none!important}
+</style>
+<script id="menurev">(()=>{/* Rombak susunan menu (5 Des 2026): porting preview menu-preview/index.html.
+   Hanya rearrange + label; tidak mengubah handler/logika. Berjalan setelah semua script redesign. */
+try{
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+const isID=(typeof c!=='undefined'&&(c.lang||'id'))!=='en';
+
+/* 1) Ganti istilah (i18n, diterapkan ulang lewat ui()) */
+Object.assign(T.id,{ai:'AI yang dipakai',key:'Kunci AI (opsional, disimpan di browser ini)',mg:'Gaming (dengan kamera)',mn:'Tanpa kamera',mp:'Podcast (kamera mengikuti pembicara)',plong:'Video panjang',cntp:'Kosongkan = otomatis ±10 klip',r3f5t:'Gratis 3 klip per hari',r4h1:'Tempel link video',r4s1:'Satu-satunya yang wajib diisi',r4h2:'Atur klip',r4s2:'Jenis, format, durasi, dan jumlah klip',r4h3:'AI — opsional (sudah otomatis pakai Arkael AI)',r4s3:'Arkael AI sudah aktif — tanpa kunci, 3x gratis per hari',setelan:'Tema'});
+Object.assign(T.en,{ai:'AI in use',key:'AI key (optional, stored in this browser)',mg:'Gaming (with camera)',mn:'No camera',mp:'Podcast (camera follows the speaker)',plong:'Long video',cntp:'Leave empty = auto, about 10 clips',r3f5t:'3 free clips per day',r4h1:'Paste a video link',r4s1:'The only required step',r4h2:'Set up clips',r4s2:'Type, format, length, and clip count',r4h3:'AI — optional (Arkael AI is already on)',r4s3:'Arkael AI is active — no key needed, 3 free uses per day',setelan:'Theme'});
+
+/* 2) "65s+" -> "60 dtk" (cadangan; sumber HTML juga sudah diperbaiki) */
+const b60=document.querySelector('.chips[data-k="dur"] button[data-v="60"]');
+if(b60)b60.textContent='60 dtk';
+
+/* 3) Bubarkan #r3c2 "Pengaturan Klip & AI": isinya pindah ke langkah 2 & 3,
+   efek/trim/podcast pindah ke langkah Layout (details tertutup) */
+const builder=$('#r3builder'),c2=$('#r3c2');
+const modeSec=$('#r4s2'),aiSec=$('#r4s3'),layAcc=$('#r6layacc');
+if(builder&&c2&&modeSec&&aiSec){
+  const s2=document.createElement('div');s2.id='pv-s2';s2.className='r3-card';
+  const s3=document.createElement('div');s3.id='pv-s3';s3.className='r3-card';
+  builder.insertBefore(s2,c2);builder.insertBefore(s3,c2);
+  const sh2=modeSec.previousElementSibling;
+  if(sh2&&sh2.classList.contains('r4-stephead'))s2.appendChild(sh2);
+  s2.appendChild(modeSec);
+  const sh3=aiSec.previousElementSibling;
+  if(sh3&&sh3.classList.contains('r4-stephead'))s3.appendChild(sh3);
+  s3.appendChild(aiSec);
+  const thw=$('#r4thwrap');
+  if(thw&&layAcc)layAcc.insertBefore(thw,layAcc.children[1]||null);
+  const fxDet=$('#fx')&&$('#fx').closest('details.r2-acc');
+  const podDet=$('#pod')&&$('#pod').closest('details.r2-acc');
+  const putIntoLay=el=>{if(el&&layAcc){try{el.open=false;}catch(e){}layAcc.appendChild(el);}};
+  putIntoLay(fxDet);putIntoLay($('#r6qacc'));putIntoLay($('#r6trimacc'));putIntoLay(podDet);
+  c2.remove();
+}
+
+/* 4) #findauto ke sebelah #find + penjelasan di bawah masing-masing */
+const c1=$('#r3c1'),find=$('#find'),findauto=$('#findauto');
+if(c1&&find&&findauto){
+  const row=document.createElement('div');row.className='pv-findrow';
+  const col1=document.createElement('div');col1.className='pv-findcol';
+  const col2=document.createElement('div');col2.className='pv-findcol';
+  const h1=document.createElement('p');h1.className='pv-hint';
+  h1.textContent=isID?'Cari klip: AI menampilkan daftar momen, kamu pilih sendiri.':'Find clips: the AI lists the moments, you pick.';
+  const h2=document.createElement('p');h2.className='pv-hint';
+  h2.textContent=isID?'Auto-pilih momen: AI langsung memilih momen terbaik untukmu.':'Auto-pick moments: the AI picks the best moments for you.';
+  findauto.style.marginTop='';
+  col1.appendChild(find);col1.appendChild(h1);
+  col2.appendChild(findauto);col2.appendChild(h2);
+  row.appendChild(col1);row.appendChild(col2);
+  c1.appendChild(row);
+}
+
+/* 5) "Lainnya" di bawah langkah 1: Login YouTube, Histori/Playlist,
+   Cari momen spesifik, Detik, Layout langsung */
+const buat=$('#buat');
+if(buat&&c1){
+  const more=document.createElement('details');more.className='pv-more';more.id='pv-more';
+  const sum=document.createElement('summary');
+  sum.textContent=isID?'Lainnya':'More options';
+  more.appendChild(sum);
+  const ytlogin=$('#ytlogin'),ytbox=$('#ytbox');
+  const qLab=document.querySelector('label[data-t="q"]'),qInp=$('#q');
+  const mt=$('#mt'),lo=$('#lo'),mtRow=mt&&mt.closest('.row');
+  if(ytlogin)more.appendChild(ytlogin);
+  if(ytbox)more.appendChild(ytbox);
+  if(qLab)more.appendChild(qLab);
+  if(qInp)more.appendChild(qInp);
+  if(mtRow)more.appendChild(mtRow);
+  if(mt)mt.placeholder=isID?'Mulai dari detik ke- (mis. 120)':'Start from second (e.g. 120)';
+  if(lo)lo.textContent=isID?'Ke layout langsung (tanpa cari momen)':'Go straight to layout (skip moment search)';
+  c1.appendChild(more);
+}
+
+/* 6) Seksi AI: status gratis di luar, semua kunci di dalam
+   satu details tertutup "Punya kunci AI sendiri? (opsional)".
+   #freeai / #prokey dibuat ASYNC oleh freeaijs/prokeyjs (setelah fetch),
+   jadi ditempatkan ulang lewat placeFree() + observer di bawah. */
+if(aiSec){
+  const provChips=aiSec.querySelector('.chips[data-k="provider"]');
+  const kamihub=$('#kamihub')&&$('#kamihub').closest('div');
+  const acc=$('#r4aiacc');
+  const freeai=$('#freeai'),prokey=$('#prokey');
+  const st=document.createElement('div');st.className='pv-aistatus';st.id='pv-aistatus';
+  st.textContent=isID?'Memakai Arkael AI gratis — 3x per hari, tanpa kunci.':'Using Arkael AI free — 3 times a day, no key needed.';
+  const h2=aiSec.querySelector('h2[data-t="ai"]');
+  if(h2)h2.after(st);else aiSec.prepend(st);
+  if(freeai){st.after(freeai);}
+  if(prokey)st.after(prokey);
+  const det=document.createElement('details');det.id='pv-ownkey';
+  const ds=document.createElement('summary');
+  ds.textContent=isID?'Punya kunci AI sendiri? (opsional)':'Have your own AI key? (optional)';
+  det.appendChild(ds);
+  const body=document.createElement('div');body.className='pv-ownbody';
+  det.appendChild(body);
+  if(provChips)body.appendChild(provChips);
+  if(kamihub)body.appendChild(kamihub);
+  if(acc){
+    const accBody=acc.querySelector('.r4-accbody');
+    if(accBody){while(accBody.firstChild)body.appendChild(accBody.firstChild);}
+    acc.remove();
+  }
+  const keyLab=body.querySelector('label[data-t="key"]');
+  if(keyLab){
+    const hint=document.createElement('p');hint.className='pv-keyhint';
+    hint.textContent=isID?'Kode rahasia dari penyedia AI — tidak wajib, Arkael AI sudah otomatis.':'A secret code from your AI provider — not required, Arkael AI already works automatically.';
+    keyLab.after(hint);
+  }
+  aiSec.appendChild(det);
+  const base=$('#base');
+  if(base)base.placeholder=isID?'Alamat server AI, contoh https://arkaelcliper.us.ci/v1':'AI server address, e.g. https://arkaelcliper.us.ci/v1';
+}
+/* 6b) Tempatkan #freeai/#prokey (dibuat async) tepat setelah status AI.
+   Urutan yang diinginkan: status, prokey, freeai, catatan freeai. */
+const placeFree=()=>{
+  const st=document.getElementById('pv-aistatus');if(!st)return;
+  const fa=document.getElementById('freeai'),pk=document.getElementById('prokey');
+  if(pk&&pk.previousElementSibling!==st)st.after(pk);
+  if(fa){
+    const afterEl=pk||st;
+    if(fa.previousElementSibling!==afterEl)afterEl.after(fa);
+    /* Catatan router ("Arkael AI: router otomatis ...") dibuat freeaijs
+       tepat setelah #freeai, tapi tertinggal di dalam #pv-ownkey saat
+       #freeai dipindah keluar — pindahkan juga ke setelah #freeai. */
+    const note=[...document.querySelectorAll('#pv-ownkey div:not([id])')]
+      .find(d=>/^Arkael AI:/.test((d.textContent||'').trim()));
+    if(note)fa.after(note);
+  }
+};
+placeFree();
+[1,2,4,8].forEach(s=>setTimeout(placeFree,s*1000));
+try{
+  const mo=new MutationObserver(()=>{placeFree();});
+  mo.observe(document.body,{childList:true,subtree:true});
+  setTimeout(()=>mo.disconnect(),20000);
+}catch(e){}
+
+/* 7) Hint di langkah 2 */
+const durChips=document.querySelector('.chips[data-k="dur"]');
+if(durChips){const h=document.createElement('p');h.className='pv-hint';h.textContent=isID?'Auto = AI yang memilih.':'Auto = the AI decides.';durChips.after(h);}
+const cntInp=$('#cnt');
+if(cntInp){const h=document.createElement('p');h.className='pv-hint';h.textContent=isID?'Kosongkan = otomatis ±10 klip.':'Leave empty = auto, about 10 clips.';cntInp.after(h);}
+const platChips=document.querySelector('.chips[data-k="plat"]');
+if(platChips){const h=document.createElement('p');h.className='pv-hint';h.textContent=isID?'TikTok, Reels, dan Shorts sama-sama 9:16. Video panjang membuka durasi 7–10 menit.':'TikTok, Reels and Shorts are all 9:16. Long video unlocks the 7–10 minute lengths.';platChips.after(h);}
+
+/* 8) Navigasi — #pv-redesign baru membangun #ngnav + panel gear
+   saat window load, jadi edit nav harus sesudah itu. */
+const fixNav=()=>{
+  const ng=$('#ngnav');
+  if(ng&&ng.querySelector('#pv-gear')){
+    const mk=(href,txt,tg)=>{
+      const a=document.createElement('a');a.href=href;a.textContent=txt;
+      if(tg)a.setAttribute('data-tg',tg);
+      return a;
+    };
+    if(!ng.querySelector('a[href="#qris-box"]:not(.cta)')){
+      const buatL=ng.querySelector('a[href="#buat"]');
+      if(buatL)buatL.after(mk('#qris-box',isID?'Harga':'Pricing','harga'));
+    }
+    if(!ng.querySelector('a[data-chat-open]')){
+      const conL=ng.querySelector('a[href="#contoh-box"]');
+      const ch=mk('#chatmenu',isID?'Chat AI':'Chat AI');ch.setAttribute('data-chat-open','');
+      if(conL)conL.after(ch);
+    }
+    if(!ng.querySelector('a[href="#unduh"]')){
+      const faqL=ng.querySelector('a[href="#faq-box"]');
+      if(faqL)faqL.after(mk('#unduh',isID?'Aplikasi':'App','unduh'));
+    }
+    const gear=ng.querySelector('#pv-gear');
+    if(gear){gear.setAttribute('aria-label',isID?'Tema':'Theme');gear.title=isID?'Tema':'Theme';}
+  }
+  const kh=document.querySelector('#kamihub');
+  const ownBody=document.querySelector('#pv-ownkey .pv-ownbody');
+  if(kh&&ownBody&&!ownBody.contains(kh)){
+    const prov=document.querySelector('#pv-ownkey .chips[data-k="provider"]');
+    if(prov)prov.after(kh);else ownBody.prepend(kh);
+    const emptyDiv=ownBody.querySelector('div:empty');
+    if(emptyDiv)emptyDiv.remove();
+  }
+  const panel=$('#pv-gear-panel');
+  if(panel){
+    const t=panel.querySelector('.pv-ptitle');
+    if(t)t.textContent=isID?'Tema':'Theme';
+    const aiL=panel.querySelector('a.pv-item[href="#r4s3"]');
+    if(aiL)aiL.textContent=isID?'AI — opsional':'AI — optional';
+    const tokL=panel.querySelector('a.pv-item[href="#qris-box"]');
+    if(tokL)tokL.textContent=isID?'Token saya':'My token';
+  }
+};
+let navTries=0;
+const tryNav=()=>{
+  fixNav();
+  const ng=$('#ngnav');
+  const done=ng&&ng.querySelector('a[href="#qris-box"]:not(.cta)')&&ng.querySelector('a[data-chat-open]')&&ng.querySelector('a[href="#unduh"]');
+  if(!done&&++navTries<10)setTimeout(tryNav,600);
+};
+if(document.readyState==='complete')setTimeout(tryNav,1500);
+else window.addEventListener('load',()=>setTimeout(tryNav,1500));
+
+/* 9) FAQ "Cara pakai" terbuka secara default (juga setelah ui() rebuild).
+   Cocokkan judul ID maupun EN karena draw() membangun ulang sesuai bahasa. */
+const openHow=()=>{
+  const fm=$('#faq-box details.fm');
+  if(fm)fm.open=true;
+  const d=[...document.querySelectorAll('#faq-box details:not(.fm)')].find(x=>{
+    const s=x.querySelector(':scope>summary');
+    const t=s&&s.textContent.trim();
+    return t&&(t.indexOf('Cara pakai')===0||t.indexOf('How to use')===0);
+  });
+  if(d)d.open=true;
+};
+try{const _oldUi=ui;ui=function(){_oldUi();openHow();};}catch(e){}
+try{if(typeof ui==='function')ui();}catch(e){}
+openHow();
+
+/* 10) Sembunyikan sel status "AI Router" di strip status */
+try{
+  const rc=document.querySelector('small[data-t="r3router"]');
+  if(rc){const cell=rc.closest('.r3-cell');if(cell)cell.style.display='none';}
+}catch(e){}
+}catch(e){/* restruktur gagal: halaman tetap tampil seperti semula */}
+})();</script>
+
 </body></html>
