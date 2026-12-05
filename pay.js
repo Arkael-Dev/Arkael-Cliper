@@ -372,7 +372,13 @@ const cmd=txt=>{const[c0,a]=txt.trim().split(/\s+/),c=String(c0||'').toLowerCase
   }
   const u=siteUrl(),f=tok.match(/.{4}/g).join('-');
   api('sendMessage',{chat_id:E.TG_CHAT,parse_mode:'HTML',text:'🛠 Token developer (akses penuh tanpa bayar, 1 tahun)\n<code>'+f+'</code>\nKetuk token untuk menyalin, tempel di kolom "Punya token?" lalu Aktifkan.\n\n🔑 API Key Developer (Arkael AI): <code>'+dvO.apiKey+'</code>\nTempel di web (Custom AI) atau di OpenCode/Cursor, Base URL https://arkaelcliper.us.ci/v1, model arkael-ai. Jangan bagikan key ini.'+(u?'\nAtau ketuk tombol di bawah untuk langsung masuk.':''),reply_markup:u?{inline_keyboard:[[{text:'🌐 Buka sebagai developer',url:u+'/auth/dt?t='+tok}]]}:undefined})}
- else if(c==='/devoff'){reloadO();let n=0;for(const k in O)if(O[k].dev){delete O[k];n++}save();tg('🧹 Token developer dicabut: '+n)}
+ else if(c==='/devoff'){reloadO();let n=0;for(const k in O)if(O[k].dev){delete O[k];n++}
+  /* Tulis langsung ke disk TANPA merge save() — save() membaca disk dan
+     mengembalikan order Dev yang baru dihapus (itulah sebab /devoff
+     berkali-kali tetap menyisakan kunci: "dicabut: 2" lalu "1" lalu "1",
+     6 Des 2026). */
+  try{ fs.writeFileSync(F,JSON.stringify(O)); }catch(e){}
+  tg('🧹 Token developer dicabut: '+n)}
  else if(c==='/gentoken'){const p=txt.trim().split(/\s+/),dArg=String(p[1]||''),uArg=String(p[2]||'').trim();
   const usage='ℹ️ Format: /gentoken HARI [@username]\nContoh:\n/gentoken 30 @pemilikvideo\n/gentoken 30\n\nHARI: angka 1-365. Tanpa @username, token dikirim ke chat ini untuk diteruskan manual.';
   if(!/^\d+$/.test(dArg))return tg(usage);
@@ -495,7 +501,14 @@ module.exports=function(app,jobs){
     flag dev (bukan who). ct order biasa TIDAK PERNAH dikirim (bisa berisi
     email/nomor HP pembeli). */
  const whoOf=o=>{if(!o)return null;if(o.campaign||/^campaign:/i.test(String(o.ct||''))){const u=String(o.ct||'').replace(/^campaign:/i,'').replace(/^@/,'').trim();if(!u||u==='-'||/^ID\s/i.test(u))return 'User';return '@'+u}return PLANS[o.plan]?PLANS[o.plan].n:null};
- app.get('/api/me',(q,r)=>{r.setHeader('Cache-Control','no-store');site(q);const o=ON&&access(q),dv=isDev(q),id=ON&&!dv?devId(q,r):'';
+ app.get('/api/me',(q,r)=>{r.setHeader('Cache-Control','no-store');site(q);const o=ON&&access(q);let dv=isDev(q);
+  /* Dev juga dikenali dari API key Dev (?key=) — bukan hanya cookie ac_dev.
+     Sebelumnya web hanya menganggap Dev bila cookie ada, jadi pengguna yang
+     hanya menempel kunci Dev c88e tetap dianggap Pro/gratis dan chip Agen
+     ASMR 18+ tidak muncul ("Kunci Dev sama pro jadi sama", 6 Des 2026).
+     Sekarang kunci Dev saja sudah cukup untuk dev:true. */
+  if(!dv){ const qk=String(q.query.key||'').trim(); if(qk){ const ko=byApiKey(qk); if(ko&&ko.dev) dv=true; } }
+  const id=ON&&!dv?devId(q,r):'';
   r.json({pay:ON,dev:dv,who:whoOf(o),free:!!(ON&&!dv&&!o&&freeLive(q,id)),tg:E.TG_USER||'arqzey',access:o?{plan:PLANS[o.plan].n,exp:o.exp,left:PLANS[o.plan].clips?o.left:null}:null,
    plans:Object.entries(PLANS).map(([k,v])=>({k,n:v.n,p:v.p})),methods:Object.entries(QRIS).map(([k,v])=>({k,n:v.n})),proof:!!AIK(),gh:!!E.GH_CLIENT_ID,tok:!!E.DEV_TOKEN,bot:BOTU||E.TG_BOT||'arkaelcliper_bot'})});
  /*Akses Pro: API key berbayar untuk ArkaelRouter (/v1). Key dibuat di settle(), masa berlaku = paket.
