@@ -373,7 +373,14 @@ const cmd=txt=>{const[c0,a]=txt.trim().split(/\s+/),c=String(c0||'').toLowerCase
     mengembalikan kunci usang dari memori (8ad5) padahal disk sudah
     hanya punya kunci yang valid (c88e). */
   let diskIds=null; try{ diskIds=new Set(Object.keys(JSON.parse(fs.readFileSync(F,'utf8')))); }catch(e){}
-  let dvO=Object.entries(O).filter(([id,o])=>o&&o.dev&&o.st==='paid'&&o.exp>now&&o.tok&&o.apiKey&&(!diskIds||diskIds.has(id))).map(([,o])=>o).sort((a,b)=>(b.t||0)-(a.t||0))[0];
+  /* Cari Dev LANGSUNG di disk (sumber kebenaran), bukan hanya di memori O:
+     memori bisa kehilangan order Dev (mis. habis restart / save menimpa),
+     sehingga /dev bikin kunci baru (752e) yang tidak pernah tersimpan ke
+     disk — kunci hantu yang kadang valid kadang tidak. Disk hanya punya
+     satu Dev (c88e); itulah yang harus dikembalikan. */
+  let dvO=null;
+  try{ const disk=JSON.parse(fs.readFileSync(F,'utf8')); const cands=Object.values(disk).filter(o=>o&&o.dev&&o.st==='paid'&&o.exp>now&&o.tok&&o.apiKey).sort((a,b)=>(b.t||0)-(a.t||0)); if(cands[0]){ dvO=cands[0]; for(const id in disk){ if(disk[id]===dvO) O[id]=dvO; } } }catch(e){}
+  if(!dvO) dvO=Object.entries(O).filter(([id,o])=>o&&o.dev&&o.st==='paid'&&o.exp>now&&o.tok&&o.apiKey&&(!diskIds||diskIds.has(id))).map(([,o])=>o).sort((a,b)=>(b.t||0)-(a.t||0))[0];
   let tok;
   if(dvO){ tok=dvO.tok; }
   else{
