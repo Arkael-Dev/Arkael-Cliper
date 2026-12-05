@@ -65,7 +65,8 @@ const upGet=u=>{const m=String(u||'').match(/^upload:(u_[a-z0-9]+)$/);if(!m)retu
 const RLH={};
 const rlOk=(k,max,win)=>{const n=Date.now();RLH[k]=(RLH[k]||[]).filter(t=>n-t<win);if(RLH[k].length>=max)return false;RLH[k].push(n);return true};
 const rlIp=q=>'rl:'+chatIp(q);
-let prevRun=0,frameRun=0; /* job pratinjau/frame yang sedang jalan (batas global) */
+let prevRun=0,frameRun=0,renderRun=0; /* job pratinjau/frame/render yang sedang jalan (batas global) */
+const RENDER_MAXDUR=600; /* M5: durasi klip render maksimal (detik) */
 const RL429='Terlalu sering, tunggu sebentar.',BUSY429='Server sedang sibuk, coba lagi sebentar.';
 /*Fase 1 auto-clipper (5 Des 2026): kandidat momen dari transkrip + hapus
   jeda sunyi. Modul autoclip.js — subtitle yt-dlp + Gemini gratis + ffmpeg. */
@@ -232,6 +233,34 @@ app.post('/api/chat',async(q,r)=>{try{
    — jangan tampilkan JSON itu ke pengguna. Terjemahkan di sini (server) supaya
    semua client — termasuk halaman lama yang masih ter-cache di HP — melihat
    pesan yang jelas. */
+/*--- ambil objek JSON dari jawaban AI: JSON murni dulu, lalu objek berimbang
+      pertama yang valid (M2, 5 Des 2026). Regex greedy lama (/\{[\s\S]*\}/)
+      gagal total bila AI menambah teks berkURUNG kurawal setelah JSON.
+      Sama seperti di autoclip.js (commit 6904ebb7). ---*/
+function stripFences(t){
+  t=String(t||'').trim();
+  const m=t.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
+  return m?m[1].trim():t;
+}
+function extractJsonObject(t){
+  t=stripFences(t);
+  try{return JSON.parse(t)}catch(e){}
+  let i=0;
+  while(i<t.length){
+    const s=t.indexOf('{',i);if(s<0)break;
+    let depth=0,inStr=false,esc=false,done=-1;
+    for(let j=s;j<t.length;j++){
+      const ch=t[j];
+      if(inStr){if(esc)esc=false;else if(ch==='\\')esc=true;else if(ch==='"')inStr=false}
+      else if(ch==='"')inStr=true;
+      else if(ch==='{')depth++;
+      else if(ch==='}'){depth--;if(depth===0){done=j;break}}
+    }
+    if(done>0){try{return JSON.parse(t.slice(s,done+1))}catch(e){}}
+    i=s+1;
+  }
+  return null;
+}
 const friendlyErr=m=>{let s=String(m||'');
  try{const o=JSON.parse(s);if(o&&typeof o.message==='string')s=o.message;else if(typeof o==='string')s=o}catch(e){}
  if(/invalid_key/i.test(s)||/API key ArkaelRouter salah/i.test(s))return 'API key salah atau masa aktifnya sudah habis. Periksa kunci di kolom API key — untuk Cari klip pakai kunci gratis ARKAEL-GRATIS atau API key dari Token Saya.';
@@ -273,7 +302,7 @@ app.post('/api/analyze',async(q,r)=>{try{
  const wajib=+dur>=60&&!long?` Setiap klip WAJIB berdurasi minimal ${Math.max(65,+dur)} detik.`:'';
  const prompt=`Kamu editor klip viral TikTok/Shorts. Video: "${info.title}" (durasi ${mm(info.duration||0)}).\nBagian paling sering diputar ulang: ${hm||'tidak ada data'}.\n${query?'Cari momen: '+query+'\n':''}Transkrip:\n${tr.slice(0,200000)||'(tidak ada transkrip)'}\n\nPilih ${jumlah}, tiap klip sekitar ${d}, tanpa tumpang tindih. Info channel: ${info.channel||info.uploader||'-'}. Tag video: ${(info.tags||[]).slice(0,15).join(', ')||'-'}.\nBalas HANYA JSON: {"clips":[{"start":detik,"end":detik,"title":"judul singkat","reason":"alasan singkat","title_en":"short title","reason_en":"short reason","score":1-10}],"hashtags":["#tag1","#tag2"]}. Isi hashtags dengan ${hn} hashtag yang cocok dengan niche channel dan isi video untuk TikTok/Shorts/Reels, campur yang luas dan spesifik, tanpa spasi. WAJIB: title dan reason SELALU dalam bahasa Indonesia, title_en dan reason_en SELALU dalam bahasa Inggris, apa pun bahasa transkripnya.`;
  const txt=await aiMod.completeViaKey(provider,effKey,model,prompt+aturan+wajib+(mode==='podcast'?'\n\nAkhir (end) setiap klip WAJIB tepat setelah kalimat terakhir selesai diucapkan. Jangan pernah memotong pembicara di tengah kalimat atau tengah cerita; lebih baik klip sedikit lebih panjang.':'')+hookP(plat),q.body.base);
- /*tags*/{const o=JSON.parse(txt.match(/\{[\s\S]*\}/)[0]);r.json({title:info.title,channel:info.channel||info.uploader||'',clips:endSnap(fix(o.clips||[]),WD,long?(+dur||420):+dur>=60?Math.max(65,+dur):0),hashtags:fixTags(o.hashtags,plat)})}}catch(e){r.status(500).json({error:friendlyErr(e.message)})}});
+ /*tags*/{const o=extractJsonObject(txt);if(!o||typeof o!=='object')throw new Error('AI: format jawaban salah');r.json({title:info.title,channel:info.channel||info.uploader||'',clips:endSnap(fix(o.clips||[]),WD,long?(+dur||420):+dur>=60?Math.max(65,+dur):0),hashtags:fixTags(o.hashtags,plat)})}}catch(e){r.status(500).json({error:friendlyErr(e.message)})}});
 app.post('/api/frame',async(q,r)=>{if(!rlOk(rlIp(q)+':fr',30,6e4))return r.status(429).json({error:RL429});
  if(frameRun>=4)return r.status(429).json({error:BUSY429});
  frameRun++;try{const{url,t}=q.body;const up0=upGet(url);if(!up0&&!okUrl(url))throw new Error('URL tidak valid');
@@ -351,7 +380,11 @@ function vttWords(txt){const cues=[],out=[];let timed=false;
  if(!timed){let last='';for(const c of cues){const tx=c.L.join(' ').replace(/<[^>]+>/g,'').replace(/\s+/g,' ').trim();if(!tx||tx===last)continue;last=tx;const ws=tx.split(' '),d=(c.b-c.a)/ws.length;ws.forEach((w,q)=>out.push({t0:c.a+q*d,t1:c.a+(q+1)*d,w}))}}
  out.sort((a,b)=>a.t0-b.t0);const r=[];for(let w of out){const p=r[r.length-1];/*pn*/{const m=p&&String(w.w).match(/^([?!.,;:…]+)(.*)$/);if(m){p.w+=m[1];p.t1=Math.max(p.t1,w.t0);if(!m[2])continue;w={...w,w:m[2]}}}if(p&&p.w===w.w&&Math.abs(p.t0-w.t0)<.06)continue;if(p&&p.t1>w.t0)p.t1=Math.max(p.t0+.05,w.t0);r.push({...w})}return r}
 async function podWords(j,url,s,e){const f='w_'+id(),clean=()=>{try{fs.readdirSync(OUT).filter(x=>x.startsWith(f)).forEach(x=>{try{fs.unlinkSync(path.join(OUT,x))}catch(y){}})}catch(y){}};
- const rank=x=>/\.id-orig\./.test(x)?0:/\.id\./.test(x)?1:/\.en-orig\./.test(x)?2:/\.en\./.test(x)?3:9;
+ /* M1 (5 Des 2026): peringkat subtitle seperti subRank di autoclip.js — kenali
+    kode regional (id-sq, en-US, ...) yang dulu ditolak (rank 9). */
+ const rank=x=>{const m=String(x||'').match(/\.([a-z]{2})(-orig)?(-[a-z]+)?\./i);
+  if(!m)return 9;const l=m[1].toLowerCase();
+  if(l==='id')return m[2]?0:1;if(l==='en')return m[2]?2:3;return 4};
  try{for(const L of ['id-orig,id,en-orig,en','id.*,en.*','all,-live_chat']){
   try{await sh('yt-dlp',['--skip-download','--write-auto-subs','--write-subs','--sub-langs',L,'--sub-format','vtt','--no-playlist','-o',path.join(OUT,f),'--',url])}catch(x){jlog(j,'Caption ('+L+'): '+String(x.message).slice(0,110))}
   const fl=fs.readdirSync(OUT).filter(x=>x.startsWith(f)&&x.endsWith('.vtt')&&rank(x)<9).sort((a,b)=>rank(a)-rank(b));
@@ -456,8 +489,8 @@ function trSplit(words){const ch=[];let c=[];for(const w of words){const p=c[c.l
 function trSpread(c,txt){const tk=txt.split(/\s+/).filter(Boolean);if(!tk.length)return c;const a=c[0].t0,b=Math.max(c[c.length-1].t1,a+.3),wt=tk.map(x=>x.length+2),sum=wt.reduce((x,y)=>x+y,0);let t=a;return tk.map((w,i)=>{const d=(b-a)*wt[i]/sum,o={t0:t,t1:t+d,w};t+=d;return o})}
 async function trAi(texts){if(!aiMod.hasFreeKeys())return null;
  const prompt='Kamu penerjemah profesional subtitle video. Terjemahkan setiap baris berikut ke Bahasa Indonesia yang natural, santai, dan akurat seperti subtitle TikTok/Shorts. Perbaiki kata yang salah dengar dari transkrip suara kalau maksudnya jelas dari konteks, tapi jangan menambah info baru. JANGAN ubah jumlah baris, JANGAN tambah penjelasan. Balas HANYA JSON: {"t":["terjemahan baris 1","terjemahan baris 2"]}\n\n'+texts.map((x,i)=>(i+1)+'. '+x).join('\n');
- try{const{via,out}=await aiMod.complete(prompt).then(r=>({via:r.via,out:r.text}));const m=out.match(/\{[\s\S]*\}/);
-   if(!m)throw new Error('AI: format jawaban salah');const o=JSON.parse(m[0]),arr=o.t||o.translations||o.result;
+ try{const{via,out}=await aiMod.complete(prompt).then(r=>({via:r.via,out:r.text}));const o=extractJsonObject(out);
+   if(!o)throw new Error('AI: format jawaban salah');const arr=o.t||o.translations||o.result;
    if(!Array.isArray(arr)||arr.length!==texts.length)throw new Error('AI: jumlah baris tidak cocok');
    console.log('[tr-ai] ok via '+via);return arr.map(x=>String(x||'').trim())}
   catch(e){console.log('[tr-ai] gagal: '+String(e&&e.message||e).slice(0,120));return null}}
@@ -503,7 +536,14 @@ const wmOn=c=>!!c&&c.wm!==false&&fs.existsSync(wmFile(c));
 function wmGraph(c,g){const wide=c&&c.out==='wide',w=wide?300:400,mx=c&&isFinite(+c.wmx)?Math.max(0,Math.min(1,+c.wmx)):1,my=c&&isFinite(+c.wmy)?Math.max(0,Math.min(1,+c.wmy)):.99,p=`(W-w)*${mx}:(H-h)*${my}`;
  return g.replace(/\[v\]$/,'[v0]')+`;[1:v]scale=${w}:-1,format=rgba[wm];[v0][wm]overlay=${p}:format=auto[v]`}
 app.post('/api/render',(q,r)=>{const{url,start,end,cfg}=q.body;if(!upGet(url)&&!okUrl(url))return r.status(400).json({error:'URL tidak valid'});
- const j=id();jobs[j]=mkjob();jobs[j].url=url;r.json({id:j});
+ /* M5: validasi start/end (harus angka berhingga, end>start, start>=0) dan
+    batas durasi klip — dulu NaN/Infinity lolos ke yt-dlp/ffmpeg. */
+ const _s=+start,_e=+end;
+ if(!isFinite(_s)||!isFinite(_e)||_s<0||_e<=_s)return r.status(400).json({error:'Waktu klip tidak valid (start/end harus angka, end lebih besar dari start).'});
+ if(_e-_s>RENDER_MAXDUR)return r.status(400).json({error:'Durasi klip maksimal '+Math.round(RENDER_MAXDUR/60)+' menit.'});
+ /* M4: batas konkurensi global render (pola prevRun/frameRun). */
+ if(renderRun>=2)return r.status(429).json({error:BUSY429});
+ const j=id();jobs[j]=mkjob();jobs[j].url=url;r.json({id:j});renderRun++;
  (async()=>{const J=jobs[j],v=path.join(OUT,'v_'+j+'.mp4'),o=path.join(OUT,'clip_'+j+'.mp4');let voFile=null;try{
   const s=Math.floor(+start),e=Math.max(s+2,Math.ceil(+end)),T=e-s;
   if(cfg)cfg._dur=T;const q720=!!(cfg&&cfg.q==='720');
@@ -543,7 +583,7 @@ app.post('/api/render',(q,r)=>{const{url,start,end,cfg}=q.body;if(!upGet(url)&&!
   J.status='done';J.pct=100;J.line='';J.file='/out/clip_'+j+'.mp4';DIAG.counts.renderOk++;
   try{app.locals.notifyRender&&app.locals.notifyRender(q,J.file)}catch(x){}
   jlog(j,J.warn?'Selesai, tapi TANPA subtitle (lihat peringatan).':'Selesai. File siap diunduh.');if(J.warn)errlog.job(j,'render-warn',{url,start:s0(start),end:s0(end),cfg})
- }catch(x){try{fs.unlinkSync(v)}catch(y){}if(voFile)try{fs.unlinkSync(voFile)}catch(y){}if(J.status!=='cancelled'){J.status='error';J.error=x.message;jlog(j,'GAGAL: '+x.message);DIAG.counts.renderErr++;diagJob('render',J,{start:s0(start),end:s0(end)});errlog.job(j,'render',{url,start:s0(start),end:s0(end),cfg})}}})()});
+ }catch(x){try{fs.unlinkSync(v)}catch(y){}if(voFile)try{fs.unlinkSync(voFile)}catch(y){}if(J.status!=='cancelled'){J.status='error';J.error=x.message;jlog(j,'GAGAL: '+x.message);DIAG.counts.renderErr++;diagJob('render',J,{start:s0(start),end:s0(end)});errlog.job(j,'render',{url,start:s0(start),end:s0(end),cfg})}}})().finally(()=>{renderRun--})});
 app.post('/api/preview',(q,r)=>{if(!rlOk(rlIp(q)+':pv',10,6e4))return r.status(429).json({error:RL429});
  if(prevRun>=2)return r.status(429).json({error:BUSY429});
  const{url,start,end}=q.body;if(!upGet(url)&&!okUrl(url))return r.status(400).json({error:'URL tidak valid'});

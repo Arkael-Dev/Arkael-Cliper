@@ -556,6 +556,7 @@ app.locals.byTok=byTok; /* dibaca resolver token render (keyresolve.js, dipakai 
      if(++k>360){unFree(id,h);PD.freeRefund++;return clearInterval(iv)}
      if(J.status==='error'||J.status==='cancelled'){unFree(id,h);PD.freeRefund++;clearInterval(iv)}else if(J.status==='done')clearInterval(iv)},5000)}return oj(b)};
    return n()}
-  if(PLANS[o.plan].clips){o.left--;save();const oj=r.json.bind(r);r.json=b=>{if(b&&b.id)refund(o,b.id);return oj(b)}}
+  /*M3: tanpa id (400/429) tidak ada job -> token langsung kembali (dulu hangus).*/
+  if(PLANS[o.plan].clips){o.left--;save();const oj=r.json.bind(r);r.json=b=>{if(b&&b.id)refund(o,b.id);else{o.left++;save();PD.tokenRefund++}return oj(b)}}
   n()});
 };

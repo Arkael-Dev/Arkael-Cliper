@@ -503,9 +503,14 @@ async function ai(p,key,model,prompt,base,json=true){
     tokoh cerita sebagai remaja SMA (risiko hukum/reputasi serius). 18+ HANYA
     untuk Pro/dev yang bayar (user 5 Des: "Gratis untuk pro yg bayar"), via
     Grok 4.7 yang terkonfirmasi bisa jawab 18+. */
- ADULT_RE=/\b(erotis|erotika|erotic|erotica|porn|porno|bokep|vulgar|cabul|mesum|bugil|telanjang|birahi|nafsu|sange|horny|nsfw|seksual|seks|sex|intim|bercinta|payudara|vagina|penis|kontol|memek|ngentot|sensual|sexy|seksi|masturbasi|orgasme|ejakulasi|foreplay|threesome|bdsm|fetish|dewasa)\b|hubungan (badan|intim)|malam pertama|making love|cerita (dewasa|panas)/i,
+ ADULT_RE=/\b(erotis|erotika|erotic|erotica|porn|porno|bokep|vulgar|cabul|mesum|bugil|telanjang|birahi|nafsu|sange|horny|nsfw|seksual|seks|sex|intim|bercinta|payudara|vagina|penis|kontol|memek|ngentot|sensual|sexy|seksi|masturbasi|orgasme|ejakulasi|foreplay|threesome|bdsm|fetish)\b|hubungan (badan|intim)|malam pertama|making love|cerita (dewasa|panas)/i,
  lastUserText=(prompt,msgs)=>{if(Array.isArray(msgs)){for(let i=msgs.length-1;i>=0;i--){if(msgs[i]&&msgs[i].role==='user')return msgText(msgs[i])}}return String(prompt||'')},
- isAdultReq=(prompt,msgs)=>ADULT_RE.test(lastUserText(prompt,msgs)),
+ /* Lanjutan obrolan dewasa ("lanjutkan", "teruskan ceritanya", "lanjut"): hanya
+    dianggap dewasa bila ada permintaan dewasa SEBELUMNYA di riwayat. Kata
+    "dewasa" polos (mis. "menjadi dewasa", "orang dewasa") TIDAK masuk
+    ADULT_RE lagi supaya tidak salah route Pro ke Grok 4.7 (27x). */
+ CONTINUE_RE=/^\s*(lanjutkan|lanjut|teruskan|terus)(\s+(ceritanya|dong|ya|lagi|saja|aja|dulu|terus))*\s*[.!?]*$/i,
+ isAdultReq=(prompt,msgs)=>{const last=lastUserText(prompt,msgs);if(ADULT_RE.test(last))return true;if(CONTINUE_RE.test(last)&&Array.isArray(msgs)){for(let i=0;i<msgs.length;i++){if(msgs[i]&&msgs[i].role==='user'&&ADULT_RE.test(msgText(msgs[i])))return true}}return false},
  /*Rantai GRATIS (khusus /v1 tanpa kunci Pro): OrcaRouter -> OpenRouter (model gratis $0) ->
   Runcrate -> GonkaBroker -> Gemini (free keys) -> Pollinations (bila ada key). SENGAJA tanpa AtmoRouter dan
   tanpa OpenAI — keduanya berbayar dari saldo/kredit user. Kalau semua opsi gratis
@@ -1593,7 +1598,7 @@ app.post('/v1/chat/completions',async(q,r)=>{try{
     user TIDAK disentuh; Manhua tidak ikut; Hemat (3 model saja) tidak ikut
     karena Grok di luar paket Hemat. chargeModel ikut Grok supaya multiplier
     27x ditagihkan dengan benar. */
- if(isAuto&&modeName!=='manhua'&&!free&&(pro||(rk&&auth===rk))&&!(pro&&pro.aiHemat)&&isAdultReq(lastUserMsg?msgText(lastUserMsg):'',null)){routeAtmoId=atmoModelFor('grok-4.7');chargeModel='grok-4.7';console.log('[smart-route] dewasa Pro -> grok-4.7')}
+ if(isAuto&&modeName!=='manhua'&&!free&&(pro||(rk&&auth===rk))&&!(pro&&pro.aiHemat)&&isAdultReq(lastUserMsg?msgText(lastUserMsg):'',msgs)){routeAtmoId=atmoModelFor('grok-4.7');chargeModel='grok-4.7';console.log('[smart-route] dewasa Pro -> grok-4.7')}
  if(smartTier)console.log('[smart-route] auto tier='+smartTier.tier+' skor='+smartTier.score+' -> '+(smartPick||'default')+(pro&&pro.aiHemat?' (hemat)':''));
  if(body.stream===true){
    /* === STREAMING (SSE) === Header SSE + X-Arkael-* baru diset saat chunk
