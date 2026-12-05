@@ -96,12 +96,16 @@ const byApiKey=k=>{
        Bot dan server berbagi file orders.json; tanpa baca ulang ini,
        /v1 menolak kunci dev yang valid (terbukti 5 Des 2026:
        /api/me/pro-key 200 tapi /v1 401 untuk kunci yang sama).
-       Baca ulang disk dan gabungkan order yang belum ada di memori,
-       lalu coba lagi. Hanya menambah, tidak menghapus order memori. */
+       PENTING: cari LANGSUNG di objek disk, bukan di O hasil gabungan —
+       O bisa menyimpan versi usang dari order yang sama (mis. apiKey
+       lama) sehingga find() di O gagal padahal kunci ada di disk.
+       Bila ketemu di disk, timpa O dengan versi disk (sumber kebenaran). */
     try{
       const disk=JSON.parse(fs.readFileSync(F,'utf8'));
-      for(const id in disk){ if(!O[id]) O[id]=disk[id]; }
-      o=Object.values(O).find(x=>x.st==='paid'&&x.apiKey===k);
+      const found=Object.values(disk).find(x=>x.st==='paid'&&x.apiKey===k);
+      if(found){ for(const id in disk){ if(disk[id]===found) O[id]=found; } o=found; }
+      else for(const id in disk){ if(!O[id]) O[id]=disk[id]; }
+      if(!o) o=Object.values(O).find(x=>x.st==='paid'&&x.apiKey===k);
     }catch(e){}
   }
   if(!o||o.exp<=Date.now()) return null;
@@ -110,13 +114,14 @@ const byApiKey=k=>{
 const byTok=t=>{
   let o=Object.values(O).find(o=>o.st==='paid'&&o.tok===t);
   if(!o){
-    /* Sama seperti byApiKey: token dev baru dari bot (/dev) belum ada di
-       memori server sampai restart. Tanpa baca ulang ini, /auth/dt
-       menolak token developer yang valid ("salah atau sudah dicabut"). */
+    /* Sama seperti byApiKey: cari langsung di disk (bukan di O gabungan),
+       lalu timpa O dengan versi disk bila ketemu. */
     try{
       const disk=JSON.parse(fs.readFileSync(F,'utf8'));
-      for(const id in disk){ if(!O[id]) O[id]=disk[id]; }
-      o=Object.values(O).find(o=>o.st==='paid'&&o.tok===t);
+      const found=Object.values(disk).find(o=>o.st==='paid'&&o.tok===t);
+      if(found){ for(const id in disk){ if(disk[id]===found) O[id]=found; } o=found; }
+      else for(const id in disk){ if(!O[id]) O[id]=disk[id]; }
+      if(!o) o=Object.values(O).find(o=>o.st==='paid'&&o.tok===t);
     }catch(e){}
   }
   return o;
