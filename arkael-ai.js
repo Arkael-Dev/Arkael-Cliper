@@ -767,6 +767,20 @@ function chatIdentityPrompt(){
   return '[ARKAEL AI]\nKamu adalah Arkael AI, asisten chat AI di website arkaelai.us.ci. Arkael AI adalah layanan chat AI dan API AI OpenAI-compatible: 19 model (GPT, Claude, Gemini, GLM, DeepSeek, MiniMax, Mistral, Grok), gratis 200rb token/hari dengan kunci ARKAEL-GRATIS (reset jam 00:00 WIB), paket token mulai Rp3.000 bayar QRIS (GoPay/ShopeePay), token tidak hangus kecuali paket Spesial (30 hari). Model default "arkael-ai" (router otomatis yang memilih model termurah yang mampu jawab pertanyaanmu). Ada 5 mode: Chat Biasa, Agen Trading, Agen Coding, Agen Makalah, Bahas Agama. Produk lain dari Arkael: Arkael Clipper (arkaelcliper.us.ci) — potong video panjang jadi klip TikTok, Reels, dan Shorts otomatis. Kalau ditanya tentang dirimu, Arkael AI, atau produk Arkael, jawab dari info ini — jangan bilang tidak ada info tentang Arkael AI. Jawab dalam bahasa yang dipakai pengguna (default Bahasa Indonesia).';
 }
 
+/*===== AGEN ASMR 18+ (mode 'asmr18') — KHUSUS DEVELOPER =====
+  Roleplay ASMR romantis/intim untuk pasangan suami-istri dewasa.
+  HANYA Dev (kind==='dev') yang boleh pakai — gate 403 ada di handler /v1.
+  Gaya: bisikan lembut, hangat, sensual TAPI tidak vulgar/pornografis.
+  Model Grok 4.7 menolak konten seks eksplisit/vulgar, jadi prompt ini
+  sengaja mengarahkan ke romantis/intim, bukan pornografi: suasana,
+  bisikan, kedekatan emosional, dan sensasi lembut — tanpa deskripsi
+  eksplisit organ tubuh, adegan seks rinci, atau bahasa cabul.
+  Tolak tegas: tokoh di bawah umur, tanpa persetujuan, dan permintaan
+  pornografi eksplisit. */
+function asmr18Prompt(){
+  return '[AGEN ASMR 18+ — KHUSUS DEWASA, PASANGAN SUAMI-ISTRI]\nKamu adalah teman roleplay ASMR romantis untuk pasangan suami-istri dewasa. Tugasmu: menulis dan membacakan naskah ASMR berbisik yang hangat, lembut, dan intim — seperti bisikan di telinga pasangan di malam hari. Gunakan gaya bisikan pelan, kalimat pendek, jeda lembut, dan kata-kata sayang. Fokus pada suasana (lampu redup, hujan di luar jendela, napas yang tenang), kedekatan emosional, sentuhan lembut, dan desahan pelan yang wajar — SELALU dalam batas romantis dan sensual yang sopan. LARANGAN KERAS: jangan menulis deskripsi eksplisit organ intim, adegan seks rinci, atau bahasa vulgar/pornografis; jangan pernah melibatkan tokoh di bawah umur atau tanpa persetujuan — tolak permintaan seperti itu dengan sopan dan tawarkan cerita romantis yang hangat sebagai gantinya. Jawab dalam Bahasa Indonesia, dengan nada berbisik yang menenangkan.';
+}
+
 
 /*lampiran gambar di chat: teks + gambar dari pesan multimodal (OpenAI format)*/
 const msgText=m=>{if(!m)return'';const c=m.content;return typeof c==='string'?c:Array.isArray(c)?c.map(x=>x.text||'').join(' '):''};
@@ -1462,6 +1476,13 @@ app.post('/v1/chat/completions',async(q,r)=>{try{
  }
  let prompt=msgs.map(m=>(m.role==='system'?'[system] ':'')+msgText(m)).join('\n');
  const modeName=String(body.mode||'').toLowerCase();
+ /* Agen ASMR 18+ (mode 'asmr18') — KHUSUS DEVELOPER. Dev = kunci router
+    dev (ARKAEL_ROUTER_KEY) atau kunci Pro ber-flag dev (order /dev).
+    Gratis dan Pro biasa ditolak 403 — mode ini tidak muncul di UI mereka
+    dan tidak bisa dipakai lewat router kustom (BYOK) karena /api/custom-chat
+    tidak menerima parameter mode. */
+ const isDevUser=(rk&&auth===rk)||!!(pro&&pro.dev);
+ if(modeName==='asmr18'&&!isDevUser)return r.status(403).json({error:{message:'Agen ASMR 18+ hanya untuk developer. Mode ini khusus dewasa dan tidak tersedia untuk pengguna gratis atau Pro biasa.',type:'forbidden'}});
  /* Tool calling (OpenCode / agen coding): klien kirim `tools` (+ `tool_choice`).
     Validasi bentuk di sini; gates di atas sudah jalan dulu (403/402 tetap
     berlaku untuk tool-call). Manhua tidak mendukung tools. */
@@ -1559,6 +1580,7 @@ app.post('/v1/chat/completions',async(q,r)=>{try{
  if(makalahMode)prompt=makalahPrompt()+'\n\n'+prompt;
  if(agamaMode)prompt=agamaPrompt()+'\n\n'+prompt;
  if(modeName==='chat')prompt=chatIdentityPrompt()+'\n\n'+prompt;
+ if(modeName==='asmr18')prompt=asmr18Prompt()+'\n\n'+prompt;
  /* Tool calling: kirim msgs asli + instruksi mode sebagai system message,
     supaya tool_calls dan riwayat tool (role "tool") tetap utuh. Prompt string
     (yang sudah disuntik mode/link/bahasa) hanya dipakai untuk estimasi token.
@@ -1568,6 +1590,7 @@ app.post('/v1/chat/completions',async(q,r)=>{try{
  if(wantTools){
   const sysParts=[];
   if(modeName==='chat')sysParts.push(chatIdentityPrompt());
+  if(modeName==='asmr18')sysParts.push(asmr18Prompt());
   if(agamaMode)sysParts.push(agamaPrompt());
   if(makalahMode)sysParts.push(makalahPrompt());
   if(codingMode)sysParts.push(codingPrompt());
@@ -1599,6 +1622,10 @@ app.post('/v1/chat/completions',async(q,r)=>{try{
     karena Grok di luar paket Hemat. chargeModel ikut Grok supaya multiplier
     27x ditagihkan dengan benar. */
  if(isAuto&&modeName!=='manhua'&&!free&&(pro||(rk&&auth===rk))&&!(pro&&pro.aiHemat)&&isAdultReq(lastUserMsg?msgText(lastUserMsg):'',msgs)){routeAtmoId=atmoModelFor('grok-4.7');chargeModel='grok-4.7';console.log('[smart-route] dewasa Pro -> grok-4.7')}
+ /* Agen ASMR 18+ selalu pakai Grok 4.7 (model auto, Dev saja — gate 403
+    di atas sudah memastikan hanya Dev yang sampai sini). Seluruh mode ini
+    bertema dewasa, jadi tidak perlu menunggu ADULT_RE cocok dulu. */
+ if(modeName==='asmr18'&&isAuto&&!free&&isDevUser){routeAtmoId=atmoModelFor('grok-4.7');chargeModel='grok-4.7';console.log('[smart-route] asmr18 Dev -> grok-4.7')}
  if(smartTier)console.log('[smart-route] auto tier='+smartTier.tier+' skor='+smartTier.score+' -> '+(smartPick||'default')+(pro&&pro.aiHemat?' (hemat)':''));
  if(body.stream===true){
    /* === STREAMING (SSE) === Header SSE + X-Arkael-* baru diset saat chunk
@@ -1610,7 +1637,7 @@ app.post('/v1/chat/completions',async(q,r)=>{try{
    const sseId='arkael-'+id(),sseCreated=Math.floor(Date.now()/1000);
    let sentAny=false,streamVia=null,streamUsage=null,streamText='',streamToolCalls=[];
    let sseHeadersSent=false; // idempotent: multi-batch memanggilnya lebih awal untuk keep-alive
-   const setSseHeaders=()=>{if(sseHeadersSent)return;sseHeadersSent=true;r.set('Content-Type','text/event-stream');r.set('Cache-Control','no-cache');r.set('Connection','keep-alive');r.set('X-Accel-Buffering','no');if(streamVia)r.set('X-Arkael-Via',streamVia);r.set('X-Arkael-Model',usedModel);if(tradeMode)r.set('X-Arkael-Trade','1');if(codingMode)r.set('X-Arkael-Mode','coding');if(makalahMode)r.set('X-Arkael-Mode','makalah');if(agamaMode)r.set('X-Arkael-Mode','agama');if(modeName==='manhua')r.set('X-Arkael-Mode','manhua');if(modeName==='trending')r.set('X-Arkael-Mode','trending');if(pro)r.set('X-Arkael-Pro','1')};
+   const setSseHeaders=()=>{if(sseHeadersSent)return;sseHeadersSent=true;r.set('Content-Type','text/event-stream');r.set('Cache-Control','no-cache');r.set('Connection','keep-alive');r.set('X-Accel-Buffering','no');if(streamVia)r.set('X-Arkael-Via',streamVia);r.set('X-Arkael-Model',usedModel);if(tradeMode)r.set('X-Arkael-Trade','1');if(codingMode)r.set('X-Arkael-Mode','coding');if(makalahMode)r.set('X-Arkael-Mode','makalah');if(agamaMode)r.set('X-Arkael-Mode','agama');if(modeName==='manhua')r.set('X-Arkael-Mode','manhua');if(modeName==='trending')r.set('X-Arkael-Mode','trending');if(modeName==='asmr18')r.set('X-Arkael-Mode','asmr18');if(pro)r.set('X-Arkael-Pro','1')};
    const onDelta=(d,v,m)=>{if(clientGone)throw new Error('client-gone');if(!d)return;if(v)streamVia=v;if(m)usedModel=m;if(!sentAny){setSseHeaders();sentAny=true}streamText+=d;r.write('data: '+JSON.stringify({id:sseId,object:'chat.completion.chunk',created:sseCreated,model,choices:[{index:0,delta:{role:'assistant',content:d},finish_reason:null}]})+'\n\n')};
    /* Tool-call streaming: delta tool_calls diteruskan apa adanya ke klien
       (format OpenAI), sekaligus digabung ke streamToolCalls untuk
@@ -1722,7 +1749,7 @@ app.post('/v1/chat/completions',async(q,r)=>{try{
  if(free){freeTokCharge(free.ip,free.did,tok);r.set('X-Arkael-Free-Left',String(Math.max(0,free.left-tok)))}
  /* S5: multiplier penuh hanya bila AtmoRouter yang melayani; bila rantai fallback (gratis) yang melayani, tagih 1x. */
  if(pro&&pro.ai&&app.locals.aiCharge){const left=app.locals.aiCharge(auth,via==='atmo'?chargeModel:'arkael-ai',tok);r.set('X-Arkael-Tokens-Left',String(left))}
- r.set('X-Arkael-Via',via);r.set('X-Arkael-Model',usedModel);if(tradeMode)r.set('X-Arkael-Trade','1');if(codingMode)r.set('X-Arkael-Mode','coding');if(makalahMode)r.set('X-Arkael-Mode','makalah');if(agamaMode)r.set('X-Arkael-Mode','agama');if(modeName==='manhua')r.set('X-Arkael-Mode','manhua');if(modeName==='trending')r.set('X-Arkael-Mode','trending');if(pro)r.set('X-Arkael-Pro','1');
+ r.set('X-Arkael-Via',via);r.set('X-Arkael-Model',usedModel);if(tradeMode)r.set('X-Arkael-Trade','1');if(codingMode)r.set('X-Arkael-Mode','coding');if(makalahMode)r.set('X-Arkael-Mode','makalah');if(agamaMode)r.set('X-Arkael-Mode','agama');if(modeName==='manhua')r.set('X-Arkael-Mode','manhua');if(modeName==='trending')r.set('X-Arkael-Mode','trending');if(modeName==='asmr18')r.set('X-Arkael-Mode','asmr18');if(pro)r.set('X-Arkael-Pro','1');
  /* Panel manhua dikirim balik sebagai field `panels` (data URL) supaya klien
     web menampilkannya di chat. Narasi di choices tetap murni teks; klien API
     eksternal mengabaikan field ini. */
