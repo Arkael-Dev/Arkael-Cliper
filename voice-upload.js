@@ -156,22 +156,53 @@ async function fishCreateVoice({ title, filePath }) {
   if (!id) throw new Error('Fish Audio tidak mengembalikan id suara.');
   return { fishVoiceId: id, state: String((j && j.state) || 'ready') };
 }
+/* Potong teks jadi potongan <=max karakter di batas kalimat (Fish Audio
+   gratis maks 500 karakter/generasi; teks panjang dari Dengarkan bisa
+   2000 karakter — tanpa potongan ini Fish lambat/gagal dan tombol
+   Dengarkan macet di "Memuat..."). */
+function splitSpeakText(text, max) {
+  const t = String(text || '').trim();
+  if (!t) return [];
+  if (t.length <= max) return [t];
+  const parts = [];
+  const sents = t.match(/[^.!?\n]+[.!?\n]+|[^.!?\n]+$/g) || [t];
+  let cur = '';
+  for (const raw of sents) {
+    const s = raw.trim();
+    if (!s) continue;
+    if ((cur ? cur + ' ' + s : s).length > max) {
+      if (cur) parts.push(cur);
+      cur = s;
+    } else {
+      cur = cur ? cur + ' ' + s : s;
+    }
+    while (cur.length > max) { parts.push(cur.slice(0, max)); cur = cur.slice(max).trim(); }
+  }
+  if (cur) parts.push(cur);
+  return parts.filter(Boolean);
+}
 async function fishSpeak(text, referenceId) {
   const key = fishKey();
   if (!key) { const e = new Error('FISH_AUDIO_API_KEY belum diisi di server.'); e.needKey = true; throw e; }
-  const r = await fetch(FISH_BASE() + '/v1/tts', {
-    method: 'POST',
-    headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json', model: fishModel() },
-    body: JSON.stringify({ text: String(text || '').slice(0, 2000), reference_id: referenceId, format: 'mp3' }),
-    signal: AbortSignal.timeout(60000)
-  });
-  if (!r.ok) {
-    const t = await r.text().catch(() => '');
-    throw new Error('Fish Audio TTS gagal (HTTP ' + r.status + '): ' + t.slice(0, 200));
+  const chunks = splitSpeakText(text, 450);
+  const bufs = [];
+  for (const ch of chunks) {
+    const r = await fetch(FISH_BASE() + '/v1/tts', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json', model: fishModel() },
+      body: JSON.stringify({ text: ch, reference_id: referenceId, format: 'mp3' }),
+      signal: AbortSignal.timeout(60000)
+    });
+    if (!r.ok) {
+      const t = await r.text().catch(() => '');
+      throw new Error('Fish Audio TTS gagal (HTTP ' + r.status + '): ' + t.slice(0, 200));
+    }
+    const buf = Buffer.from(await r.arrayBuffer());
+    if (!buf.length) throw new Error('Fish Audio mengembalikan audio kosong.');
+    bufs.push(buf);
   }
-  const buf = Buffer.from(await r.arrayBuffer());
-  if (!buf.length) throw new Error('Fish Audio mengembalikan audio kosong.');
-  return buf;
+  if (!bufs.length) throw new Error('Fish Audio mengembalikan audio kosong.');
+  return Buffer.concat(bufs);
 }
 /*--- Replicavox API (OpenAI-compatible, tanpa SDK) ---
    Clone: POST /v1/audio/clones (multipart: name, file, language,
@@ -203,20 +234,26 @@ async function replicaCreateVoice({ title, filePath }) {
 async function replicaSpeak(text, cloneId) {
   const key = replicaKey();
   if (!key) { const e = new Error('REPLICAVOX_API_KEY belum diisi di server.'); e.needKey = true; e.provider = 'replicavox'; e.fallbackNote = 'replica-key-missing'; throw e; }
-  const r = await fetch(REPLICA_BASE() + '/audio/speech', {
-    method: 'POST',
-    headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ model: replicaModel(), voice: cloneId, input: String(text || '').slice(0, 2000), response_format: 'mp3' }),
-    signal: AbortSignal.timeout(60000)
-  });
-  if (!r.ok) {
-    const t = await r.text().catch(() => '');
-    const e = new Error('Replicavox TTS gagal (HTTP ' + r.status + '): ' + t.slice(0, 200));
-    e.provider = 'replicavox'; e.fallbackNote = 'replica-error'; throw e;
+  const chunks = splitSpeakText(text, 450);
+  const bufs = [];
+  for (const ch of chunks) {
+    const r = await fetch(REPLICA_BASE() + '/audio/speech', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model: replicaModel(), voice: cloneId, input: ch, response_format: 'mp3' }),
+      signal: AbortSignal.timeout(60000)
+    });
+    if (!r.ok) {
+      const t = await r.text().catch(() => '');
+      const e = new Error('Replicavox TTS gagal (HTTP ' + r.status + '): ' + t.slice(0, 200));
+      e.provider = 'replicavox'; e.fallbackNote = 'replica-error'; throw e;
+    }
+    const buf = Buffer.from(await r.arrayBuffer());
+    if (!buf.length) { const e = new Error('Replicavox mengembalikan audio kosong.'); e.provider = 'replicavox'; e.fallbackNote = 'replica-error'; throw e; }
+    bufs.push(buf);
   }
-  const buf = Buffer.from(await r.arrayBuffer());
-  if (!buf.length) { const e = new Error('Replicavox mengembalikan audio kosong.'); e.provider = 'replicavox'; e.fallbackNote = 'replica-error'; throw e; }
-  return buf;
+  if (!bufs.length) { const e = new Error('Replicavox mengembalikan audio kosong.'); e.provider = 'replicavox'; e.fallbackNote = 'replica-error'; throw e; }
+  return Buffer.concat(bufs);
 }
 /* Bicara lewat satu provider: daftarkan dulu ke provider itu bila belum
    (lazy — jadi upload tanpa key tetap bisa dipakai setelah key diisi). */
@@ -440,4 +477,4 @@ function registerDevVoice(app, opts) {
     });
 }
 
-module.exports = { registerDevVoice, resolveCustom, speakCustom, fishSpeak, fishCreateVoice, fishKey, replicaSpeak, replicaCreateVoice, replicaKey, getProvider, setProvider, loadMeta, saveMeta, _internals: { sniffAudio, cleanName, probeDuration, YT_HOSTS } };
+module.exports = { registerDevVoice, resolveCustom, speakCustom, fishSpeak, fishCreateVoice, fishKey, replicaSpeak, replicaCreateVoice, replicaKey, getProvider, setProvider, loadMeta, saveMeta, _internals: { sniffAudio, cleanName, probeDuration, splitSpeakText, YT_HOSTS } };
