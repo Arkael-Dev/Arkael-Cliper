@@ -79,10 +79,10 @@ async function ai(p,key,model,prompt,base,json=true){
   Kalau key belum dipasang, /v1 tetap jalan seperti biasa (fallback rantai lama). */
  ATMO_BASE=()=>String(process.env.ATMO_ROUTER_BASE||'https://atmorouter.dev/v1').replace(/\/+$/,''),
  atmoKey=()=>String(process.env.ATMO_ROUTER_API_KEY||process.env.ATMOROUTER_API_KEY||'').trim(),
- atmoDefaultModel=()=>String(process.env.ATMO_ROUTER_MODEL||'zai/glm-5.3-flash').trim(),
+ atmoDefaultModel=()=>String(process.env.ATMO_ROUTER_MODEL||'az/FW-GLM-5.3-Flash').trim(),
  ATMO_MODELS={
   'arkael-ai':null, /* null = pakai atmoDefaultModel() */
-  'glm-5.3-flash':'zai/glm-5.3-flash',
+  'glm-5.3-flash':'az/FW-GLM-5.3-Flash', /* rute termurah 6 Des 2026: $0.00047/$0.00156 per 1jt (AZ) vs zai $0.000375 — ganti default Pro/dev ke rute AZ */
   'deepseek-v4.1-flash':'ds/deepseek-v4.1-flash', /* termurah sebenarnya via CodeBuddy $0.000375/1jt — prefix CodeBuddy belum diketahui, cek /v1/models AtmoRouter */
   'minimax-m3.1-flash':'mm/MiniMax-M3.1-Flash', /* Hemat 1x, $0.000375/$0.0015 per 1jt, konteks 1jt — ID dikonfirmasi GET /v1/models AtmoRouter 3 Des 2026 */
   'minimax-m2.5':'mm/MiniMax-M2.5', /* casing ID belum pasti (di pricing: mm/MiniMax-M2.5-highspeed) */
@@ -1622,10 +1622,11 @@ app.post('/v1/chat/completions',async(q,r)=>{try{
     karena Grok di luar paket Hemat. chargeModel ikut Grok supaya multiplier
     27x ditagihkan dengan benar. */
  if(isAuto&&modeName!=='manhua'&&!free&&(pro||(rk&&auth===rk))&&!(pro&&pro.aiHemat)&&isAdultReq(lastUserMsg?msgText(lastUserMsg):'',msgs)){routeAtmoId=atmoModelFor('grok-4.7');chargeModel='grok-4.7';console.log('[smart-route] dewasa Pro -> grok-4.7')}
- /* Agen ASMR 18+ selalu pakai Grok 4.7 (model auto, Dev saja — gate 403
-    di atas sudah memastikan hanya Dev yang sampai sini). Seluruh mode ini
-    bertema dewasa, jadi tidak perlu menunggu ADULT_RE cocok dulu. */
- if(modeName==='asmr18'&&isAuto&&!free&&isDevUser){routeAtmoId=atmoModelFor('grok-4.7');chargeModel='grok-4.7';console.log('[smart-route] asmr18 Dev -> grok-4.7')}
+ /* Agen ASMR 18+ pakai GLM 5.3 Flash rute murah AZ (model auto, Dev saja —
+    gate 403 di atas sudah memastikan hanya Dev yang sampai sini). Seluruh
+    mode ini bertema dewasa, jadi tidak perlu menunggu ADULT_RE cocok dulu.
+    (6 Des 2026: pindah dari Grok 4.7 ke rute AZ biar ASMR juga murah.) */
+ if(modeName==='asmr18'&&isAuto&&!free&&isDevUser){routeAtmoId=atmoModelFor('glm-5.3-flash');chargeModel='glm-5.3-flash';console.log('[smart-route] asmr18 Dev -> glm-5.3-flash (AZ murah)')}
  if(smartTier)console.log('[smart-route] auto tier='+smartTier.tier+' skor='+smartTier.score+' -> '+(smartPick||'default')+(pro&&pro.aiHemat?' (hemat)':''));
  if(body.stream===true){
    /* === STREAMING (SSE) === Header SSE + X-Arkael-* baru diset saat chunk
