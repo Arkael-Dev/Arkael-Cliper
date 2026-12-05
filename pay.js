@@ -80,7 +80,20 @@ const byApiKey=k=>{
   if(!o||o.exp<=Date.now()) return null;
   return o
 };
-const byTok=t=>Object.values(O).find(o=>o.st==='paid'&&o.tok===t);
+const byTok=t=>{
+  let o=Object.values(O).find(o=>o.st==='paid'&&o.tok===t);
+  if(!o){
+    /* Sama seperti byApiKey: token dev baru dari bot (/dev) belum ada di
+       memori server sampai restart. Tanpa baca ulang ini, /auth/dt
+       menolak token developer yang valid ("salah atau sudah dicabut"). */
+    try{
+      const disk=JSON.parse(fs.readFileSync(F,'utf8'));
+      for(const id in disk){ if(!O[id]) O[id]=disk[id]; }
+      o=Object.values(O).find(o=>o.st==='paid'&&o.tok===t);
+    }catch(e){}
+  }
+  return o;
+};
 const live=()=>Object.values(O).filter(o=>o.st==='pending'&&Date.now()-o.t<TTL);
 /* K1 — jendela settle lebih panjang dari jendela QR (TTL 15 mnt): hook & bukti
    bayar masih melunasi sampai grace 3 jam, /lunas manual sampai 24 jam.
