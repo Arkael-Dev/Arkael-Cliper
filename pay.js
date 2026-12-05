@@ -60,7 +60,26 @@ const tf=async(u,o={},ms=15e3)=>{let e;for(let i=0;i<3;i++){try{const r=await fe
 const tg=t=>{if(E.TG_TOKEN&&E.TG_CHAT)tf('https://api.telegram.org/bot'+E.TG_TOKEN+'/sendMessage',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({chat_id:E.TG_CHAT,text:t})}).catch(()=>{})};
 const newTok=()=>Array.from(crypto.randomBytes(12),b=>'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[b%32]).join('');
 const newApiKey=()=>'arkael-'+crypto.randomBytes(16).toString('hex');
-const byApiKey=k=>{if(!k||!String(k).startsWith('arkael-'))return null;const o=Object.values(O).find(x=>x.st==='paid'&&x.apiKey===k);if(!o||o.exp<=Date.now())return null;return o};
+const byApiKey=k=>{
+  if(!k||!String(k).startsWith('arkael-')) return null;
+  let o=Object.values(O).find(x=>x.st==='paid'&&x.apiKey===k);
+  if(!o){
+    /* Kunci tidak ada di memori — kemungkinan baru dibuat bot (/dev)
+       setelah server start, dan server belum me-load ulang orders.json.
+       Bot dan server berbagi file orders.json; tanpa baca ulang ini,
+       /v1 menolak kunci dev yang valid (terbukti 5 Des 2026:
+       /api/me/pro-key 200 tapi /v1 401 untuk kunci yang sama).
+       Baca ulang disk dan gabungkan order yang belum ada di memori,
+       lalu coba lagi. Hanya menambah, tidak menghapus order memori. */
+    try{
+      const disk=JSON.parse(fs.readFileSync(F,'utf8'));
+      for(const id in disk){ if(!O[id]) O[id]=disk[id]; }
+      o=Object.values(O).find(x=>x.st==='paid'&&x.apiKey===k);
+    }catch(e){}
+  }
+  if(!o||o.exp<=Date.now()) return null;
+  return o
+};
 const byTok=t=>Object.values(O).find(o=>o.st==='paid'&&o.tok===t);
 const live=()=>Object.values(O).filter(o=>o.st==='pending'&&Date.now()-o.t<TTL);
 /* K1 — jendela settle lebih panjang dari jendela QR (TTL 15 mnt): hook & bukti
