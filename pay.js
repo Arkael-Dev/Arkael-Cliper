@@ -48,7 +48,12 @@ const save=()=>{
       const disk=JSON.parse(fs.readFileSync(F,'utf8'));
       for(const id in disk){ if(!O[id]) O[id]=disk[id]; else if((disk[id].t||0)>(O[id].t||0)) O[id]=disk[id]; }
     }catch(e){}
-    fs.writeFileSync(F,JSON.stringify(O))
+    /* Tulis atomik (temp + rename) — writeFileSync langsung ke F membuat
+       pembaca lain (byApiKey/byTok) bisa membaca file setengah tertulis
+       saat save() berjalan, JSON.parse gagal, kunci valid jadi "tidak
+       dikenal" secara acak (terbukti 6 Des 2026: pro-key 403 tapi /v1
+       200 untuk kunci 8ad5 yang sama dalam satu menit). */
+    const tmp=F+'.tmp.'+process.pid; fs.writeFileSync(tmp,JSON.stringify(O)); fs.renameSync(tmp,F);
   }catch(e){}
 };
 const hit={},lim=(k,max)=>{const n=Date.now();hit[k]=(hit[k]||[]).filter(x=>n-x<6e4);if(hit[k].length>=max)return false;hit[k].push(n);return true};
@@ -376,8 +381,9 @@ const cmd=txt=>{const[c0,a]=txt.trim().split(/\s+/),c=String(c0||'').toLowerCase
   /* Tulis langsung ke disk TANPA merge save() — save() membaca disk dan
      mengembalikan order Dev yang baru dihapus (itulah sebab /devoff
      berkali-kali tetap menyisakan kunci: "dicabut: 2" lalu "1" lalu "1",
-     6 Des 2026). */
-  try{ fs.writeFileSync(F,JSON.stringify(O)); }catch(e){}
+     6 Des 2026). Tulis atomik (temp + rename) supaya pembaca tidak
+     mendapat file setengah tertulis. */
+  try{ const tmp=F+'.tmp.'+process.pid; fs.writeFileSync(tmp,JSON.stringify(O)); fs.renameSync(tmp,F); }catch(e){}
   tg('🧹 Token developer dicabut: '+n)}
  else if(c==='/gentoken'){const p=txt.trim().split(/\s+/),dArg=String(p[1]||''),uArg=String(p[2]||'').trim();
   const usage='ℹ️ Format: /gentoken HARI [@username]\nContoh:\n/gentoken 30 @pemilikvideo\n/gentoken 30\n\nHARI: angka 1-365. Tanpa @username, token dikirim ke chat ini untuk diteruskan manual.';
