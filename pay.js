@@ -560,6 +560,21 @@ app.locals.byTok=byTok; /* dibaca resolver token render (keyresolve.js, dipakai 
   const u=siteUrl();if(!u)return;
   tgToH(c,'✅ Klip selesai dirender\n\n🎬 Unduh: '+u+file+'\n⏰ Link aktif sekitar 1 jam, unduh segera.')}catch(e){}};
  app.get('/api/me/pro-key',(q,r)=>{r.setHeader('Cache-Control','no-store');const qk=String(q.query.key||'').trim();if(qk){const b=app.locals.aiBalance(qk);if(b)return r.json({apiKey:qk,plan:b.plan,exp:b.exp,used:b.used,tokensLeft:b.left,tokensTotal:b.total,hemat:b.hemat,sonnet:b.sonnet,promax:b.promax,limit:null});const o2=byApiKey(qk);if(o2)return r.json({apiKey:qk,plan:o2.dev?'Developer (1 tahun)':PLANS[o2.plan].n,dev:!!o2.dev,exp:o2.exp,used:o2.apiUsed||0,tokensLeft:null,limit:o2.dev?null:(PLANS[o2.plan].clips?20:null)});return r.status(403).json({error:'API key tidak dikenal atau sudah tidak aktif.'})}
+ /* Generate token Dev baru (web + bot pakai logika sama). Dev-only: cookie
+    ac_dev ATAU kunci Dev yang valid (?key= / Authorization Bearer).
+    Hapus semua order Dev lama lalu buat satu yang baru format arkael-dev-
+    supaya tidak ketukar dengan Pro. Tulis langsung ke disk (tanpa merge
+    save()) agar order lama yang dihapus tidak kembali lagi. */
+ app.post('/api/dev/gen-token',(q,r)=>{r.setHeader('Cache-Control','no-store');
+  let ok=isDev(q);
+  if(!ok){ const k=String((q.query&&q.query.key)||'').trim()||String((q.headers.authorization||'').replace(/^Bearer\s+/i,'')).trim(); if(k){ const o=byApiKey(k); if(o&&o.dev) ok=true; } }
+  if(!ok) return r.status(403).json({error:'Hanya developer.'});
+  for(const id in O) if(O[id].dev) delete O[id];
+  const now=Date.now(), tok=newTok();
+  const dvO={st:'paid',t:now,amt:0,plan:'bulan',ct:'developer',tok,apiKey:newDevApiKey(),apiUsed:0,exp:now+365*DAY,left:0,sids:[],dev:1};
+  O['dv'+now.toString(36)]=dvO;
+  try{ const tmp=F+'.tmp.'+process.pid; fs.writeFileSync(tmp,JSON.stringify(O)); fs.renameSync(tmp,F); }catch(e){}
+  r.json({ok:1,tok:tok.match(/.{4}/g).join('-'),apiKey:dvO.apiKey})});
  const o=access(q);if(!o&&isDev(q)){const dv=Object.values(O).find(x=>x.dev&&x.st==='paid'&&x.exp>Date.now());if(!dv)return r.status(403).json({error:'Token developer tidak ditemukan.'});if(!dv.apiKey){dv.apiKey=newDevApiKey();dv.apiUsed=0;save()}return r.json({apiKey:dv.apiKey,plan:'Developer (1 tahun)',exp:dv.exp,used:dv.apiUsed||0,limit:null})}if(!o)return r.status(403).json({error:'Belum ada paket aktif. Beli paket dulu untuk dapat API Key Pro.'});if(!o.apiKey){o.apiKey=newApiKey();o.apiUsed=0;save()}r.json({apiKey:o.apiKey,plan:PLANS[o.plan].n,exp:o.exp,used:o.apiUsed||0,limit:PLANS[o.plan].clips?20:null})});
  if(!ON)return;
  app.get('/api/tg/check',(q,r)=>{r.setHeader('Cache-Control','no-store');if(!lim(ipOf(q)+'k',20))return r.status(429).json({error:'Terlalu sering, tunggu sebentar.'});const u=String(q.query.u||'').replace(/^@/,'').toLowerCase().slice(0,40);r.json({ok:!!(u&&TU[u])})});
