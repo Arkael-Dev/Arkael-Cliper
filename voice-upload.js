@@ -185,8 +185,12 @@ async function fishSpeak(text, referenceId) {
   const key = fishKey();
   if (!key) { const e = new Error('FISH_AUDIO_API_KEY belum diisi di server.'); e.needKey = true; throw e; }
   const chunks = splitSpeakText(text, 450);
-  const bufs = [];
-  for (const ch of chunks) {
+  if (!chunks.length) throw new Error('Fish Audio mengembalikan audio kosong.');
+  /* Sintesis paralel: potongan berurutan disintesis bersamaan supaya
+     satu chunk 2000 karakter selesai secepat satu panggilan Fish
+     (~5-10 dtk), bukan 5x berurutan yang melewati timeout 30 dtk
+     frontend dan membuat Dengarkan macet di "Memuat...". */
+  const bufs = await Promise.all(chunks.map(async (ch) => {
     const r = await fetch(FISH_BASE() + '/v1/tts', {
       method: 'POST',
       headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json', model: fishModel() },
@@ -199,8 +203,8 @@ async function fishSpeak(text, referenceId) {
     }
     const buf = Buffer.from(await r.arrayBuffer());
     if (!buf.length) throw new Error('Fish Audio mengembalikan audio kosong.');
-    bufs.push(buf);
-  }
+    return buf;
+  }));
   if (!bufs.length) throw new Error('Fish Audio mengembalikan audio kosong.');
   return Buffer.concat(bufs);
 }
@@ -235,8 +239,8 @@ async function replicaSpeak(text, cloneId) {
   const key = replicaKey();
   if (!key) { const e = new Error('REPLICAVOX_API_KEY belum diisi di server.'); e.needKey = true; e.provider = 'replicavox'; e.fallbackNote = 'replica-key-missing'; throw e; }
   const chunks = splitSpeakText(text, 450);
-  const bufs = [];
-  for (const ch of chunks) {
+  if (!chunks.length) { const e = new Error('Replicavox mengembalikan audio kosong.'); e.provider = 'replicavox'; e.fallbackNote = 'replica-error'; throw e; }
+  const bufs = await Promise.all(chunks.map(async (ch) => {
     const r = await fetch(REPLICA_BASE() + '/audio/speech', {
       method: 'POST',
       headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
@@ -250,8 +254,8 @@ async function replicaSpeak(text, cloneId) {
     }
     const buf = Buffer.from(await r.arrayBuffer());
     if (!buf.length) { const e = new Error('Replicavox mengembalikan audio kosong.'); e.provider = 'replicavox'; e.fallbackNote = 'replica-error'; throw e; }
-    bufs.push(buf);
-  }
+    return buf;
+  }));
   if (!bufs.length) { const e = new Error('Replicavox mengembalikan audio kosong.'); e.provider = 'replicavox'; e.fallbackNote = 'replica-error'; throw e; }
   return Buffer.concat(bufs);
 }
