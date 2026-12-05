@@ -87,6 +87,12 @@ const tf=async(u,o={},ms=15e3)=>{let e;for(let i=0;i<3;i++){try{const r=await fe
 const tg=t=>{if(E.TG_TOKEN&&E.TG_CHAT)tf('https://api.telegram.org/bot'+E.TG_TOKEN+'/sendMessage',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({chat_id:E.TG_CHAT,text:t})}).catch(()=>{})};
 const newTok=()=>Array.from(crypto.randomBytes(12),b=>'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[b%32]).join('');
 const newApiKey=()=>'arkael-'+crypto.randomBytes(16).toString('hex');
+/* Kunci Dev dibedakan formatnya dari kunci Pro supaya tidak ketukar:
+   Pro  = arkael-<32 hex>  |  Dev = arkael-dev-<32 hex>.
+   Semua pengecekan yang ada (byApiKey, /v1, keyresolve) memakai
+   startsWith('arkael-') sehingga format Dev tetap lolos tanpa ubah
+   logika auth — hanya tampilannya yang jelas berbeda. */
+const newDevApiKey=()=>'arkael-dev-'+crypto.randomBytes(16).toString('hex');
 const byApiKey=k=>{
   if(!k||!String(k).startsWith('arkael-')) return null;
   let o=Object.values(O).find(x=>x.st==='paid'&&x.apiKey===k);
@@ -385,7 +391,7 @@ const cmd=txt=>{const[c0,a]=txt.trim().split(/\s+/),c=String(c0||'').toLowerCase
   if(dvO){ tok=dvO.tok; }
   else{
     tok=newTok();
-    dvO={st:'paid',t:now,amt:0,plan:'bulan',ct:'developer',tok,apiKey:newApiKey(),apiUsed:0,exp:now+365*DAY,left:0,sids:[],dev:1};O['dv'+now.toString(36)]=dvO;save();
+    dvO={st:'paid',t:now,amt:0,plan:'bulan',ct:'developer',tok,apiKey:newDevApiKey(),apiUsed:0,exp:now+365*DAY,left:0,sids:[],dev:1};O['dv'+now.toString(36)]=dvO;save();
   }
   const u=siteUrl(),f=tok.match(/.{4}/g).join('-');
   api('sendMessage',{chat_id:E.TG_CHAT,parse_mode:'HTML',text:'🛠 Token developer (akses penuh tanpa bayar, 1 tahun)\n<code>'+f+'</code>\nKetuk token untuk menyalin, tempel di kolom "Punya token?" lalu Aktifkan.\n\n🔑 API Key Developer (Arkael AI): <code>'+dvO.apiKey+'</code>\nTempel di web (Custom AI) atau di OpenCode/Cursor, Base URL https://arkaelcliper.us.ci/v1, model arkael-ai. Jangan bagikan key ini.'+(u?'\nAtau ketuk tombol di bawah untuk langsung masuk.':''),reply_markup:u?{inline_keyboard:[[{text:'🌐 Buka sebagai developer',url:u+'/auth/dt?t='+tok}]]}:undefined})}
@@ -554,7 +560,7 @@ app.locals.byTok=byTok; /* dibaca resolver token render (keyresolve.js, dipakai 
   const u=siteUrl();if(!u)return;
   tgToH(c,'✅ Klip selesai dirender\n\n🎬 Unduh: '+u+file+'\n⏰ Link aktif sekitar 1 jam, unduh segera.')}catch(e){}};
  app.get('/api/me/pro-key',(q,r)=>{r.setHeader('Cache-Control','no-store');const qk=String(q.query.key||'').trim();if(qk){const b=app.locals.aiBalance(qk);if(b)return r.json({apiKey:qk,plan:b.plan,exp:b.exp,used:b.used,tokensLeft:b.left,tokensTotal:b.total,hemat:b.hemat,sonnet:b.sonnet,promax:b.promax,limit:null});const o2=byApiKey(qk);if(o2)return r.json({apiKey:qk,plan:o2.dev?'Developer (1 tahun)':PLANS[o2.plan].n,dev:!!o2.dev,exp:o2.exp,used:o2.apiUsed||0,tokensLeft:null,limit:o2.dev?null:(PLANS[o2.plan].clips?20:null)});return r.status(403).json({error:'API key tidak dikenal atau sudah tidak aktif.'})}
- const o=access(q);if(!o&&isDev(q)){const dv=Object.values(O).find(x=>x.dev&&x.st==='paid'&&x.exp>Date.now());if(!dv)return r.status(403).json({error:'Token developer tidak ditemukan.'});if(!dv.apiKey){dv.apiKey=newApiKey();dv.apiUsed=0;save()}return r.json({apiKey:dv.apiKey,plan:'Developer (1 tahun)',exp:dv.exp,used:dv.apiUsed||0,limit:null})}if(!o)return r.status(403).json({error:'Belum ada paket aktif. Beli paket dulu untuk dapat API Key Pro.'});if(!o.apiKey){o.apiKey=newApiKey();o.apiUsed=0;save()}r.json({apiKey:o.apiKey,plan:PLANS[o.plan].n,exp:o.exp,used:o.apiUsed||0,limit:PLANS[o.plan].clips?20:null})});
+ const o=access(q);if(!o&&isDev(q)){const dv=Object.values(O).find(x=>x.dev&&x.st==='paid'&&x.exp>Date.now());if(!dv)return r.status(403).json({error:'Token developer tidak ditemukan.'});if(!dv.apiKey){dv.apiKey=newDevApiKey();dv.apiUsed=0;save()}return r.json({apiKey:dv.apiKey,plan:'Developer (1 tahun)',exp:dv.exp,used:dv.apiUsed||0,limit:null})}if(!o)return r.status(403).json({error:'Belum ada paket aktif. Beli paket dulu untuk dapat API Key Pro.'});if(!o.apiKey){o.apiKey=newApiKey();o.apiUsed=0;save()}r.json({apiKey:o.apiKey,plan:PLANS[o.plan].n,exp:o.exp,used:o.apiUsed||0,limit:PLANS[o.plan].clips?20:null})});
  if(!ON)return;
  app.get('/api/tg/check',(q,r)=>{r.setHeader('Cache-Control','no-store');if(!lim(ipOf(q)+'k',20))return r.status(429).json({error:'Terlalu sering, tunggu sebentar.'});const u=String(q.query.u||'').replace(/^@/,'').toLowerCase().slice(0,40);r.json({ok:!!(u&&TU[u])})});
  const CF=path.join(DIR,'contacts.json');let CS={};try{CS=JSON.parse(fs.readFileSync(CF,'utf8'))}catch(e){}
