@@ -42,7 +42,17 @@
    reference_id suara disimpan di localStorage browser user. Gate Pro via
    app.locals.aiBalance (ai=1, st='paid', belum kedaluwarsa, bukan Dev).
    Gratis tidak dapat suara kustom. Dev tetap pakai jalur /api/dev/voice/*
-   (tidak berubah).
+   (tidak berubah). CADANGAN PRO (6 Des 2026): Pro juga bisa pakai
+   Replicavox sebagai provider cadangan — kunci Replicavox MILIK USER
+   (daftar di replicavox.com), dipilih manual di web (localStorage
+   arkaelai.proprovider). Upload Pro menerima provider=replicavox +
+   kunci user (X-Replica-Key / body.replicaKey) dan mengembalikan
+   replicaCloneId; /api/pro/tts menerima provider=replicavox +
+   replicaKey + cloneId. Tanpa kunci/clone provider terpilih, TTS Pro
+   fallback ke Edge bawaan (Ardi/Gadis); bila provider terpilih gagal,
+   frontend fallback ke /api/tts bawaan. Replicavox TIDAK mendukung
+   Bahasa Indonesia dan paket gratisnya 15.000 karakter/bulan, jadi
+   Fish tetap utama.
    Dipakai arkael-ai.js: require('./voice-upload').registerDevVoice(app,{chatIp})
    + resolveCustom() + speakCustom() di handler /api/tts.
    AVATAR AI KUSTOM (6 Des 2026): foto avatar AI di kepala chat untuk semua
@@ -239,8 +249,11 @@ async function fishSpeak(text, referenceId, apiKey) {
    voice:'clone_...', input, response_format:'mp3'} -> byte mp3.
    Bahasa clone 'en' (Replicavox tidak mendukung Indonesia; suara tetap
    meniru timbre referensi, bahasa ditentukan teks input). */
-async function replicaCreateVoice({ title, filePath }) {
-  const key = replicaKey();
+/* apiKey opsional: bila diisi (jalur Pro — kunci Replicavox milik user),
+   pakai itu; bila kosong pakai kunci env server (jalur Dev). Kunci user
+   TIDAK pernah disimpan/log — hanya diteruskan ke Replicavox. */
+async function replicaCreateVoice({ title, filePath, apiKey }) {
+  const key = String(apiKey || '').trim() || replicaKey();
   if (!key) { const e = new Error('REPLICAVOX_API_KEY belum diisi di server.'); e.needKey = true; e.provider = 'replicavox'; e.fallbackNote = 'replica-key-missing'; throw e; }
   const buf = fs.readFileSync(filePath);
   const fd = new FormData();
@@ -253,14 +266,18 @@ async function replicaCreateVoice({ title, filePath }) {
     signal: AbortSignal.timeout(120000)
   });
   const txt = await r.text().catch(() => '');
-  if (!r.ok) { const e = new Error('Replicavox menolak pembuatan suara (HTTP ' + r.status + '): ' + txt.slice(0, 200)); e.provider = 'replicavox'; e.fallbackNote = 'replica-error'; throw e; }
+  if (!r.ok) {
+    const e = new Error('Replicavox menolak pembuatan suara (HTTP ' + r.status + '): ' + txt.slice(0, 200));
+    if (r.status === 401) { e.replicaKeyRejected = true; e.message = 'API key Replicavox ditolak.'; }
+    e.provider = 'replicavox'; e.fallbackNote = 'replica-error'; throw e;
+  }
   let j = null; try { j = JSON.parse(txt); } catch (e) {}
   const id = j && String(j.id || '');
   if (!id) { const e = new Error('Replicavox tidak mengembalikan id clone.'); e.provider = 'replicavox'; e.fallbackNote = 'replica-error'; throw e; }
   return { replicaCloneId: id, state: String((j && j.status) || 'ready') };
 }
-async function replicaSpeak(text, cloneId) {
-  const key = replicaKey();
+async function replicaSpeak(text, cloneId, apiKey) {
+  const key = String(apiKey || '').trim() || replicaKey();
   if (!key) { const e = new Error('REPLICAVOX_API_KEY belum diisi di server.'); e.needKey = true; e.provider = 'replicavox'; e.fallbackNote = 'replica-key-missing'; throw e; }
   const chunks = splitSpeakText(text, 450);
   if (!chunks.length) { const e = new Error('Replicavox mengembalikan audio kosong.'); e.provider = 'replicavox'; e.fallbackNote = 'replica-error'; throw e; }
@@ -274,6 +291,7 @@ async function replicaSpeak(text, cloneId) {
     if (!r.ok) {
       const t = await r.text().catch(() => '');
       const e = new Error('Replicavox TTS gagal (HTTP ' + r.status + '): ' + t.slice(0, 200));
+      if (r.status === 401) { e.replicaKeyRejected = true; e.message = 'API key Replicavox ditolak.'; }
       e.provider = 'replicavox'; e.fallbackNote = 'replica-error'; throw e;
     }
     const buf = Buffer.from(await r.arrayBuffer());
@@ -544,6 +562,17 @@ function registerProVoice(app, opts) {
   /* Kunci Fish user: header X-Fish-Key (mode raw audio) atau body.fishKey
      (mode JSON). TIDAK pernah disimpan/log — hanya diteruskan ke Fish. */
   const fishKeyOf = q => String(q.headers['x-fish-key'] || '').trim() || String((q.body && q.body.fishKey) || '').trim();
+  /* Kunci Replicavox user (cadangan): header X-Replica-Key (mode raw audio)
+     atau body.replicaKey (mode JSON). Sama seperti kunci Fish: TIDAK pernah
+     disimpan/log — hanya diteruskan ke Replicavox. */
+  const replicaKeyOf = q => String(q.headers['x-replica-key'] || '').trim() || String((q.body && q.body.replicaKey) || '').trim();
+  /* Provider suara Pro yang diminta: 'fish' (utama) atau 'replicavox'
+     (cadangan) — dari query.provider (mode raw) atau body.provider
+     (mode JSON). Nilai lain dianggap 'fish'. */
+  const providerOf = q => {
+    const p = String((q.query && q.query.provider) || (q.body && q.body.provider) || 'fish').trim().toLowerCase();
+    return p === 'replicavox' ? 'replicavox' : 'fish';
+  };
 
   /* Upload sampel -> daftarkan ke Fish Audio pakai kunci user -> kembalikan
      reference_id. File audio TIDAK disimpan (temp, dihapus setelah Fish
@@ -568,7 +597,11 @@ function registerProVoice(app, opts) {
           buf = q.body;
         }
         const fk = fishKeyOf(q);
-        if (!fk) return r.status(400).json({ error: 'API key Fish Audio wajib diisi. Daftar gratis di fish.audio.' });
+        const rk = replicaKeyOf(q);
+        const provider = providerOf(q);
+        if (provider === 'replicavox') {
+          if (!rk) return r.status(400).json({ error: 'API key Replicavox wajib diisi. Daftar gratis di replicavox.com.' });
+        } else if (!fk) return r.status(400).json({ error: 'API key Fish Audio wajib diisi. Daftar gratis di fish.audio.' });
         if (!buf || !Buffer.isBuffer(buf) || !buf.length) return r.status(400).json({ error: 'File audio kosong.' });
         if (buf.length > MAX_BYTES) return r.status(413).json({ error: 'File terlalu besar (maks 10 MB).' });
         const ext = sniffAudio(buf);
@@ -581,20 +614,28 @@ function registerProVoice(app, opts) {
           let trimmed = false;
           if (dur < MIN_SEC) throw new Error('Audio terlalu pendek (' + Math.round(dur) + ' detik). Minimal ' + MIN_SEC + ' detik suara yang jelas.');
           if (dur > MAX_SEC) { await trimAudio(tmpPath, MAX_SEC); dur = MAX_SEC; trimmed = true; }
+          if (provider === 'replicavox') {
+            const made = await replicaCreateVoice({ title: cleanName(name), filePath: tmpPath, apiKey: rk });
+            return r.json({ ok: true, voice: { replicaCloneId: made.replicaCloneId, name: cleanName(name), duration: Math.round(dur * 10) / 10, trimmed } });
+          }
           const made = await fishCreateVoice({ title: cleanName(name), filePath: tmpPath, apiKey: fk });
           return r.json({ ok: true, voice: { fishVoiceId: made.fishVoiceId, name: cleanName(name), duration: Math.round(dur * 10) / 10, trimmed } });
         } finally {
           try { fs.unlinkSync(tmpPath); } catch (e) {}
         }
       } catch (e) {
+        if (e && e.replicaKeyRejected) return r.status(401).json({ error: 'API key Replicavox ditolak. Periksa API key Replicavox kamu di replicavox.com.' });
         if (e && e.fishKeyRejected) return r.status(401).json({ error: 'API key Fish ditolak. Periksa API key Fish kamu di fish.audio.' });
         console.log('[provoice] upload gagal: ' + String(e.message || e).slice(0, 200));
         return r.status(400).json({ error: String(e.message || e).slice(0, 300) });
       }
     });
 
-  /* TTS dengan suara Pro: pakai kunci Fish user + reference_id suara user.
-     Tanpa fishKey/referenceId -> fallback ke Edge bawaan (Ardi/Gadis). */
+  /* TTS dengan suara Pro: pakai kunci Fish user + reference_id suara user,
+     atau (provider=replicavox) kunci Replicavox user + clone_id suara user.
+     Tanpa kunci/id suara provider terpilih -> fallback ke Edge bawaan
+     (Ardi/Gadis). Bila provider terpilih gagal (bukan 401) -> 502 supaya
+     frontend fallback ke /api/tts bawaan. */
   app.post('/api/pro/tts', async (q, r) => {
     if (!needPro(q, r)) return;
     const pk = proKeyOf(q);
@@ -605,12 +646,24 @@ function registerProVoice(app, opts) {
       if (!text) return r.status(400).json({ error: 'Teks kosong.' });
       if (text.length > 2000) return r.status(400).json({ error: 'Teks terlalu panjang (maks 2000 karakter).' });
       text = text.replace(/https?:\/\/\S+/g, ' tautan ').replace(/[*_`#>\[\]()]/g, '').replace(/\n+/g, ' ').slice(0, 2000);
+      const provider = String(b.provider || 'fish').trim().toLowerCase() === 'replicavox' ? 'replicavox' : 'fish';
       const fk = String(b.fishKey || '').trim();
       const ref = String(b.referenceId || '').trim();
+      const rk = String(b.replicaKey || '').trim();
+      const cid = String(b.cloneId || '').trim();
       const voice = TTS_VOICES[String(b.voice || '').toLowerCase()] || undefined;
       const rate = String(b.rate || '').toLowerCase();
       let mp3 = null;
-      if (fk && ref) {
+      if (provider === 'replicavox') {
+        if (rk && cid) {
+          try { mp3 = await replicaSpeak(text, cid, rk); }
+          catch (e) {
+            if (e && e.replicaKeyRejected) return r.status(401).json({ error: 'API key Replicavox ditolak. Periksa API key Replicavox kamu di replicavox.com.' });
+            console.log('[provoice] Replicavox TTS gagal: ' + String(e.message || e).slice(0, 120));
+            return r.status(502).json({ error: 'Replicavox gagal: ' + String(e.message || e).slice(0, 200) });
+          }
+        }
+      } else if (fk && ref) {
         try { mp3 = await fishSpeak(text, ref, fk); }
         catch (e) {
           if (e && e.fishKeyRejected) return r.status(401).json({ error: 'API key Fish ditolak. Periksa API key Fish kamu di fish.audio.' });
