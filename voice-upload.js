@@ -8,7 +8,10 @@
    - Agar AI bisa bicara KALIMAT BARU dengan suara itu (bukan sekadar memutar
      MP3), suara didaftarkan ke Fish Audio (POST /model) lalu TTS lewat
      Fish Audio (POST /v1/tts, reference_id). Kunci dibaca dari env
-     FISH_AUDIO_API_KEY (fallback FISH_API_KEY) — JANGAN tulis kunci di sini.
+     FISH_AUDIO_API_KEY (fallback FISH_API_KEY) — JANGAN tulis kunci di sini —
+     atau dari kunci Fish manual developer (browser, localStorage, tidak
+     disimpan di server; diutamakan bila diisi, supaya developer bisa
+     ganti kunci sendiri saat kuota habis tanpa ubah env VPS).
    - Provider kedua (cadangan): Replicavox (OpenAI-compatible,
      https://api.replicavox.com/v1, kunci env REPLICAVOX_API_KEY):
      clone via POST /v1/audio/clones (multipart: name, file, language,
@@ -160,9 +163,10 @@ function sniffAudio(buf) {
 }
 
 /*--- Fish Audio API (REST, tanpa SDK) ---*/
-/* apiKey opsional: bila diisi (jalur Pro — kunci Fish milik user), pakai
-   itu; bila kosong pakai kunci env server (jalur Dev). Kunci user TIDAK
-   pernah disimpan/log — hanya diteruskan ke Fish Audio. */
+/* apiKey opsional: bila diisi (jalur Pro — kunci Fish milik user — atau
+   kunci Fish manual Dev dari browser), pakai itu; bila kosong pakai kunci
+   env server (jalur Dev). Kunci user TIDAK pernah disimpan/log — hanya
+   diteruskan ke Fish Audio. */
 async function fishCreateVoice({ title, filePath, apiKey }) {
   const key = String(apiKey || '').trim() || fishKey();
   if (!key) { const e = new Error('FISH_AUDIO_API_KEY belum diisi di server.'); e.needKey = true; throw e; }
@@ -302,8 +306,10 @@ async function replicaSpeak(text, cloneId, apiKey) {
   return Buffer.concat(bufs);
 }
 /* Bicara lewat satu provider: daftarkan dulu ke provider itu bila belum
-   (lazy — jadi upload tanpa key tetap bisa dipakai setelah key diisi). */
-async function speakVia(provider, text, voice) {
+   (lazy — jadi upload tanpa key tetap bisa dipakai setelah key diisi).
+   apiKey opsional: kunci Fish manual Dev (browser) — diutamakan atas
+   kunci env bila diisi; hanya dipakai jalur Fish. */
+async function speakVia(provider, text, voice, apiKey) {
   if (provider === 'replicavox') {
     if (!voice.replicaCloneId) {
       const made = await replicaCreateVoice({ title: voice.name, filePath: path.join(VOICES_DIR(), voice.file) });
@@ -315,31 +321,34 @@ async function speakVia(provider, text, voice) {
     return replicaSpeak(text, voice.replicaCloneId);
   }
   if (!voice.fishVoiceId) {
-    const made = await fishCreateVoice({ title: voice.name, filePath: path.join(VOICES_DIR(), voice.file) });
+    const made = await fishCreateVoice({ title: voice.name, filePath: path.join(VOICES_DIR(), voice.file), apiKey });
     voice.fishVoiceId = made.fishVoiceId; voice.fishState = made.state || 'ready';
     const m = loadMeta();
     const v = m.voices.find(x => x.id === voice.id);
     if (v) { v.fishVoiceId = voice.fishVoiceId; v.fishState = voice.fishState; saveMeta(m); }
   }
-  return fishSpeak(text, voice.fishVoiceId);
+  return fishSpeak(text, voice.fishVoiceId, apiKey);
 }
 /* Bicara dengan suara kustom: pakai provider aktif (meta.provider,
    default fish). Bila provider aktif gagal / tidak terkonfigurasi,
    fallback ke provider lain yang terkonfigurasi; bila keduanya gagal,
    lempar error provider aktif (handler /api/tts lalu fallback ke
-   Ardi/Gadis seperti biasa). */
-async function speakCustom(text, voice) {
+   Ardi/Gadis seperti biasa). apiKey opsional: kunci Fish manual Dev —
+   bila diisi, provider Fish dianggap terkonfigurasi (untuk fallback)
+   dan kunci itu dipakai, bukan kunci env. */
+async function speakCustom(text, voice, apiKey) {
   if (!voice) throw new Error('Suara kustom tidak ditemukan.');
+  const manualFish = String(apiKey || '').trim();
   const active = getProvider();
   const other = active === 'replicavox' ? 'fish' : 'replicavox';
-  const otherConfigured = other === 'replicavox' ? !!replicaKey() : !!fishKey();
+  const otherConfigured = other === 'replicavox' ? !!replicaKey() : !!(manualFish || fishKey());
   try {
-    return await speakVia(active, text, voice);
+    return await speakVia(active, text, voice, manualFish || undefined);
   } catch (e) {
     if (!otherConfigured) throw e;
     console.log('[devvoice] provider ' + active + ' gagal, fallback ke ' + other + ': ' + String(e.message || e).slice(0, 120));
     try {
-      return await speakVia(other, text, voice);
+      return await speakVia(other, text, voice, manualFish || undefined);
     } catch (e2) {
       console.log('[devvoice] provider ' + other + ' juga gagal: ' + String(e2.message || e2).slice(0, 120));
       throw e;
@@ -359,8 +368,10 @@ function resolveCustom(rawVoice) {
   return meta.voices.find(x => x.id === id) || null;
 }
 
-/*--- simpan file referensi yang sudah divalidasi (durasi + Fish opsional) ---*/
-async function storeVoice({ tmpPath, ext, name, source, sourceUrl }) {
+/*--- simpan file referensi yang sudah divalidasi (durasi + Fish opsional) ---
+   apiKey opsional: kunci Fish manual Dev (browser) — diutamakan atas kunci
+   env bila diisi. */
+async function storeVoice({ tmpPath, ext, name, source, sourceUrl, apiKey }) {
   let dur = await probeDuration(tmpPath);
   let trimmed = false;
   if (dur < MIN_SEC) { try { fs.unlinkSync(tmpPath); } catch (e) {} throw new Error('Audio terlalu pendek (' + Math.round(dur) + ' detik). Minimal ' + MIN_SEC + ' detik suara yang jelas.'); }
@@ -370,14 +381,17 @@ async function storeVoice({ tmpPath, ext, name, source, sourceUrl }) {
   const finalPath = path.join(VOICES_DIR(), file);
   fs.mkdirSync(VOICES_DIR(), { recursive: true });
   fs.renameSync(tmpPath, finalPath);
+  const manualFish = String(apiKey || '').trim();
   const meta = loadMeta();
-  const rec = { id, name: cleanName(name), file, duration: Math.round(dur * 10) / 10, created: Date.now(), source, sourceUrl: sourceUrl || '', fishVoiceId: null, fishState: fishKey() ? 'pending' : 'no-key', replicaCloneId: null, replicaState: replicaKey() ? 'pending' : 'no-key', trimmed: !!trimmed };
+  const rec = { id, name: cleanName(name), file, duration: Math.round(dur * 10) / 10, created: Date.now(), source, sourceUrl: sourceUrl || '', fishVoiceId: null, fishState: (manualFish || fishKey()) ? 'pending' : 'no-key', replicaCloneId: null, replicaState: replicaKey() ? 'pending' : 'no-key', trimmed: !!trimmed };
   meta.voices.push(rec);
   saveMeta(meta);
-  /* Daftarkan ke Fish bila ada key — gagal Fish TIDAK menggagalkan upload. */
-  if (fishKey()) {
+  /* Daftarkan ke Fish bila ada key (manual browser diutamakan, lalu env) —
+     gagal Fish TIDAK menggagalkan upload, KECUALI kunci manual ditolak
+     (401): itu dilempar supaya route menjawab 401 yang jelas. */
+  if (manualFish || fishKey()) {
     try {
-      const made = await fishCreateVoice({ title: rec.name, filePath: finalPath });
+      const made = await fishCreateVoice({ title: rec.name, filePath: finalPath, apiKey: manualFish || undefined });
       rec.fishVoiceId = made.fishVoiceId; rec.fishState = made.state || 'ready';
       const m2 = loadMeta(); const v2 = m2.voices.find(x => x.id === id);
       if (v2) { v2.fishVoiceId = rec.fishVoiceId; v2.fishState = rec.fishState; saveMeta(m2); }
@@ -386,6 +400,7 @@ async function storeVoice({ tmpPath, ext, name, source, sourceUrl }) {
       const m2 = loadMeta(); const v2 = m2.voices.find(x => x.id === id);
       if (v2) { v2.fishState = rec.fishState; saveMeta(m2); }
       console.log('[devvoice] Fish create gagal (upload tetap tersimpan): ' + String(e.message || e).slice(0, 150));
+      if (manualFish && e && e.fishKeyRejected) throw e;
     }
   }
   /* Daftarkan ke Replicavox bila ada key — gagal Replicavox TIDAK menggagalkan upload. */
@@ -419,6 +434,12 @@ function registerDevVoice(app, opts) {
     return true;
   };
   const pub = v => ({ id: v.id, name: v.name, duration: v.duration, created: v.created, source: v.source, fishVoiceId: v.fishVoiceId || null, fishState: v.fishState || 'no-key', replicaCloneId: v.replicaCloneId || null, replicaState: v.replicaState || 'no-key', trimmed: !!v.trimmed });
+  /* Kunci Fish manual developer: header X-Fish-Key (mode raw audio) atau
+     body.fishKey (mode JSON). Sama seperti kunci Pro: TIDAK pernah
+     disimpan/log — hanya diteruskan ke Fish Audio. Kosong = pakai kunci
+     env server seperti biasa. */
+
+  const fishKeyOf = q => String(q.headers['x-fish-key'] || '').trim() || String((q.body && q.body.fishKey) || '').trim();
 
   /* Daftar suara + status kedua provider + provider aktif. */
   app.get('/api/dev/voices', (q, r) => {
@@ -500,7 +521,7 @@ function registerDevVoice(app, opts) {
           }
           const tmpPath = tmpBase + '.mp3';
           if (!fs.existsSync(tmpPath)) return r.status(502).json({ error: 'yt-dlp tidak menghasilkan file audio.' });
-          const rec = await storeVoice({ tmpPath, ext: 'mp3', name: name || ('YouTube ' + (u.hostname || '')), source: 'youtube', sourceUrl: url });
+          const rec = await storeVoice({ tmpPath, ext: 'mp3', name: name || ('YouTube ' + (u.hostname || '')), source: 'youtube', sourceUrl: url, apiKey: fishKeyOf(q) });
           return r.json({ ok: true, voice: pub(rec) });
         }
         /* --- mode raw audio --- */
@@ -514,9 +535,10 @@ function registerDevVoice(app, opts) {
         fs.mkdirSync(VOICES_DIR(), { recursive: true });
         const tmpPath = path.join(VOICES_DIR(), 'up-' + newId() + '.' + ext);
         fs.writeFileSync(tmpPath, buf);
-        const rec = await storeVoice({ tmpPath, ext, name, source: 'upload', sourceUrl: '' });
+        const rec = await storeVoice({ tmpPath, ext, name, source: 'upload', sourceUrl: '', apiKey: fishKeyOf(q) });
         return r.json({ ok: true, voice: pub(rec) });
       } catch (e) {
+        if (e && e.fishKeyRejected) return r.status(401).json({ error: 'API key Fish ditolak. Periksa API key Fish kamu di fish.audio.' });
         console.log('[devvoice] upload gagal: ' + String(e.message || e).slice(0, 200));
         return r.status(400).json({ error: String(e.message || e).slice(0, 300) });
       }

@@ -1799,10 +1799,13 @@ app.post('/api/tts',async(q,r)=>{try{
  const voice=TTS_VOICES[String(b.voice||'').toLowerCase()]||undefined;
  const rate=String(b.rate||'').toLowerCase();
  /* Suara kustom (dev-only): voice 'custom' = suara aktif pilihan dev,
-    'custom:<id>' = suara tertentu. Tanpa key Fish / gagal Fish -> fallback
-    ke Edge bawaan (Ardi/Gadis) supaya Dengarkan/Nelpon tetap bunyi; alasan
-    fallback dikirim lewat header X-Arkael-Voice-Fallback. Non-dev yang
-    meminta suara kustom diam-diam dapat suara bawaan. */
+    'custom:<id>' = suara tertentu. Body boleh membawa fishKey (kunci Fish
+    manual Dev dari browser) — diutamakan atas kunci env server; kunci
+    ditolak -> fallback + header X-Arkael-Voice-Fallback: fish-key-rejected.
+    Tanpa key Fish / gagal Fish -> fallback ke Edge bawaan (Ardi/Gadis)
+    supaya Dengarkan/Nelpon tetap bunyi; alasan fallback dikirim lewat
+    header X-Arkael-Voice-Fallback. Non-dev yang meminta suara kustom
+    diam-diam dapat suara bawaan. */
  let mp3=null,usedCustom=null,fallbackNote='';
  const custom=devVoice.resolveCustom(String(b.voice||''));
  if(custom){
@@ -1810,8 +1813,9 @@ app.post('/api/tts',async(q,r)=>{try{
    try{isDev=!!(app.locals.chatAuth&&app.locals.chatAuth(q).dev)}catch(e){}
    if(!isDev){console.log('[tts] suara kustom diminta non-dev, fallback bawaan')}
    else{
-     try{mp3=await devVoice.speakCustom(text,custom);usedCustom=custom.id}
-     catch(e){fallbackNote=(e&&e.needKey)?'fish-key-missing':'fish-error';console.log('[tts] custom fallback ('+fallbackNote+'): '+String(e.message||e).slice(0,120))}
+     const fk=String(b.fishKey||'').trim();
+     try{mp3=await devVoice.speakCustom(text,custom,fk);usedCustom=custom.id}
+     catch(e){fallbackNote=(e&&e.fishKeyRejected)?'fish-key-rejected':(e&&e.needKey)?'fish-key-missing':'fish-error';console.log('[tts] custom fallback ('+fallbackNote+'): '+String(e.message||e).slice(0,120))}
    }
  }
  if(fallbackNote)r.set('X-Arkael-Voice-Fallback',fallbackNote);
