@@ -1781,6 +1781,7 @@ const {edgeTTS:edgeSpeak,VOICES:TTS_VOICES}=require('./edge-tts');
    upload tetap tersimpan tapi TTS custom fallback ke Ardi/Gadis. */
 const devVoice=require('./voice-upload');
 devVoice.registerDevVoice(app,{chatIp});
+devVoice.registerProVoice(app,{chatIp});
 const TTSH={};
 const ttsLim=q=>{const ip=chatIp(q),n=Date.now();TTSH[ip]=(TTSH[ip]||[]).filter(t=>n-t<6e4);if(TTSH[ip].length>=20)return false;TTSH[ip].push(n);return true};
 app.post('/api/tts',async(q,r)=>{try{

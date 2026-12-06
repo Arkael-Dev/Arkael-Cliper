@@ -35,12 +35,23 @@
      nama file disanitasi; id dibuat server (tanpa path traversal).
    - TTS suara kustom juga HANYA untuk developer (cek dev di /api/tts):
      non-dev yang meminta voice 'custom' diam-diam dapat suara bawaan.
+   SUARA KUSTOM PRO (6 Des 2026): Pro berbayar bisa bikin suara sendiri
+   lewat /api/pro/voice/upload + /api/pro/tts (registerProVoice) — pakai
+   API key Fish Audio MILIK USER (daftar di fish.audio), bukan kunci env
+   server. Kunci user TIDAK disimpan di server dan TIDAK dicatat di log;
+   reference_id suara disimpan di localStorage browser user. Gate Pro via
+   app.locals.aiBalance (ai=1, st='paid', belum kedaluwarsa, bukan Dev).
+   Gratis tidak dapat suara kustom. Dev tetap pakai jalur /api/dev/voice/*
+   (tidak berubah).
    Dipakai arkael-ai.js: require('./voice-upload').registerDevVoice(app,{chatIp})
    + resolveCustom() + speakCustom() di handler /api/tts. */
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { spawn } = require('child_process');
+/* Fallback Edge (Ardi/Gadis) untuk /api/pro/tts bila fishKey/referenceId
+   tidak diisi — modul yang sama seperti dipakai /api/tts di arkael-ai.js. */
+const { edgeTTS: edgeSpeak, VOICES: TTS_VOICES } = require('./edge-tts');
 
 const VOICES_DIR = () => path.join(__dirname, 'data', 'voices');
 const META_FILE = () => path.join(VOICES_DIR(), 'meta.json');
@@ -135,8 +146,11 @@ function sniffAudio(buf) {
 }
 
 /*--- Fish Audio API (REST, tanpa SDK) ---*/
-async function fishCreateVoice({ title, filePath }) {
-  const key = fishKey();
+/* apiKey opsional: bila diisi (jalur Pro — kunci Fish milik user), pakai
+   itu; bila kosong pakai kunci env server (jalur Dev). Kunci user TIDAK
+   pernah disimpan/log — hanya diteruskan ke Fish Audio. */
+async function fishCreateVoice({ title, filePath, apiKey }) {
+  const key = String(apiKey || '').trim() || fishKey();
   if (!key) { const e = new Error('FISH_AUDIO_API_KEY belum diisi di server.'); e.needKey = true; throw e; }
   const buf = fs.readFileSync(filePath);
   const fd = new FormData();
@@ -150,7 +164,11 @@ async function fishCreateVoice({ title, filePath }) {
     signal: AbortSignal.timeout(120000)
   });
   const txt = await r.text().catch(() => '');
-  if (!r.ok) throw new Error('Fish Audio menolak pembuatan suara (HTTP ' + r.status + '): ' + txt.slice(0, 200));
+  if (!r.ok) {
+    const e = new Error('Fish Audio menolak pembuatan suara (HTTP ' + r.status + '): ' + txt.slice(0, 200));
+    if (r.status === 401) { e.fishKeyRejected = true; e.message = 'API key Fish ditolak.'; }
+    throw e;
+  }
   let j = null; try { j = JSON.parse(txt); } catch (e) {}
   const id = j && String(j.id || j._id || '');
   if (!id) throw new Error('Fish Audio tidak mengembalikan id suara.');
@@ -181,8 +199,8 @@ function splitSpeakText(text, max) {
   if (cur) parts.push(cur);
   return parts.filter(Boolean);
 }
-async function fishSpeak(text, referenceId) {
-  const key = fishKey();
+async function fishSpeak(text, referenceId, apiKey) {
+  const key = String(apiKey || '').trim() || fishKey();
   if (!key) { const e = new Error('FISH_AUDIO_API_KEY belum diisi di server.'); e.needKey = true; throw e; }
   const chunks = splitSpeakText(text, 450);
   if (!chunks.length) throw new Error('Fish Audio mengembalikan audio kosong.');
@@ -199,7 +217,9 @@ async function fishSpeak(text, referenceId) {
     });
     if (!r.ok) {
       const t = await r.text().catch(() => '');
-      throw new Error('Fish Audio TTS gagal (HTTP ' + r.status + '): ' + t.slice(0, 200));
+      const e = new Error('Fish Audio TTS gagal (HTTP ' + r.status + '): ' + t.slice(0, 200));
+      if (r.status === 401) { e.fishKeyRejected = true; e.message = 'API key Fish ditolak.'; }
+      throw e;
     }
     const buf = Buffer.from(await r.arrayBuffer());
     if (!buf.length) throw new Error('Fish Audio mengembalikan audio kosong.');
@@ -481,4 +501,128 @@ function registerDevVoice(app, opts) {
     });
 }
 
-module.exports = { registerDevVoice, resolveCustom, speakCustom, fishSpeak, fishCreateVoice, fishKey, replicaSpeak, replicaCreateVoice, replicaKey, getProvider, setProvider, loadMeta, saveMeta, _internals: { sniffAudio, cleanName, probeDuration, splitSpeakText, YT_HOSTS } };
+/*--- endpoint Pro: Suara Kustom Pro (Fish Audio pakai kunci user) ---
+   Pro (berbayar) bisa bikin suara sendiri: upload sampel audio + API key
+   Fish Audio miliknya (didapat di fish.audio) -> server daftarkan suara
+   itu ke Fish Audio PAKAI kunci user, kembalikan reference_id ke browser.
+   TTS Pro (/api/pro/tts) lalu bicara dengan suara itu, juga pakai kunci
+   user. Kunci Fish user TIDAK PERNAH disimpan di server (tidak di file,
+   tidak di orders.json, tidak di env) dan TIDAK dicatat di log — hanya
+   diteruskan dari request ke Fish Audio. reference_id disimpan di
+   localStorage browser user, bukan di server.
+   Gate: kunci Pro Arkael (ai=1, st='paid', belum kedaluwarsa) via
+   app.locals.aiBalance; kunci Dev ditolak (Dev pakai suara bawaan server
+   lewat /api/dev/voice/*); gratis ditolak. Rate limit: upload 5/hari per
+   kunci Pro, TTS 30/menit per kunci Pro. */
+function registerProVoice(app, opts) {
+  const chatIp = (opts && opts.chatIp) || (q => String(q.ip || 'x'));
+  const keyHash = k => crypto.createHash('sha256').update(String(k || '')).digest('hex');
+  /* Validasi kunci Pro: ada, ai=1, st='paid', belum kedaluwarsa, bukan Dev. */
+  function proOrder(q) {
+    const k = String(q.query.key || '').trim() || String(q.headers.authorization || '').replace(/^Bearer\s+/i, '').trim();
+    if (!k) return null;
+    try {
+      const bal = app.locals && typeof app.locals.aiBalance === 'function' ? app.locals.aiBalance(k) : null;
+      if (!bal || !bal.order) return null;
+      if (bal.order.dev) return null;
+      return bal.order;
+    } catch (e) { return null; }
+  }
+  const needPro = (q, r) => {
+    if (!proOrder(q)) { r.status(403).json({ error: 'Suara kustom hanya untuk kunci Pro. Tempel kunci Pro di web dulu.' }); return false; }
+    return true;
+  };
+  /* Rate limit per kunci Pro (hash, bukan kunci mentah): upload 5/hari, TTS 30/menit. */
+  const UP = {}, TT = {};
+  const upLim = k => { const h = keyHash(k), t = Date.now(); UP[h] = (UP[h] || []).filter(x => t - x < 864e5); if (UP[h].length >= 5) return false; UP[h].push(t); return true; };
+  const ttLim = k => { const h = keyHash(k), t = Date.now(); TT[h] = (TT[h] || []).filter(x => t - x < 6e4); if (TT[h].length >= 30) return false; TT[h].push(t); return true; };
+  const proKeyOf = q => String(q.query.key || '').trim() || String(q.headers.authorization || '').replace(/^Bearer\s+/i, '').trim();
+  /* Kunci Fish user: header X-Fish-Key (mode raw audio) atau body.fishKey
+     (mode JSON). TIDAK pernah disimpan/log — hanya diteruskan ke Fish. */
+  const fishKeyOf = q => String(q.headers['x-fish-key'] || '').trim() || String((q.body && q.body.fishKey) || '').trim();
+
+  /* Upload sampel -> daftarkan ke Fish Audio pakai kunci user -> kembalikan
+     reference_id. File audio TIDAK disimpan (temp, dihapus setelah Fish
+     menjawab); suara hidup di akun Fish user, bukan di server. */
+  app.post('/api/pro/voice/upload',
+    require('express').raw({ type: 'audio/*', limit: '12mb' }),
+    async (q, r) => {
+      if (!needPro(q, r)) return;
+      const pk = proKeyOf(q);
+      if (!upLim(pk)) return r.status(429).json({ error: 'Batas upload suara Pro: maks 5 kali per hari.' });
+      try {
+        const ct = String(q.headers['content-type'] || '');
+        let buf = null, name = (q.query && q.query.name) || (q.headers['x-voice-name'] || '');
+        if (ct.indexOf('application/json') >= 0) {
+          const b = q.body || {};
+          name = b.name || name;
+          const a = String(b.audio || '').trim().replace(/^data:audio\/[a-z0-9.+-]+;base64,/i, '');
+          if (!a) return r.status(400).json({ error: 'audio (base64) wajib diisi.' });
+          buf = Buffer.from(a, 'base64');
+        } else {
+          if (ct.indexOf('audio/') < 0) return r.status(400).json({ error: 'Kirim file audio (Content-Type audio/*) atau JSON {audio: base64}.' });
+          buf = q.body;
+        }
+        const fk = fishKeyOf(q);
+        if (!fk) return r.status(400).json({ error: 'API key Fish Audio wajib diisi. Daftar gratis di fish.audio.' });
+        if (!buf || !Buffer.isBuffer(buf) || !buf.length) return r.status(400).json({ error: 'File audio kosong.' });
+        if (buf.length > MAX_BYTES) return r.status(413).json({ error: 'File terlalu besar (maks 10 MB).' });
+        const ext = sniffAudio(buf);
+        if (!ext) return r.status(400).json({ error: 'Format audio tidak dikenali (pakai MP3/WAV/M4A/Opus).' });
+        fs.mkdirSync(VOICES_DIR(), { recursive: true });
+        const tmpPath = path.join(VOICES_DIR(), 'pro-' + newId() + '.' + ext);
+        fs.writeFileSync(tmpPath, buf);
+        try {
+          let dur = await probeDuration(tmpPath);
+          let trimmed = false;
+          if (dur < MIN_SEC) throw new Error('Audio terlalu pendek (' + Math.round(dur) + ' detik). Minimal ' + MIN_SEC + ' detik suara yang jelas.');
+          if (dur > MAX_SEC) { await trimAudio(tmpPath, MAX_SEC); dur = MAX_SEC; trimmed = true; }
+          const made = await fishCreateVoice({ title: cleanName(name), filePath: tmpPath, apiKey: fk });
+          return r.json({ ok: true, voice: { fishVoiceId: made.fishVoiceId, name: cleanName(name), duration: Math.round(dur * 10) / 10, trimmed } });
+        } finally {
+          try { fs.unlinkSync(tmpPath); } catch (e) {}
+        }
+      } catch (e) {
+        if (e && e.fishKeyRejected) return r.status(401).json({ error: 'API key Fish ditolak. Periksa API key Fish kamu di fish.audio.' });
+        console.log('[provoice] upload gagal: ' + String(e.message || e).slice(0, 200));
+        return r.status(400).json({ error: String(e.message || e).slice(0, 300) });
+      }
+    });
+
+  /* TTS dengan suara Pro: pakai kunci Fish user + reference_id suara user.
+     Tanpa fishKey/referenceId -> fallback ke Edge bawaan (Ardi/Gadis). */
+  app.post('/api/pro/tts', async (q, r) => {
+    if (!needPro(q, r)) return;
+    const pk = proKeyOf(q);
+    if (!ttLim(pk)) return r.status(429).json({ error: 'Terlalu sering, tunggu sebentar.' });
+    try {
+      const b = q.body || {};
+      let text = String(b.text || '').trim().replace(/\s+/g, ' ');
+      if (!text) return r.status(400).json({ error: 'Teks kosong.' });
+      if (text.length > 2000) return r.status(400).json({ error: 'Teks terlalu panjang (maks 2000 karakter).' });
+      text = text.replace(/https?:\/\/\S+/g, ' tautan ').replace(/[*_`#>\[\]()]/g, '').replace(/\n+/g, ' ').slice(0, 2000);
+      const fk = String(b.fishKey || '').trim();
+      const ref = String(b.referenceId || '').trim();
+      const voice = TTS_VOICES[String(b.voice || '').toLowerCase()] || undefined;
+      const rate = String(b.rate || '').toLowerCase();
+      let mp3 = null;
+      if (fk && ref) {
+        try { mp3 = await fishSpeak(text, ref, fk); }
+        catch (e) {
+          if (e && e.fishKeyRejected) return r.status(401).json({ error: 'API key Fish ditolak. Periksa API key Fish kamu di fish.audio.' });
+          console.log('[provoice] Fish TTS gagal: ' + String(e.message || e).slice(0, 120));
+          return r.status(502).json({ error: 'Fish Audio gagal: ' + String(e.message || e).slice(0, 200) });
+        }
+      }
+      if (!mp3) mp3 = await edgeSpeak(text, voice, rate);
+      r.set('Content-Type', 'audio/mpeg'); r.set('Cache-Control', 'no-store');
+      r.send(mp3);
+    } catch (e) {
+      const m = String(e.message || e);
+      console.log('[provoice] tts gagal: ' + m.slice(0, 120));
+      r.status(502).json({ error: m.slice(0, 300) });
+    }
+  });
+}
+
+module.exports = { registerDevVoice, registerProVoice, resolveCustom, speakCustom, fishSpeak, fishCreateVoice, fishKey, replicaSpeak, replicaCreateVoice, replicaKey, getProvider, setProvider, loadMeta, saveMeta, _internals: { sniffAudio, cleanName, probeDuration, splitSpeakText, YT_HOSTS } };
