@@ -99,6 +99,16 @@ async function ai(p,key,model,prompt,base,json=true){
   'gemini-4-hydrogen':'nebula/gemini-4-hydrogen', /* Seimbang 4x, $0.06/$0.06 per 1jt, konteks 1jt — harga dari katalog AtmoRouter 3 Des 2026 */
   'gpt-6.2-sol':'nebula/gpt-6.2-sol', /* Seimbang 13x, $0.06/$0.24 per 1jt, konteks 628K — harga dari katalog AtmoRouter 3 Des 2026 */
   'claude-sonnet-5.5':'ag/claude-sonnet-5-5', /* Spesial Sonnet 15x; resmi $2/$10 per 1jt, AtmoRouter diskon 80% jadi $0,40/$2,00; hanya kunci paket Spesial Sonnet */
+  'qwen3.8-flash':'alicn/qwen3.8-flash', /* Hemat 2x, $0.00375/$0.01175 per 1jt — ID dikonfirmasi GET /v1/models AtmoRouter 6 Des 2026 */
+  'minimax-m3':'mm/MiniMax-M3', /* Hemat 1x, $0.00075/$0.003 per 1jt — ID dikonfirmasi GET /v1/models AtmoRouter 6 Des 2026 */
+  'minimax-m4':'mm/MiniMax-M4', /* Hemat 2x, $0.002/$0.00775 per 1jt — ID dikonfirmasi GET /v1/models AtmoRouter 6 Des 2026 */
+  'deepseek-v4.1-flash-1017':'alicn/deepseek-v4.1-flash-1017', /* Hemat 2x, $0.00375/$0.015 per 1jt — ID dikonfirmasi GET /v1/models AtmoRouter 6 Des 2026 */
+  'gpt-5.6-luna':'cx/gpt-5.6-luna', /* Seimbang 3x, $0.0045/$0.027 per 1jt — ID dikonfirmasi GET /v1/models AtmoRouter 6 Des 2026 */
+  'kimi-k2.7-code':'alicn/kimi-k2.7-code', /* Seimbang 9x, $0.02375/$0.1 per 1jt — ID dikonfirmasi GET /v1/models AtmoRouter 6 Des 2026 */
+  'gemini-3.8-flash':'nebula/gemini-3.8-flash', /* Seimbang 9x, $0.055/$0.07 per 1jt — ID dikonfirmasi GET /v1/models AtmoRouter 6 Des 2026 */
+  'kimi-k3.1-pro':'alicn/kimi-k3.1-pro', /* Seimbang 13x, $0.05/$0.25 per 1jt — ID dikonfirmasi GET /v1/models AtmoRouter 6 Des 2026 */
+  'kimi-k3':'cb/kimi-k3', /* Frontier 27x, $0.15/$0.75 per 1jt — ID dikonfirmasi GET /v1/models AtmoRouter 6 Des 2026 */
+  'claude-opus-5.5':'nebula/claude-opus-5-5', /* Frontier 27x, $0.75/$3.75 per 1jt — ID dikonfirmasi GET /v1/models AtmoRouter 6 Des 2026 */
  /* Model Muse (Meta, provider mai) — khusus paket Spesial ProMax (Rp50.000, 10 jt, 30 hari).
     Multiplier dihitung dari biaya (blended=(in+out)/2, M≈12,5×blended, acuan Sonnet 15x markup ~2,27x).
     ID dikonfirmasi GET /v1/models AtmoRouter publik 3 Des 2026. */
