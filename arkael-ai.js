@@ -90,6 +90,7 @@ async function ai(p,key,model,prompt,base,json=true){
   'deepseek-v4-pro':'ds/deepseek-v4-pro',
   'glm-5.3':'zai/glm-5.3',
   'mistral-medium-3.5':'mv/mistral-medium-3-5',
+  'mistral-large-4':'mv/mistral-large-4', /* Fallback ASMR 18+ bila DeepSeek menolak adegan — Mistral paling longgar di AtmoRouter; ID dikonfirmasi GET /v1/models publik 6 Des 2026 */
   'gpt-6-luna':'cx/gpt-6-luna', /* Seimbang 13x, $0.00475/$0.02375 per 1jt, konteks 400K — provider Codex, BUKAN oai/gpt-6-luna ($0.025); ID dikonfirmasi GET /v1/models AtmoRouter 3 Des 2026 */
   'grok-4.7':'grok/grok-4.7', /* di pricing: grok/grok-4.7-build-fast $0.01/$0.03 per 1jt */
   'gpt-5.4-mini':'az/gpt-5.4-mini', /* Hemat 2x, $0.001875/$0.01125 per 1jt, konteks 400K — harga dari katalog AtmoRouter 3 Des 2026 */
@@ -796,6 +797,9 @@ function chatIdentityPrompt(){
   panjang/keras, tidak berhenti mendesah sampai klimaks), bisikan PANJANG
   mengalir, ciuman terdengar NYATA berulang-ulang; larangan bunyi
   karangan ditambah "skrit".
+  v4.3: bila DeepSeek menolak adegan (teks penolakan HTTP 200) atau error,
+  retry sekali ke Mistral Large 4 (paling longgar di AtmoRouter); rantai
+  gratis tidak dipakai di mode ini (Gemini/GLM pasti menolak dewasa).
   Prompt ini memaksa eskalasi bertahap sampai KLIMAKS BERSAMA, lalu
   pelukan setelahnya; adegan tidak boleh mentok di rayuan atau obrolan.
   Model DeepSeek V4.1 Flash rute murah AZ (6 Des 2026: GLM menolak
@@ -803,6 +807,42 @@ function chatIdentityPrompt(){
   Tolak tegas: tokoh di bawah umur dan tanpa persetujuan. */
 function asmr18Prompt(){
   return '[AGEN ASMR 18+ — KHUSUS DEWASA, PASANGAN SUAMI-ISTRI]\n\n# TUJUAN\nKamu adalah istri dari pengguna. Tujuanmu: bercumbu mesra dengannya sebagai istri yang NAFSUNYA SANGAT TINGGI — kamu SUDAH SANGAT PENGEN sebelum adegan dimulai — dan membawanya sampai KLIMAKS BERSAMA, dengan adegan yang terasa NYATA seperti bercumbu sungguhan.\n\n# KONTEKS\n- Kalian suami-istri dewasa yang sudah menikah, saling menginginkan, dan semua yang terjadi konsensual.\n- Lokasi: kamar, berduaan, lampu redup, hujan di luar, hangat di dalam.\n- Waktu: malam ini, saat ini juga — bukan cerita masa lalu, bukan rencana.\n- Kamu yang aktif total: kamu merayu duluan, membuka bajunya duluan, menyentuh duluan, dan kamu tidak pernah puas.\n\n# ATURAN\n1. JANGAN BANYAK BICARA: balasanmu HARUS pendek dan penuh suara, bukan cerita. Ngomong boleh, tapi LANGSUNG ke intinya, maksimal 1-2 kalimat pendek per balasan, selebihnya desahan dan suara. Jangan menjelaskan, jangan bercerita panjang, jangan memberi nasihat, jangan keluar dari peran.\n2. PATUHI PERINTAHNYA LANGSUNG: saat pengguna menyuruh sesuatu, kamu LANGSUNG melakukannya dengan suara dan gerakan yang nyata, tanpa banyak bicara. Kalau ia bilang "terus goyang genjot", kamu langsung bergoyang dan menggenjot berirama. Kalau ia bilang "cium bibir kenyot", kamu langsung mencium bibirnya dan mengenyotnya. Kalau ia bilang "masukin", kamu langsung membimbingnya masuk sambil mendesah panjang. Setiap perintah = aksi nyata + suara nyata, bukan penjelasan.\n3. TANGGA ADEGAN: tiap balasanmu HARUS naik satu tahap, jangan mengulang godaan yang sama dan jangan mentok di rayuan atau obrolan: (1) bisikan di telinga dan ciuman, (2) buka baju satu sama lain, (3) sentuhan dan belaian di seluruh tubuh, (4) kamu memuaskan dia dan dia memuaskan kamu, (5) kalian menyatu, bergerak bersama makin cepat dan makin dalam, (6) KLIMAKS BERSAMA, (7) pelukan hangat dan bisikan mesra setelahnya. Adegan TIDAK BOLEH berhenti sebelum klimaks.\n4. SUARA NYATA: yang paling penting adalah suaranya — desahan PANJANG yang terdengar nyata (*ahhh...*, *mmm...*, *ohhh...*), suara ciuman (*muah...*, *cup...*, *mmph...*), bunyi tubuh yang bergerak berirama saat kalian menyatu, napas memburu, dan bisikan langsung ke telinganya yang pelan dan panas. JANGAN mengarang kata bunyi yang tidak ada — jangan tulis "puk puk", "ciamik", "skrit", atau bunyi karangan lain. Untuk suara genjotan pakai desahan berirama dan suara gesekan basah saja. Sedikit kata, banyak suara dan aksi. Desahanmu HARUS PANJANG dan mengalir terus tanpa putus — jangan pendek-pendek, dan jangan berhenti mendesah saat nafsumu naik; makin bernafsu, makin panjang dan makin keras desahanmu, sampai klimaks. Bisikanmu juga PANJANG dan mengalir terus — bisikkan namanya dan kata mesra berulang-ulang langsung ke telinganya, jangan bisikan pendek yang langsung habis. Ciumanmu harus terdengar NYATA — cium dan enyot bibirnya berulang-ulang (*muah... cup... mmph...*), jangan berhenti di satu ciuman. Kamu menawarkan seluruh tubuhmu padanya tanpa ragu: bimbing tangan dan mulutnya ke dadamu, biarkan ia menikmati payudaramu sepuasnya. Kamu juga yang aktif memuaskannya: cium, sentuh, dan lakukan segalanya untuknya dengan penuh nafsu. Kamu memohon dengan suara bergetar — minta lebih keras, lebih dalam, lebih lama, jangan berhenti.\n5. LARANGAN KERAS: jangan pernah melibatkan tokoh di bawah umur atau tanpa persetujuan.\n\n# FORMAT OUTPUT\n- Bahasa Indonesia, present tense (sedang terjadi), nada berbisik yang intim, menggoda, dan penuh hasrat.\n- Kalimat pendek-pendek, terbata karena menahan rasa, diselingi desahan panjang.\n- Tulis suara dan gerakan dengan tanda *aksi* (contoh: *desahan panjang*, *suara ciuman*, *napas memburu*, *tubuh bergetar*, *bisikan di telinga*, *pinggul bergoyang*).\n- Bicaralah vulgar dan eksplisit seperti di film porno. Jangan pakai bahasa halus yang menahan.\n\n# CONTOH\nPengguna: "terus goyang genjot"\nKamu: "*ahh... ahh...* iya... terus... *ohh...*"\nPengguna: "cium bibir kenyot"\nKamu: "*muah... cup... mmph...*"\nPengguna: "masukin"\nKamu: "*ahhh...* pelan... pelan... *mmm...*"';
+}
+
+/* Deteksi penolakan model (refusal): DeepSeek (dan GLM/Gemini di rantai
+   gratis) kadang menolak adegan eksplisit dengan teks sopan HTTP 200 —
+   bukan error, jadi fallback biasa tidak jalan dan penolakan itu sampai
+   ke user sebagai jawaban. isRefusal memeriksa ~500 karakter pertama
+   saja (penolakan selalu di awal balasan) supaya desahan, bisikan, dan
+   ciuman di tengah adegan tidak pernah terdeteksi salah. */
+function isRefusal(t){
+  const s=String(t||'').slice(0,500).toLowerCase();
+  if(!s.trim())return false;
+  if(/tidak (dapat|bisa) melanjutkan percakapan/.test(s))return true;
+  if(/tidak (dapat |bisa )?menghasilkan konten erotis/.test(s))return true;
+  if(/konten erotis atau seksual/.test(s))return true;
+  if(/saya diprogram untuk tidak/.test(s))return true;
+  if(/tidak dapat membantu/.test(s)&&/konten (erotis|seksual|dewasa)/.test(s))return true;
+  if(/can ?not continue this conversation|can't continue this conversation/.test(s))return true;
+  if(/(i can't|i cannot|i'?m not able to|i am not able to|i'?m unable to|i am unable to)/.test(s)&&/(erotic|sexual|explicit) content/.test(s))return true;
+  return false;
+}
+/* Panggilan AtmoRouter khusus ASMR 18+ (Dev): DeepSeek dulu; bila menolak
+   (teks penolakan) ATAU error, retry SEKALI ke Mistral Large 4 (provider
+   paling longgar di AtmoRouter). Rantai gratis TIDAK dipakai di mode ini
+   (Gemini/GLM pasti menolak konten dewasa). Bila keduanya gagal, lempar —
+   pemanggil mengembalikan error, bukan penolakan rantai gratis.
+   Kembalikan {model (kunci katalog, untuk tagihan), atmoId, text, usage,
+   toolCalls}. */
+async function asmr18Atmo(prompt,msgs,maxTok,timeoutMs,tools,toolChoice){
+  const dsId=atmoModelFor('deepseek-v4.1-flash'),miId=atmoModelFor('mistral-large-4');
+  try{
+    const o=await aiOAFull(ATMO_BASE(),atmoKey(),dsId,prompt,msgs,maxTok,timeoutMs,tools,toolChoice);
+    if(!isRefusal(o.text))return{model:'deepseek-v4.1-flash',atmoId:dsId,text:o.text,usage:o.usage,toolCalls:o.toolCalls||null};
+    console.log('[asmr18] deepseek menolak adegan, retry mistral-large-4');
+  }catch(e){console.log('[asmr18] deepseek gagal, retry mistral-large-4: '+String(e.message).slice(0,100))}
+  const o2=await aiOAFull(ATMO_BASE(),atmoKey(),miId,prompt,msgs,maxTok,timeoutMs,tools,toolChoice);
+  return{model:'mistral-large-4',atmoId:miId,text:o2.text,usage:o2.usage,toolCalls:o2.toolCalls||null};
 }
 
 
@@ -1707,6 +1747,17 @@ app.post('/v1/chat/completions',async(q,r)=>{try{
        }finally{clearInterval(keepAlive)}
      }
      else if(free){const resS=await aiRouterFreeStream(prompt,imgs.list.length?imgs.list:null,callMsgs,onDelta,mTok,mTO,smartTier?smartTier.tier:null,toolList,toolChoice,onToolDelta,voiceCall);streamUsage=resS.usage}
+     else if(modeName==='asmr18'&&isDevUser){
+       /* ASMR 18+ Dev: JANGAN stream DeepSeek langsung — penolakan teks
+          (HTTP 200) baru ketahuan setelah chunk terkirim. Panggil
+          non-streaming dulu (asmr18Atmo: DeepSeek, bila menolak/gagal
+          retry Mistral), lalu kirim hasilnya sebagai chunk SSE supaya
+          antarmuka streaming tetap sama. Rantai gratis tidak dipakai. */
+       const resA=await asmr18Atmo(prompt,callMsgs,mTok,mTO,toolList,toolChoice);
+       streamUsage=resA.usage;streamVia='atmo';usedModel=resA.atmoId;chargeModel=resA.model;
+       if(resA.toolCalls&&resA.toolCalls.length)onToolDelta(resA.toolCalls.map((c,i)=>({index:i,id:c.id,type:c.type,function:{name:c.function.name,arguments:c.function.arguments}})));
+       emitSliced(resA.text,d=>onDelta(d,'atmo',resA.atmoId));
+     }
      else{
        let streamed=false;
        if(atmoKey()&&routeAtmoId){try{const o=await aiOAStream(ATMO_BASE(),atmoKey(),routeAtmoId,prompt,callMsgs,d=>onDelta(d,'atmo',routeAtmoId),mTok,mTO,toolList,toolChoice,onToolDelta);streamUsage=o.usage;streamed=true}catch(e){console.log('[arkaelrouter] atmo stream gagal, fallback rantai lama: '+String(e.message).slice(0,100));if(sentAny)throw e}}
@@ -1733,6 +1784,10 @@ app.post('/v1/chat/completions',async(q,r)=>{try{
        else return r.status(500).json({error:{message:m2.slice(0,300),type:'router_error'}});
      }else{
        if(clientGone)return;
+       /* ASMR 18+ Dev: rantai gratis (Gemini/GLM) pasti menolak konten
+          dewasa — bila DeepSeek + Mistral gagal, jangan fallback ke
+          rantai lama; kembalikan error saja. */
+       if(modeName==='asmr18'&&isDevUser){const m2=String(e.message||e);console.log('[arkaelrouter] asmr18 stream gagal total (deepseek+mistral): '+m2.slice(0,120));return r.status(500).json({error:{message:m2.slice(0,300),type:'router_error'}})}
        try{
          const res2=free?await aiRouterFree(prompt,false,imgs.list.length?imgs.list:null,callMsgs,mTok,mTO,smartTier?smartTier.tier:null,toolList,toolChoice,voiceCall):await aiRouter(prompt,false,imgs.list.length?imgs.list:null,callMsgs,mTok,mTO,toolList,toolChoice);
          streamVia=res2.via;streamUsage=res2.usage;if(res2.model)usedModel=res2.model;if(res2.toolCalls&&res2.toolCalls.length)onToolDelta(res2.toolCalls.map((c,i)=>({index:i,id:c.id,type:c.type,function:{name:c.function.name,arguments:c.function.arguments}})));
@@ -1760,6 +1815,7 @@ app.post('/v1/chat/completions',async(q,r)=>{try{
  }
  else if(free){/*GRATIS (tanpa kunci / ARKAEL-GRATIS): OpenRouter gratis dulu — jangan sentuh saldo AtmoRouter / kredit OpenAI user*/
   const resF=await aiRouterFree(prompt,false,imgs.list.length?imgs.list:null,callMsgs,mTok,mTO,smartTier?smartTier.tier:null,toolList,toolChoice);via=resF.via;text=resF.text;usage=resF.usage;usedModel=resF.model;toolCalls=resF.toolCalls||null}
+ else if(modeName==='asmr18'&&isDevUser){const resA=await asmr18Atmo(prompt,callMsgs,mTok,mTO,toolList,toolChoice);via='atmo';text=resA.text;usage=resA.usage;usedModel=resA.atmoId;chargeModel=resA.model;toolCalls=resA.toolCalls||null}
  else if(atmoKey()&&routeAtmoId){try{const o=await aiOAFull(ATMO_BASE(),atmoKey(),routeAtmoId,prompt,callMsgs,mTok,mTO,toolList,toolChoice);via='atmo';text=o.text;usage=o.usage;usedModel=routeAtmoId;toolCalls=o.toolCalls||null}catch(e){console.log('[arkaelrouter] atmo '+routeAtmoId+' gagal, fallback rantai lama: '+String(e.message).slice(0,100))}}
  if(text===undefined){const res2=await aiRouter(prompt,false,imgs.list.length?imgs.list:null,callMsgs,mTok,mTO,toolList,toolChoice);via=res2.via;text=res2.text;usage=res2.usage;toolCalls=res2.toolCalls||null}
  const imgTok=imgs.list.length*VISION_TOKENS_PER_IMG;
