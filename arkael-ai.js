@@ -1782,6 +1782,10 @@ const {edgeTTS:edgeSpeak,VOICES:TTS_VOICES}=require('./edge-tts');
 const devVoice=require('./voice-upload');
 devVoice.registerDevVoice(app,{chatIp});
 devVoice.registerProVoice(app,{chatIp});
+/* Avatar AI kustom (Dev): foto avatar di kepala chat, diatur developer
+   lewat POST /api/dev/ai-avatar; GET /ai-avatar.png menyajikan foto itu
+   atau logo default (logo.png) bila belum ada. */
+devVoice.registerAiAvatar(app,{chatIp, defaultLogo: path.join(AI_DIR, 'logo.png')});
 const TTSH={};
 const ttsLim=q=>{const ip=chatIp(q),n=Date.now();TTSH[ip]=(TTSH[ip]||[]).filter(t=>n-t<6e4);if(TTSH[ip].length>=20)return false;TTSH[ip].push(n);return true};
 app.post('/api/tts',async(q,r)=>{try{

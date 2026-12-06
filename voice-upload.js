@@ -44,7 +44,11 @@
    Gratis tidak dapat suara kustom. Dev tetap pakai jalur /api/dev/voice/*
    (tidak berubah).
    Dipakai arkael-ai.js: require('./voice-upload').registerDevVoice(app,{chatIp})
-   + resolveCustom() + speakCustom() di handler /api/tts. */
+   + resolveCustom() + speakCustom() di handler /api/tts.
+   AVATAR AI KUSTOM (6 Des 2026): foto avatar AI di kepala chat untuk semua
+   pengguna, diatur developer lewat registerAiAvatar — POST /api/dev/ai-avatar
+   (upload), GET /ai-avatar.png (saji + fallback logo default), DELETE
+   /api/dev/ai-avatar (hapus). Simpan data/ai-avatar.<ext>, Dev-only. */
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
@@ -625,4 +629,104 @@ function registerProVoice(app, opts) {
   });
 }
 
-module.exports = { registerDevVoice, registerProVoice, resolveCustom, speakCustom, fishSpeak, fishCreateVoice, fishKey, replicaSpeak, replicaCreateVoice, replicaKey, getProvider, setProvider, loadMeta, saveMeta, _internals: { sniffAudio, cleanName, probeDuration, splitSpeakText, YT_HOSTS } };
+/*--- Avatar AI kustom (6 Des 2026): foto avatar AI yang tampil di kepala
+   chat untuk SEMUA pengguna, diatur developer (global, satu avatar saja).
+   - POST /api/dev/ai-avatar : upload gambar (Dev-only), simpan data/ai-avatar.<ext>.
+   - GET /ai-avatar.png : sajikan avatar kustom bila ada, kalau belum ada
+     sajikan logo default Arkael AI (logo.png). Header X-Arkael-Avatar:
+     'custom' | 'default' supaya web tahu kapan harus ganti gambar.
+   - DELETE /api/dev/ai-avatar : hapus avatar kustom (Dev-only), kembali ke logo.
+   File TIDAK disimpan di orders.json / file data lain; hanya file gambar
+   terpisah di data/. Isi file tidak pernah di-log. ---*/
+const AVATAR_MAX = 2 * 1024 * 1024; // 2 MB
+const AVATAR_EXTS = ['png', 'jpg', 'jpeg', 'webp'];
+/* Tebak format gambar dari magic bytes: PNG, JPG, WebP. */
+function sniffImage(buf) {
+  if (!buf || buf.length < 12) return null;
+  if (buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4E && buf[3] === 0x47) return 'png';
+  if (buf[0] === 0xFF && buf[1] === 0xD8 && buf[2] === 0xFF) return 'jpg';
+  if (buf.toString('ascii', 0, 4) === 'RIFF' && buf.toString('ascii', 8, 12) === 'WEBP') return 'webp';
+  return null;
+}
+function avatarMime(ext) {
+  return ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp' : 'image/jpeg';
+}
+function findAvatar() {
+  for (const ext of AVATAR_EXTS) {
+    const f = path.join(__dirname, 'data', 'ai-avatar.' + ext);
+    try { if (fs.existsSync(f)) return { file: f, ext, mime: avatarMime(ext) }; } catch (e) {}
+  }
+  return null;
+}
+function clearAvatar() {
+  for (const ext of AVATAR_EXTS) {
+    try { fs.unlinkSync(path.join(__dirname, 'data', 'ai-avatar.' + ext)); } catch (e) {}
+  }
+}
+function registerAiAvatar(app, opts) {
+  const chatIp = (opts && opts.chatIp) || (q => String(q.ip || 'x'));
+  const defaultLogo = (opts && opts.defaultLogo) || '';
+  const H = {};
+  const lim = (q, n) => { const ip = chatIp(q), t = Date.now(); H[ip] = (H[ip] || []).filter(x => t - x < 6e4); if (H[ip].length >= n) return false; H[ip].push(t); return true; };
+  const needDev = (q, r) => {
+    if (!isDevReq(app, q)) { r.status(403).json({ error: 'Hanya developer.' }); return false; }
+    return true;
+  };
+
+  /* Sajikan avatar kustom (bila ada) atau logo default Arkael AI. */
+  app.get('/ai-avatar.png', (q, r) => {
+    const a = findAvatar();
+    const f = a ? a.file : defaultLogo;
+    const mime = a ? a.mime : 'image/png';
+    if (!f) return r.status(404).json({ error: 'Avatar belum diatur.' });
+    try {
+      if (!fs.existsSync(f)) return r.status(404).json({ error: 'Avatar belum diatur.' });
+    } catch (e) { return r.status(404).json({ error: 'Avatar belum diatur.' }); }
+    r.set('X-Arkael-Avatar', a ? 'custom' : 'default');
+    r.set('Cache-Control', 'no-cache');
+    r.set('Content-Type', mime);
+    r.sendFile(path.resolve(f));
+  });
+
+  /* Upload avatar baru (Dev-only): raw image/* atau JSON {image: dataURL base64}. */
+  app.post('/api/dev/ai-avatar',
+    require('express').raw({ type: 'image/*', limit: '2mb' }),
+    async (q, r) => {
+      if (!needDev(q, r)) return;
+      if (!lim(q, 10)) return r.status(429).json({ error: 'Terlalu sering, tunggu sebentar.' });
+      try {
+        const ct = String(q.headers['content-type'] || '');
+        let buf = null;
+        if (ct.indexOf('application/json') >= 0) {
+          const b = q.body || {};
+          const a = String(b.image || '').trim().replace(/^data:image\/[a-z0-9.+-]+;base64,/i, '');
+          if (!a) return r.status(400).json({ error: 'image (base64) wajib diisi.' });
+          buf = Buffer.from(a, 'base64');
+        } else {
+          if (ct.indexOf('image/') < 0) return r.status(400).json({ error: 'Kirim file gambar (JPG/PNG/WebP) atau JSON {image: base64}.' });
+          buf = q.body;
+        }
+        if (!buf || !Buffer.isBuffer(buf) || !buf.length) return r.status(400).json({ error: 'File gambar kosong.' });
+        if (buf.length > AVATAR_MAX) return r.status(413).json({ error: 'File terlalu besar (maks 2 MB).' });
+        const ext = sniffImage(buf);
+        if (!ext) return r.status(400).json({ error: 'Format gambar tidak dikenali (pakai JPG/PNG/WebP).' });
+        fs.mkdirSync(path.join(__dirname, 'data'), { recursive: true });
+        clearAvatar();
+        fs.writeFileSync(path.join(__dirname, 'data', 'ai-avatar.' + ext), buf);
+        r.json({ ok: true, url: '/ai-avatar.png?v=' + Date.now() });
+      } catch (e) {
+        console.log('[aiavatar] upload gagal: ' + String(e.message || e).slice(0, 200));
+        return r.status(400).json({ error: String(e.message || e).slice(0, 300) });
+      }
+    });
+
+  /* Hapus avatar kustom (Dev-only): kembali ke logo default. */
+  app.delete('/api/dev/ai-avatar', (q, r) => {
+    if (!needDev(q, r)) return;
+    if (!lim(q, 10)) return r.status(429).json({ error: 'Terlalu sering, tunggu sebentar.' });
+    clearAvatar();
+    r.json({ ok: true });
+  });
+}
+
+module.exports = { registerDevVoice, registerProVoice, registerAiAvatar, resolveCustom, speakCustom, fishSpeak, fishCreateVoice, fishKey, replicaSpeak, replicaCreateVoice, replicaKey, getProvider, setProvider, loadMeta, saveMeta, _internals: { sniffAudio, sniffImage, findAvatar, cleanName, probeDuration, splitSpeakText, YT_HOSTS } };
