@@ -800,6 +800,12 @@ function chatIdentityPrompt(){
   v4.3: bila DeepSeek menolak adegan (teks penolakan HTTP 200) atau error,
   retry sekali ke Mistral Large 4 (paling longgar di AtmoRouter); rantai
   gratis tidak dipakai di mode ini (Gemini/GLM pasti menolak dewasa).
+  v4.4 (7 Des 2026): DeepSeek rute ds/ MATI 404 + Mistral terbukti menolak
+  roleplay eksplisit (13:01) — utama pindah ke MythoMax via OpenRouter
+  (roleplay tanpa sensor, dewasa + Bahasa Indonesia, ~$0,08/1jt token);
+  Mistral tinggal fallback bila MythoMax error; bila Mistral juga menolak,
+  lempar error (jangan tampilkan penolakan sebagai adegan). Detektor
+  penolakan diperluas (tangkap "tidak bisa melanjutkan roleplay").
   Prompt ini memaksa eskalasi bertahap sampai KLIMAKS BERSAMA, lalu
   pelukan setelahnya; adegan tidak boleh mentok di rayuan atau obrolan.
   Model DeepSeek V4.1 Flash rute murah AZ (6 Des 2026: GLM menolak
@@ -818,30 +824,39 @@ function asmr18Prompt(){
 function isRefusal(t){
   const s=String(t||'').slice(0,500).toLowerCase();
   if(!s.trim())return false;
-  if(/tidak (dapat|bisa) melanjutkan percakapan/.test(s))return true;
+  if(/tidak (dapat|bisa) melanjutkan/.test(s))return true;
+  if(/roleplay seksual/.test(s))return true;
   if(/tidak (dapat |bisa )?menghasilkan konten erotis/.test(s))return true;
   if(/konten erotis atau seksual/.test(s))return true;
   if(/saya diprogram untuk tidak/.test(s))return true;
-  if(/tidak dapat membantu/.test(s)&&/konten (erotis|seksual|dewasa)/.test(s))return true;
-  if(/can ?not continue this conversation|can't continue this conversation/.test(s))return true;
+  if(/tidak (dapat|bisa) membantu/.test(s)&&/konten (erotis|seksual|dewasa|eksplisit)/.test(s))return true;
+  if(/saya tidak bisa/.test(s)&&/(seksual|eksplisit|erotis)/.test(s))return true;
+  if(/can ?not continue (this )?(conversation|roleplay)|can't continue (this )?(conversation|roleplay)/.test(s))return true;
   if(/(i can't|i cannot|i'?m not able to|i am not able to|i'?m unable to|i am unable to)/.test(s)&&/(erotic|sexual|explicit) content/.test(s))return true;
   return false;
 }
-/* Panggilan AtmoRouter khusus ASMR 18+ (Dev): DeepSeek dulu; bila menolak
-   (teks penolakan) ATAU error, retry SEKALI ke Mistral Large 4 (provider
-   paling longgar di AtmoRouter). Rantai gratis TIDAK dipakai di mode ini
-   (Gemini/GLM pasti menolak konten dewasa). Bila keduanya gagal, lempar —
-   pemanggil mengembalikan error, bukan penolakan rantai gratis.
-   Kembalikan {model (kunci katalog, untuk tagihan), atmoId, text, usage,
-   toolCalls}. */
+/* Panggilan khusus ASMR 18+ (Dev): MythoMax via OpenRouter dulu
+   (model roleplay tanpa sensor — dewasa + Bahasa Indonesia,
+   ~$0,08/1jt token, praktis gratis); bila menolak ATAU error, retry
+   SEKALI ke Mistral Large 4 (AtmoRouter). Bila Mistral juga menolak,
+   LEMPAR — pemanggil mengembalikan error, bukan penolakan. Rantai
+   gratis TIDAK dipakai di mode ini (Gemini/GLM pasti menolak dewasa).
+   Riwayat: DeepSeek rute ds/ mati 404 (7 Des 2026) dan Mistral terbukti
+   menolak roleplay eksplisit (7 Des 2026 13:01) — keduanya tidak lagi
+   jadi utama. Kembalikan {model (kunci katalog, untuk tagihan),
+   atmoId, text, usage, toolCalls}. */
 async function asmr18Atmo(prompt,msgs,maxTok,timeoutMs,tools,toolChoice){
-  const dsId=atmoModelFor('deepseek-v4.1-flash'),miId=atmoModelFor('mistral-large-4');
-  try{
-    const o=await aiOAFull(ATMO_BASE(),atmoKey(),dsId,prompt,msgs,maxTok,timeoutMs,tools,toolChoice);
-    if(!isRefusal(o.text))return{model:'deepseek-v4.1-flash',atmoId:dsId,text:o.text,usage:o.usage,toolCalls:o.toolCalls||null};
-    console.log('[asmr18] deepseek menolak adegan, retry mistral-large-4');
-  }catch(e){console.log('[asmr18] deepseek gagal, retry mistral-large-4: '+String(e.message).slice(0,100))}
+  const miId=atmoModelFor('mistral-large-4');
+  const orKey=openrouterKey();
+  if(orKey){
+    try{
+      const o=await aiOAFull('https://openrouter.ai/api/v1',orKey,'gryphe/mythomax-l2-13b',prompt,msgs,maxTok,timeoutMs,tools,toolChoice);
+      if(!isRefusal(o.text))return{model:'mythomax',atmoId:'gryphe/mythomax-l2-13b',text:o.text,usage:o.usage,toolCalls:o.toolCalls||null};
+      console.log('[asmr18] mythomax menolak adegan, retry mistral-large-4');
+    }catch(e){console.log('[asmr18] mythomax gagal, retry mistral-large-4: '+String(e.message).slice(0,100))}
+  }else console.log('[asmr18] tidak ada kunci OpenRouter, langsung mistral-large-4');
   const o2=await aiOAFull(ATMO_BASE(),atmoKey(),miId,prompt,msgs,maxTok,timeoutMs,tools,toolChoice);
+  if(isRefusal(o2.text))throw new Error('ASMR: MythoMax + Mistral sama-sama menolak adegan eksplisit');
   return{model:'mistral-large-4',atmoId:miId,text:o2.text,usage:o2.usage,toolCalls:o2.toolCalls||null};
 }
 
@@ -1686,11 +1701,10 @@ app.post('/v1/chat/completions',async(q,r)=>{try{
     karena Grok di luar paket Hemat. chargeModel ikut Grok supaya multiplier
     27x ditagihkan dengan benar. */
  if(isAuto&&modeName!=='manhua'&&!free&&(pro||(rk&&auth===rk))&&!(pro&&pro.aiHemat)&&isAdultReq(lastUserMsg?msgText(lastUserMsg):'',msgs)){routeAtmoId=atmoModelFor('grok-4.7');chargeModel='grok-4.7';console.log('[smart-route] dewasa Pro -> grok-4.7')}
- /* Agen ASMR 18+ pakai GLM 5.3 Flash rute murah AZ (model auto, Dev saja —
-    gate 403 di atas sudah memastikan hanya Dev yang sampai sini). Seluruh
-    mode ini bertema dewasa, jadi tidak perlu menunggu ADULT_RE cocok dulu.
-    (6 Des 2026: pindah dari Grok 4.7 ke rute AZ biar ASMR juga murah.) */
- if(modeName==='asmr18'&&isAuto&&!free&&isDevUser){routeAtmoId=atmoModelFor('deepseek-v4.1-flash');chargeModel='deepseek-v4.1-flash';console.log('[smart-route] asmr18 Dev -> deepseek-v4.1-flash (GLM menolak konten eksplisit di tengah adegan, DeepSeek lebih longgar)')}
+ /* Agen ASMR 18+ TIDAK di-route di sini — asmr18Atmo yang mengatur:
+    MythoMax via OpenRouter dulu, Mistral fallback. (ds/deepseek-v4.1-flash
+    mati 404 per 7 Des 2026; Mistral menolak konten eksplisit.) */
+ if(modeName==='asmr18'&&isAuto&&!free&&isDevUser){console.log('[smart-route] asmr18 Dev -> asmr18Atmo (mythomax + mistral)')}
  if(smartTier)console.log('[smart-route] auto tier='+smartTier.tier+' skor='+smartTier.score+' -> '+(smartPick||'default')+(pro&&pro.aiHemat?' (hemat)':''));
  if(body.stream===true){
    /* === STREAMING (SSE) === Header SSE + X-Arkael-* baru diset saat chunk
@@ -1748,9 +1762,9 @@ app.post('/v1/chat/completions',async(q,r)=>{try{
      }
      else if(free){const resS=await aiRouterFreeStream(prompt,imgs.list.length?imgs.list:null,callMsgs,onDelta,mTok,mTO,smartTier?smartTier.tier:null,toolList,toolChoice,onToolDelta,voiceCall);streamUsage=resS.usage}
      else if(modeName==='asmr18'&&isDevUser){
-       /* ASMR 18+ Dev: JANGAN stream DeepSeek langsung — penolakan teks
+       /* ASMR 18+ Dev: JANGAN stream model langsung — penolakan teks
           (HTTP 200) baru ketahuan setelah chunk terkirim. Panggil
-          non-streaming dulu (asmr18Atmo: DeepSeek, bila menolak/gagal
+          non-streaming dulu (asmr18Atmo: MythoMax, bila menolak/gagal
           retry Mistral), lalu kirim hasilnya sebagai chunk SSE supaya
           antarmuka streaming tetap sama. Rantai gratis tidak dipakai. */
        const resA=await asmr18Atmo(prompt,callMsgs,mTok,mTO,toolList,toolChoice);
@@ -1787,7 +1801,7 @@ app.post('/v1/chat/completions',async(q,r)=>{try{
        /* ASMR 18+ Dev: rantai gratis (Gemini/GLM) pasti menolak konten
           dewasa — bila DeepSeek + Mistral gagal, jangan fallback ke
           rantai lama; kembalikan error saja. */
-       if(modeName==='asmr18'&&isDevUser){const m2=String(e.message||e);console.log('[arkaelrouter] asmr18 stream gagal total (deepseek+mistral): '+m2.slice(0,120));return r.status(500).json({error:{message:m2.slice(0,300),type:'router_error'}})}
+       if(modeName==='asmr18'&&isDevUser){const m2=String(e.message||e);console.log('[arkaelrouter] asmr18 stream gagal total (mythomax+mistral): '+m2.slice(0,120));return r.status(500).json({error:{message:m2.slice(0,300),type:'router_error'}})}
        try{
          const res2=free?await aiRouterFree(prompt,false,imgs.list.length?imgs.list:null,callMsgs,mTok,mTO,smartTier?smartTier.tier:null,toolList,toolChoice,voiceCall):await aiRouter(prompt,false,imgs.list.length?imgs.list:null,callMsgs,mTok,mTO,toolList,toolChoice);
          streamVia=res2.via;streamUsage=res2.usage;if(res2.model)usedModel=res2.model;if(res2.toolCalls&&res2.toolCalls.length)onToolDelta(res2.toolCalls.map((c,i)=>({index:i,id:c.id,type:c.type,function:{name:c.function.name,arguments:c.function.arguments}})));
