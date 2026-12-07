@@ -156,7 +156,7 @@ function ctRow(){const c=CT[ctType];
   ctType==='tg'&&me.bot?E('div',{c:'cd',s:'margin:6px 0 0',t:t('Wajib tekan Start sekali supaya bot boleh mengirim token ke kamu.','Press Start once so the bot can message you.')}):null,
   E('div',{c:'crow'},E('button',{type:'button',c:'gh',t:t('Simpan kontak','Save contact'),onclick:ctSave}),ctType==='tg'?E('button',{type:'button',c:'gh',t:t('Cek koneksi bot','Check bot link'),onclick:ctCheck}):null),
   E('div',{c:'cd cnote',s:'margin:8px 0 0;font-weight:600;color:'+(ctNote.ok?'#7dffb0':'#ff8a8a'),t:ctNote.t}))}
-function tokenRow(){const inp=E('input',{placeholder:t('Punya token? Masukkan di sini','Have a token? Enter it here'),value:tokVal,oninput:e=>{tokVal=e.target.value}});
+function tokenRow(){const inp=E('input',{placeholder:t('Masukkan token','Enter token'),value:tokVal,oninput:e=>{tokVal=e.target.value}});
  return E('div',{c:'tk'},inp,E('button',{type:'button',c:'gh',t:t('Aktifkan','Activate'),onclick:async()=>{const v=inp.value.trim();if(!v)return say(t('Isi token dulu.','Enter your token first.'),1);
   try{await post('/api/pay/token',{token:v});LS.removeItem('ac_order');tokVal='';say(t('Token aktif. Silakan pakai Arkael Clipper.','Token activated.'));await reload(true)}catch(e){say(e.message,1)}}}))}
 function contact(){const u=me.tg||'arqzey';const a=(h,x)=>E('a',{href:h,target:'_blank',rel:'noopener',t:x});/*hubungi-bot*/
