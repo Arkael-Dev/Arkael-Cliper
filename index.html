@@ -4582,6 +4582,110 @@ html[data-theme=macos] #chatfab{bottom:20px!important}
 #qris-box .cd,#qris-box .ct{white-space:normal!important;overflow:visible!important;text-overflow:clip!important;overflow-wrap:break-word!important}
 </style>
 
+<style id="redesign13">
+/* ===== Redesign 13 (7 Des 2026): PERBAIKI WARNA TEMA (user: "Warna tema aja rusak") =====
+   Akar masalah: redesign9 memaksa --ac/--ac2/--hot/--ng-ac/--ng-cy/--h1a/--btngrad/--onbg/--glowbtn
+   jadi ungu/cyan Neon untuk SEMUA theme + body radial #0B0B14; redesign11 memaksa --bg/--card/
+   --secbg/dll jadi #000 untuk SEMUA theme + background:#000 pada elemen struktural. Akibatnya ketuk
+   Terang/Kreator/Emas hanya mengubah highlight tombol, tampilan tidak berubah.
+   Perbaikan: kembalikan variabel per-theme ke definisi asli (#themes ~1324 + #redesign ~1377 +
+   redesign2 ~1555, dengan !important agar menang atas redesign9/11) + override struktural/teks
+   yang di-hardcode Neon/hitam oleh redesign9/11. NEON TIDAK DIUBAH (tetap default #000 + ungu/cyan).
+   Hanya CSS. Tidak ada ID/handler/fitur/backend yang diubah. */
+
+/* ---- 0) Variabel per-theme (lengkap, !important) ---- */
+html[data-theme=terang]{
+  --ff-body:"Plus Jakarta Sans",system-ui,sans-serif!important;--ff-head:"Plus Jakarta Sans",system-ui,sans-serif!important;--ff-mono:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace!important;
+  --bg:#f6f7f9!important;--p:#ffffff!important;--card:#ffffff!important;--card2:#f2f4f7!important;--ink:#111827!important;--mu:#5b6472!important;--ln:#e3e6ec!important;
+  --ac:#4f46e5!important;--ac2:#4f46e5!important;--hot:#4f46e5!important;--cam:#4f46e5!important;--game:#16a34a!important;--ok:#16a34a!important;--warn:#b45309!important;--err:#dc2626!important;
+  --ng-bg:#ffffff!important;--ng-ac:#4f46e5!important;--ng-cy:#4f46e5!important;--ng-ink:#111827!important;--ng-mu:rgba(17,24,39,.6)!important;--ng-ln:rgba(79,70,229,.25)!important;
+  --h1a:#4f46e5!important;--inputbg:#ffffff!important;--chipbg:#eceef2!important;--headbg:transparent!important;--navbg:rgba(255,255,255,.92)!important;
+  --onring:rgba(79,70,229,.3)!important;--glowbtn:transparent!important;--btntxt:#ffffff!important;--rad:16px!important;--brad:10px!important;
+  --btnsh:0 1px 2px rgba(16,24,40,.08)!important;--btngrad:#4f46e5!important;--onbg:#4f46e5!important;
+  --bfont:"Plus Jakarta Sans",sans-serif!important;--hfont:"Plus Jakarta Sans",sans-serif!important;
+  --secbg:#ffffff!important;--secbd:#e3e6ec!important;--secsh:0 1px 2px rgba(16,24,40,.06)!important;
+  --logofilter:grayscale(1) sepia(1) saturate(3) hue-rotate(200deg) brightness(1.1)!important;--ring:rgba(79,70,229,.18)!important}
+html[data-theme=creator]{
+  --ff-body:"Archivo",system-ui,sans-serif!important;--ff-head:"Anton",sans-serif!important;--ff-mono:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace!important;
+  --bg:#0a0a0a!important;--p:#141414!important;--card:#141414!important;--card2:#1e1e1e!important;--ink:#ffffff!important;--mu:#a3a3a3!important;--ln:#262626!important;
+  --ac:#c8f31d!important;--ac2:#ff5c28!important;--hot:#c8f31d!important;--cam:#c8f31d!important;--game:#c8f31d!important;--ok:#c8f31d!important;--warn:#ff5c28!important;--err:#ff5c28!important;
+  --ng-bg:#0a0a0a!important;--ng-ac:#c8f31d!important;--ng-cy:#ff5c28!important;--ng-ink:#ffffff!important;--ng-mu:rgba(255,255,255,.6)!important;--ng-ln:rgba(200,243,29,.3)!important;
+  --h1a:#c8f31d!important;--inputbg:#101010!important;--chipbg:#232323!important;--headbg:transparent!important;--navbg:rgba(10,10,10,.92)!important;
+  --onring:rgba(200,243,29,.4)!important;--glowbtn:transparent!important;--btntxt:#0a0a0a!important;--rad:8px!important;--brad:8px!important;
+  --btnsh:4px 4px 0 rgba(200,243,29,.9)!important;--btngrad:#c8f31d!important;--onbg:#c8f31d!important;
+  --bfont:"Archivo",sans-serif!important;--hfont:"Anton",sans-serif!important;
+  --secbg:#141414!important;--secbd:#262626!important;--secsh:none!important;
+  --logofilter:grayscale(1) sepia(1) saturate(4.5) hue-rotate(35deg) brightness(1.15)!important;--ring:rgba(200,243,29,.25)!important}
+html[data-theme=emas]{
+  --ff-body:"Inter",system-ui,sans-serif!important;--ff-head:"Playfair Display",serif!important;--ff-mono:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace!important;
+  --bg:#14120e!important;--p:#1d1a14!important;--card:#1d1a14!important;--card2:#26221a!important;--ink:#f3ead8!important;--mu:#a89a7d!important;--ln:#332e22!important;
+  --ac:#c9a24b!important;--ac2:#e3c878!important;--hot:#c9a24b!important;--cam:#e3c878!important;--game:#4ade80!important;--ok:#4ade80!important;--warn:#e3c878!important;--err:#f87171!important;
+  --ng-bg:#14120e!important;--ng-ac:#c9a24b!important;--ng-cy:#c9a24b!important;--ng-ink:#f3ead8!important;--ng-mu:rgba(243,234,216,.6)!important;--ng-ln:rgba(201,162,75,.3)!important;
+  --h1a:#c9a24b!important;--inputbg:#17140f!important;--chipbg:#292419!important;--headbg:transparent!important;--navbg:rgba(20,18,14,.92)!important;
+  --onring:rgba(201,162,75,.35)!important;--glowbtn:transparent!important;--btntxt:#171307!important;--rad:12px!important;--brad:10px!important;
+  --btnsh:0 1px 2px rgba(0,0,0,.4)!important;--btngrad:#c9a24b!important;--onbg:#c9a24b!important;
+  --bfont:"Inter",sans-serif!important;--hfont:"Playfair Display",serif!important;
+  --secbg:#1d1a14!important;--secbd:#332e22!important;--secsh:0 1px 2px rgba(0,0,0,.35)!important;
+  --logofilter:grayscale(1) sepia(1) saturate(2.2) hue-rotate(5deg) brightness(1.05)!important;--ring:rgba(201,162,75,.22)!important}
+
+/* ---- 1) Latar body per-theme (asli #themes ~1328-1331) + font body per-theme ---- */
+html[data-theme=terang] body{background:linear-gradient(180deg,#eef0ff 0%,#ffffff 90%)!important}
+html[data-theme=creator] body{background:repeating-linear-gradient(-45deg,rgba(200,243,29,.06) 0 14px,transparent 14px 28px),#0a0a0a!important}
+html[data-theme=emas] body{background:radial-gradient(640px 300px at 50% -10%,rgba(201,162,75,.18),transparent 65%),#14120e!important}
+html[data-theme=terang] body,html[data-theme=creator] body,html[data-theme=emas] body{font-family:var(--ff-body)!important}
+
+/* ---- 2) Struktural: batalkan background #000 / kaca gelap redesign11/9 ---- */
+html[data-theme=terang] #r3hero,html[data-theme=creator] #r3hero,html[data-theme=emas] #r3hero{background:transparent!important}
+html[data-theme=terang] #r3bar,html[data-theme=creator] #r3bar,html[data-theme=emas] #r3bar{background:var(--card)!important}
+html[data-theme=terang] .r3-card,html[data-theme=creator] .r3-card,html[data-theme=emas] .r3-card{background:var(--card)!important}
+html[data-theme=terang] #r4ticker,html[data-theme=creator] #r4ticker,html[data-theme=emas] #r4ticker{background:var(--card)!important}
+html[data-theme=terang] #r4side,html[data-theme=creator] #r4side,html[data-theme=emas] #r4side{background:var(--card)!important}
+html[data-theme=terang] #r8-sheet,html[data-theme=creator] #r8-sheet,html[data-theme=emas] #r8-sheet{background:var(--card)!important;border-color:var(--ln)!important}
+html[data-theme=terang] #r8-sheet a:hover,html[data-theme=creator] #r8-sheet a:hover,html[data-theme=emas] #r8-sheet a:hover{background:var(--card2)!important}
+html[data-theme=terang] .dl-opt,html[data-theme=creator] .dl-opt,html[data-theme=emas] .dl-opt{background:var(--card)!important}
+html[data-theme=terang] #online,html[data-theme=creator] #online,html[data-theme=emas] #online{background:transparent!important}
+html[data-theme=terang] .w>header,html[data-theme=creator] .w>header,html[data-theme=emas] .w>header{background:var(--headbg)!important}
+html[data-theme=terang] #ngnav,html[data-theme=creator] #ngnav,html[data-theme=emas] #ngnav{background:var(--navbg)!important;border-bottom:1px solid var(--ln)!important}
+html[data-theme=terang] #buat,html[data-theme=creator] #buat,html[data-theme=emas] #buat{background:var(--secbg)!important}
+html[data-theme=terang] #qris-box,html[data-theme=creator] #qris-box,html[data-theme=emas] #qris-box{background:var(--secbg)!important}
+html[data-theme=terang] #qris-box .pc,html[data-theme=creator] #qris-box .pc,html[data-theme=emas] #qris-box .pc{background:var(--card2)!important}
+html[data-theme=terang] .clip,html[data-theme=creator] .clip,html[data-theme=emas] .clip{background:var(--card)!important}
+html[data-theme=terang] .steps,html[data-theme=creator] .steps,html[data-theme=emas] .steps{background:var(--secbg)!important;border-color:var(--ln)!important}
+html[data-theme=terang] .steps div,html[data-theme=creator] .steps div,html[data-theme=emas] .steps div{color:var(--mu)!important}
+html[data-theme=terang] .steps .n,html[data-theme=creator] .steps .n,html[data-theme=emas] .steps .n{color:var(--mu)!important;border-color:var(--ln)!important}
+html[data-theme=terang] .steps div.on .n,html[data-theme=creator] .steps div.on .n,html[data-theme=emas] .steps div.on .n{background:var(--onbg)!important;border-color:transparent!important;color:var(--btntxt)!important}
+html[data-theme=terang] #r4stepper a,html[data-theme=creator] #r4stepper a,html[data-theme=emas] #r4stepper a{background:var(--secbg)!important;border-color:var(--ln)!important}
+html[data-theme=terang] #r4stepper a .r4-num,html[data-theme=creator] #r4stepper a .r4-num,html[data-theme=emas] #r4stepper a .r4-num{background:var(--card2)!important;color:var(--mu)!important;border-color:var(--ln)!important}
+html[data-theme=terang] details,html[data-theme=creator] details,html[data-theme=emas] details{background:var(--chipbg)!important}
+html[data-theme=terang] #tags .chips code,html[data-theme=creator] #tags .chips code,html[data-theme=emas] #tags .chips code,
+html[data-theme=terang] #tagc code,html[data-theme=creator] #tagc code,html[data-theme=emas] #tagc code{background:var(--card2)!important;color:var(--mu)!important;border-color:var(--ln)!important}
+
+/* ---- 3) Teks: batalkan warna lavender/putih redesign9 yang tak terbaca di Terang ---- */
+html[data-theme=terang] h2,html[data-theme=creator] h2,html[data-theme=emas] h2{color:var(--mu)!important}
+html[data-theme=terang] .brand small,html[data-theme=creator] .brand small,html[data-theme=emas] .brand small{color:var(--mu)!important}
+html[data-theme=terang] #tokstat,html[data-theme=creator] #tokstat,html[data-theme=emas] #tokstat{color:var(--mu)!important;background:var(--card)!important;border-color:var(--ln)!important}
+html[data-theme=terang] #tokstat b,html[data-theme=creator] #tokstat b,html[data-theme=emas] #tokstat b{color:var(--ink)!important}
+html[data-theme=terang] button,html[data-theme=creator] button,html[data-theme=emas] button{color:var(--ink)!important}
+html[data-theme=terang] button:not(.big):not(.on),html[data-theme=creator] button:not(.big):not(.on),html[data-theme=emas] button:not(.big):not(.on){border-color:var(--ln)!important}
+html[data-theme=terang] .chips button,html[data-theme=creator] .chips button,html[data-theme=emas] .chips button{color:var(--ink)!important;border-color:var(--ln)!important}
+html[data-theme=terang] .chips button.on,html[data-theme=creator] .chips button.on,html[data-theme=emas] .chips button.on{color:var(--btntxt)!important;background:var(--onbg)!important;border-color:transparent!important;box-shadow:none!important}
+html[data-theme=terang] #findauto,html[data-theme=creator] #findauto,html[data-theme=emas] #findauto{color:var(--ink)!important;border-color:var(--ln)!important}
+html[data-theme=terang] #findauto:hover,html[data-theme=creator] #findauto:hover,html[data-theme=emas] #findauto:hover{background:var(--card2)!important}
+html[data-theme=terang] #ngnav a,html[data-theme=creator] #ngnav a,html[data-theme=emas] #ngnav a{color:var(--mu)!important}
+html[data-theme=terang] #ngnav a:hover,html[data-theme=creator] #ngnav a:hover,html[data-theme=emas] #ngnav a:hover{background:var(--card2)!important;color:var(--ink)!important}
+html[data-theme=terang] #ngnav a.active,html[data-theme=creator] #ngnav a.active,html[data-theme=emas] #ngnav a.active{color:var(--ink)!important;box-shadow:inset 0 -2px 0 var(--ac)!important}
+html[data-theme=terang] #clips .clip p,html[data-theme=creator] #clips .clip p,html[data-theme=emas] #clips .clip p,
+html[data-theme=terang] #clips .clip span,html[data-theme=creator] #clips .clip span,html[data-theme=emas] #clips .clip span{color:var(--mu)!important}
+html[data-theme=terang] #msg,html[data-theme=creator] #msg,html[data-theme=emas] #msg{color:var(--mu)!important}
+html[data-theme=terang] #pg #pgl,html[data-theme=creator] #pg #pgl,html[data-theme=emas] #pg #pgl{color:var(--mu)!important}
+html[data-theme=terang] #pg .pgb,html[data-theme=creator] #pg .pgb,html[data-theme=emas] #pg .pgb{background:var(--ln)!important}
+html[data-theme=terang] #qris-box .pc .pr,html[data-theme=creator] #qris-box .pc .pr,html[data-theme=emas] #qris-box .pc .pr{color:var(--ink)!important}
+html[data-theme=terang] #qris-box .pc small,html[data-theme=creator] #qris-box .pc small,html[data-theme=emas] #qris-box .pc small{color:var(--mu)!important}
+html[data-theme=terang] #qris-box .pc.best,html[data-theme=creator] #qris-box .pc.best,html[data-theme=emas] #qris-box .pc.best,
+html[data-theme=terang] #qris-box .pc.rec,html[data-theme=creator] #qris-box .pc.rec,html[data-theme=emas] #qris-box .pc.rec{border-color:var(--ac)!important;box-shadow:var(--btnsh)!important}
+html[data-theme=terang] #qris-box .pc button,html[data-theme=creator] #qris-box .pc button,html[data-theme=emas] #qris-box .pc button{background:var(--btngrad)!important;color:var(--btntxt)!important;border-color:transparent!important;box-shadow:var(--btnsh)!important}
+</style>
+
 <script id="redesign10js">
 (()=>{/* Redesign 10 (7 Des 2026): tambah tombol bahasa ID/EN ke sheet "Lainnya". */
 try{
