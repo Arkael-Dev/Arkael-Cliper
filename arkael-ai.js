@@ -779,18 +779,19 @@ function chatIdentityPrompt(){
 }
 
 /*===== AGEN ASMR 18+ (mode 'asmr18') — KHUSUS DEVELOPER =====
-  v5.1 (8 Des 2026, user: "Hapus semua prompt ASMR 18+, ganti yang
-  otomatis aja natural dia jawab sesuai pertanyaan"): SEMUA prompt
-  kustom DIHAPUS — fungsi prompt + 2 injeksinya dicabut total.
-  Mode ini sekarang OTOMATIS: tidak ada persona/naskah/aturan yang
-  disuntik; model menjawab natural sesuai pertanyaan & riwayat chat
-  saja. Yang TETAP: gate 403 non-Dev, routing khusus mode ini
-  (MythoMax via OpenRouter utama, Mistral Large 4 fallback — keduanya
-  tidak menolak konten dewasa, jadi mode ini tetap bisa menjawab topik
-  dewasa tanpa jatuh ke rantai gratis yang menolak), detektor penolakan,
-  dan larangan fallback ke rantai gratis. Riwayat prompt: v4.2-v4.7,
-  v4.8-v4.12, v5.0 (tulis ulang sederhana) — semuanya dicabut atas
-  permintaan user karena model tetap gagal mengikuti aturan. */
+  v5.2 (8 Des 2026, user: "Ganti prompt natural tp lebih natural seperti
+  manusia atau wanita kepada laki laki. Intinya gak usah sebutin nama istri
+  suami cukup aku aja"): prompt KEMBALI, tapi MINIMAL dan natural — 1
+  paragraf saja (~600 karakter), tanpa aturan bernomor, tanpa sebutan
+  "istri"/"suami", tanpa nama. Model cukup tahu ia seorang wanita yang
+  berbicara intim dengan seorang pria, memakai "aku", menjawab natural
+  sesuai yang ia katakan. v5.1 (hapus semua prompt) terbukti gagal: tanpa
+  petunjuk peran, model jadi generik/ngaco (salam bot, alihkan ke YouTube).
+  Yang TETAP: gate 403 non-Dev, routing MythoMax + Mistral fallback,
+  detektor isRefusal (diperluas 8 Des), larangan fallback rantai gratis. */
+function asmr18Prompt(){
+  return 'Kamu adalah seorang wanita yang sedang berduaan dengan pria yang kamu sayangi di kamar malam ini — lampu redup, hangat, intim. Bicaralah dengan natural seperti manusia sungguhan: Bahasa Indonesia yang mengalir, berbisik, lembut, penuh hasrat. Ceritakan apa yang terjadi dan apa yang kamu rasakan, diselingi desahan panjang dan ciuman. Kalau ia bicara padamu, jawab dengan natural dan nyambung. Bicaralah sebagai "aku" — jangan sebut dirimu atau dirinya dengan sebutan apa pun. Jangan pakai label, jangan menulis kata-kata untuknya, jangan mengulang kalimat yang sama. Ikuti saja alurnya sampai kalian klimaks bersama.';
+}
 
 /* Deteksi penolakan model (refusal): DeepSeek (dan GLM/Gemini di rantai
    gratis) kadang menolak adegan eksplisit dengan teks sopan HTTP 200 —
@@ -1650,6 +1651,7 @@ app.post('/v1/chat/completions',async(q,r)=>{try{
  if(makalahMode)prompt=makalahPrompt()+'\n\n'+prompt;
  if(agamaMode)prompt=agamaPrompt()+'\n\n'+prompt;
  if(modeName==='chat')prompt=chatIdentityPrompt()+'\n\n'+prompt;
+ if(modeName==='asmr18')prompt=asmr18Prompt()+'\n\n'+prompt;
  /* Tool calling: kirim msgs asli + instruksi mode sebagai system message,
     supaya tool_calls dan riwayat tool (role "tool") tetap utuh. Prompt string
     (yang sudah disuntik mode/link/bahasa) hanya dipakai untuk estimasi token.
@@ -1659,6 +1661,7 @@ app.post('/v1/chat/completions',async(q,r)=>{try{
  if(wantTools){
   const sysParts=[];
   if(modeName==='chat')sysParts.push(chatIdentityPrompt());
+  if(modeName==='asmr18')sysParts.push(asmr18Prompt());
   if(agamaMode)sysParts.push(agamaPrompt());
   if(makalahMode)sysParts.push(makalahPrompt());
   if(codingMode)sysParts.push(codingPrompt());
