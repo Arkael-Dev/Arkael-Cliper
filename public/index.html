@@ -513,7 +513,7 @@ po.onclick=()=>{const u=$("#url").value.trim();if(!u)return msg(T[c.lang].needur
  const job=lsGet("ac_job"),res=lsGet("ac_res"),rend=lsGet("ac_rend"),cc=lsGet("ac_cur");
  const fresh=j=>j&&j.ts&&Date.now()-j.ts<55*60*1000;
  const gone=c.lang==="en"?"Server restarted, the job was interrupted. Please start again.":"Server baru restart, proses terputus. Mulai lagi dari awal.";
- if(job&&fresh(job)){
+ if(job&&(fresh(job)||job.kind==="render")){
   if(job.kind==="analyze"){
    msg(T[c.lang].busy);$("#clips").innerHTML="";$("#lay").hidden=true;const t0=Date.now();
    try{let q;for(;;){await new Promise(s=>setTimeout(s,2000));try{q=await(await fetch("/api/job/"+job.id)).json()}catch(e){continue}
@@ -524,14 +524,16 @@ po.onclick=()=>{const u=$("#url").value.trim();if(!u)return msg(T[c.lang].needur
    catch(e){lsSet("ac_job",null);msg(e.message,1)}
   }else if(job.kind==="render"){
    const go=$("#go");if(cur==null&&cc){cur={start:cc.start,end:cc.end};url0=cc.url}
-   msg("");go.disabled=true;
+   let _st=null,_ok=false;try{_st=await(await fetch("/api/jobx/"+job.id)).json();_ok=true}catch(e){}
+   if(_ok&&_st&&(_st.status==="error"||_st.status==="cancelled")){lsSet("ac_job",null);msg(_st.error||(c.lang==="en"?"Render was interrupted. Press Render clip again.":"Render terputus. Tekan Render klip lagi."),1)}
+   else{const _lay=$("#lay");if(_lay)_lay.hidden=false;msg(c.lang==="en"?"Render still running — progress below.":"Render masih berjalan, progres di bawah.");go.disabled=true;
    try{const d=await track(job.id,e=>go.after(e));
     lsSet("ac_job",null);lsSet("ac_rend",{file:d.file,warn:d.warn||"",ts:Date.now()});pgDone();
     const t=T[c.lang],vid=$("#vid"),a=$("#dl2");vid.src=d.file;vid.hidden=false;vid.scrollIntoView({behavior:"smooth",block:"center"});a.href=d.file;a.setAttribute("download",d.file.split("/").pop());a.innerHTML='<svg class="lucide" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:16px;height:16px;vertical-align:-3px;margin-right:5px"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>'+' '+t.done;a.hidden=false;window.showCover&&showCover(d);
     msg((c.lang==="en"?"Render done! The video is below, download starts automatically.":"Render selesai! Video hasil ada di bawah, unduhan otomatis dimulai.")+(d.warn?" "+d.warn:""),!!d.warn,d.warn?"warn":"ok");
     setTimeout(()=>a.click(),400)}
    catch(e){lsSet("ac_job",null);msg(e.message,1)}
-   go.disabled=false;
+   go.disabled=false}
   }else if(job.kind==="preview"){
    if(cc){cur={start:cc.start,end:cc.end};url0=cc.url}
    pv.hidden=false;pvv.pause();pvv.hidden=true;pvv.removeAttribute("src");pvt.hidden=true;msg("");
@@ -1169,7 +1171,7 @@ fetch("/api/me",{cache:"no-store"}).then(r=>r.json()).then(m=>{if(!m.pay)return;
 const old=ui;ui=function(){old();if(br)br.title=en()?"Tap to refresh":"Ketuk untuk muat ulang";paintCov();if(!sec.hidden)draw();$$("#clips .cpost em").forEach(e=>{if(e.textContent===L.id.cp||e.textContent===L.en.cp)e.textContent=tx().cp});};
 addPost();paintCov();
 })();</script>
-<link rel="stylesheet" href="tata.css?v=4"><script src="bayar.js?v=16"></script><script src="contoh.js?v=7"></script><script id="freeaijs">(async()=>{try{const j=await fetch('/api/free-ai').then(r=>r.json());if(!j.on)return;const k=document.querySelector('#key');if(!k)return;const en=/^en/.test(document.documentElement.lang||navigator.language),FREE='ARKAEL-GRATIS',row=k.closest('.row')||k.parentNode,b=document.createElement('button');b.type='button';b.id='freeai';b.style.cssText='display:block;width:100%;margin:10px 0 0;padding:12px 14px;border-radius:12px;border:1px solid #a855f7;background:linear-gradient(90deg,#a855f733,#4f8cff33);color:inherit;font:inherit;font-weight:700;cursor:pointer';const on=()=>k.value.trim().toUpperCase()===FREE,sync=()=>{b.textContent=on()?(en?'Using Arkael AI (tap to use your own)':'Memakai Arkael AI (ketuk untuk pakai kunci sendiri)'):(en?'No API key? Use Arkael AI free':'Tidak punya api key? Pakai Arkael AI gratis');if(on())k.type='text'};b.onclick=()=>{if(on()){k.value=''}else{const g=document.querySelector('[data-v=arkael]');if(g)g.click();k.value=FREE;k.type='text'}k.dispatchEvent(new Event('input',{bubbles:true}));sync()};row.after(b);k.addEventListener('input',sync);sync();const n=document.createElement('div');n.style.cssText='font-size:12px;opacity:.7;margin:6px 0 0';const rp=(j.router&&j.router.gemini?['Gemini']:[]).concat(j.router&&j.router.pollinations?['Pollinations']:[]).concat(j.router&&j.router.openai?['OpenAI']:[]);n.textContent=en?'Arkael AI: auto router ('+rp.join(', ')+'), '+j.per+' uses per day per device.':'Arkael AI: router otomatis ('+rp.join(', ')+'), '+j.per+'x per hari per perangkat.';b.after(n)}catch(e){}})();</script>
+<script src="bayar.js?v=16"></script><script src="contoh.js?v=7"></script><script id="freeaijs">(async()=>{try{const j=await fetch('/api/free-ai').then(r=>r.json());if(!j.on)return;const k=document.querySelector('#key');if(!k)return;const en=/^en/.test(document.documentElement.lang||navigator.language),FREE='ARKAEL-GRATIS',row=k.closest('.row')||k.parentNode,b=document.createElement('button');b.type='button';b.id='freeai';b.style.cssText='display:block;width:100%;margin:10px 0 0;padding:12px 14px;border-radius:12px;border:1px solid #a855f7;background:linear-gradient(90deg,#a855f733,#4f8cff33);color:inherit;font:inherit;font-weight:700;cursor:pointer';const on=()=>k.value.trim().toUpperCase()===FREE,sync=()=>{b.textContent=on()?(en?'Using Arkael AI (tap to use your own)':'Memakai Arkael AI (ketuk untuk pakai kunci sendiri)'):(en?'No API key? Use Arkael AI free':'Tidak punya api key? Pakai Arkael AI gratis');if(on())k.type='text'};b.onclick=()=>{if(on()){k.value=''}else{const g=document.querySelector('[data-v=arkael]');if(g)g.click();k.value=FREE;k.type='text'}k.dispatchEvent(new Event('input',{bubbles:true}));sync()};row.after(b);k.addEventListener('input',sync);sync();const n=document.createElement('div');n.style.cssText='font-size:12px;opacity:.7;margin:6px 0 0';const rp=(j.router&&j.router.gemini?['Gemini']:[]).concat(j.router&&j.router.pollinations?['Pollinations']:[]).concat(j.router&&j.router.openai?['OpenAI']:[]);n.textContent=en?'Arkael AI: auto router ('+rp.join(', ')+'), '+j.per+' uses per day per device.':'Arkael AI: router otomatis ('+rp.join(', ')+'), '+j.per+'x per hari per perangkat.';b.after(n)}catch(e){}})();</script>
 <script id="prokeyjs">(async()=>{try{const j=await fetch('/api/me/pro-key').then(r=>r.json());if(!j.apiKey)return;let b=null;for(let i=0;i<30&&!b;i++){b=document.querySelector('#freeai');if(!b)await new Promise(r=>setTimeout(r,100))}if(!b)return;const d=document.createElement('div');d.id='prokey';d.style.cssText='margin:10px 0 0;padding:12px 14px;border-radius:12px;border:1px solid #22c55e;background:#22c55e14';const exp=j.exp?new Date(j.exp).toLocaleDateString('id-ID',{day:'2-digit',month:'short',year:'numeric'}):'-';const lim=j.limit?('Dipakai '+(j.used||0)+'/'+j.limit):('Dipakai '+(j.used||0));d.innerHTML='<div style="font-weight:700"><svg class="lucide" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:16px;height:16px;vertical-align:-3px;margin-right:5px"><circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6"/><path d="m15.5 7.5 3 3L22 7l-3-3"/></svg> Akses Pro: '+j.plan+' • aktif sampai '+exp+' • '+lim+'</div><div style="display:flex;gap:8px;margin-top:8px"><input readonly value="'+j.apiKey+'" style="flex:1;min-width:0;padding:10px;border-radius:8px;border:1px solid var(--ln,#292c52);background:#12132a;color:#fff;font:inherit;font-size:12px"><button type="button" style="padding:10px 14px;border-radius:8px;border:1px solid #22c55e;background:#22c55e;color:#04120a;font-weight:700;cursor:pointer">Salin</button></div><div style="font-size:12px;opacity:.7;margin-top:6px">Tempel key ini di Custom AI (Base URL sudah terisi) atau di OpenCode/Cursor, Base URL https://arkaelcliper.us.ci/v1, model arkael-ai. Jangan bagikan key ini.</div>';const btn=d.querySelector('button'),inp=d.querySelector('input');btn.onclick=async()=>{try{await navigator.clipboard.writeText(inp.value);btn.innerHTML='<svg class="lucide" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="width:14px;height:14px;vertical-align:-3px;margin-right:5px"><path d="M20 6 9 17l-5-5"/></svg>Tersalin';setTimeout(()=>btn.textContent='Salin',1500)}catch(e){inp.select();document.execCommand('copy');btn.innerHTML='<svg class="lucide" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="width:14px;height:14px;vertical-align:-3px;margin-right:5px"><path d="M20 6 9 17l-5-5"/></svg>Tersalin'}};b.after(d)}catch(e){}})();</script>
 <script id="ngjs">
 (()=>{ /* Neon Glass: nav, status token, highlight paket 7 hari */
@@ -3790,4 +3792,377 @@ try{
 }catch(e){/* restruktur gagal: halaman tetap tampil seperti semula */}
 })();</script>
 
+<style id="redesign8">
+/* ===== Redesign 8 (7 Des 2026): Linear + Vercel + Raycast =====
+   Lapisan aditif. Hanya override CSS + rearrange (redesign8js).
+   Tidak menghapus ID, handler, atau logika. Menang lewat urutan (paling akhir).
+   Token: charcoal #0A0A0B, satu aksen violet Arkael #8B5CF6, Inter, radius 10/8px. */
+
+/* ---- 1) Token desain baru: basis default (macos) + :root ---- */
+:root{
+  --bg:#0A0A0B;--p:#131316;--ink:#FAFAFA;--mu:#A1A1AA;--ln:#232326;
+  --ac:#8B5CF6;--ac2:#7C3AED;--hot:#8B5CF6;--card:#131316;--card2:#18181B;
+  --cam:#8B5CF6;--game:#22C55E;--ok:#22C55E;--warn:#F59E0B;--err:#EF4444;
+  --r8-bd:#232326;--r8-bd2:#2E2E33;--r8-tx:#FAFAFA;--r8-mu:#A1A1AA;--r8-fa:#71717A;
+  --r8-ac:#8B5CF6;--r8-ach:#7C3AED;--r8-acs:rgba(139,92,246,.12);
+  --r8-ok:#22C55E;--r8-warn:#F59E0B;--r8-err:#EF4444;
+}
+html[data-theme=macos]{
+  --bg:#0A0A0B;--p:#131316;--card:#131316;--card2:#18181B;
+  --ink:#FAFAFA;--mu:#A1A1AA;--ln:#232326;
+  --ac:#8B5CF6;--ac2:#7C3AED;--hot:#8B5CF6;
+  --cam:#8B5CF6;--game:#22C55E;--ok:#22C55E;--warn:#F59E0A;--err:#EF4444;
+  --ng-bg:#0A0A0B;--ng-ac:#8B5CF6;--ng-cy:#7C3AED;--ng-ink:#FAFAFA;
+  --ng-mu:rgba(250,250,250,.62);--ng-ln:#232326;
+  --h1a:#8B5CF6;--inputbg:#18181B;--chipbg:#18181B;
+  --headbg:#0A0A0B;--navbg:#0A0A0B;
+  --onring:rgba(139,92,246,.35);--glowbtn:transparent;--btntxt:#fff;
+  --rad:10px;--brad:8px;--btnsh:none;--btngrad:#8B5CF6;--onbg:#8B5CF6;
+  --bfont:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;
+  --hfont:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;
+  --ff-body:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;
+  --ff-head:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;
+  --secbg:#131316;--secbd:#232326;--secsh:0 1px 2px rgba(0,0,0,.4);
+  --logofilter:none;--ring:rgba(139,92,246,.25);
+}
+/* Tema lain tetap berfungsi, tapi aksen utama diseragamkan ke violet Arkael */
+html[data-theme=neon],html[data-theme=terang],html[data-theme=creator],html[data-theme=emas]{
+  --ac:#8B5CF6;--ac2:#7C3AED;--hot:#8B5CF6;--ng-ac:#8B5CF6;--ng-cy:#7C3AED;
+  --h1a:#8B5CF6;--btngrad:#8B5CF6;--onbg:#8B5CF6;--btnsh:none;--glowbtn:transparent;
+}
+
+/* ---- 2) Matikan animasi dekoratif (definisi ulang keyframe jadi diam) ---- */
+@keyframes spin{to{transform:none}}
+@keyframes flow{to{background-position:0 0}}
+@keyframes flow2{to{background-position:0 0}}
+@keyframes drift{to{transform:translate(0,0)}}
+@keyframes bob{to{transform:translateY(0)}}
+@keyframes r3-float{to{transform:translateY(0)}}
+@keyframes r3-tw{to{opacity:1}}
+@keyframes r5-float{to{transform:translateY(0)}}
+@keyframes r5-minibob{to{transform:translateY(0)}}
+@keyframes r5-ring{to{box-shadow:0 0 0 0 transparent}}
+@keyframes r5blink{to{opacity:1}}
+@keyframes r2-pulse{to{box-shadow:0 0 0 0 transparent}}
+@keyframes r4tick{to{opacity:1}}
+@keyframes rise{to{transform:translateY(0);opacity:1}}
+@keyframes flash{to{opacity:1}}
+@keyframes pgmove{to{background-position:0 0}}
+/* Tanpa glassmorphism & tanpa glow pada kartu/nav */
+#ngnav,.w>header,section,.empty,.clip{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+
+/* ---- 3) Base: font, latar, lebar konten ---- */
+html[data-theme] body{font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif!important}
+body{background:#0A0A0B!important;color:#FAFAFA}
+.w{max-width:1080px!important;background:none!important}
+/* Judul: teks datar, tanpa gradient */
+h1{background:none!important;-webkit-background-clip:initial!important;background-clip:initial!important;
+  -webkit-text-fill-color:#FAFAFA!important;color:#FAFAFA!important;
+  font-family:Inter,system-ui,sans-serif!important;font-size:20px!important;font-weight:700!important;
+  letter-spacing:-.02em!important;text-transform:none!important;font-style:normal!important}
+h2{color:#A1A1AA!important;font-size:15px!important;font-weight:600!important;letter-spacing:-.01em!important}
+section,.empty{background:#131316!important;border:1px solid #232326!important;border-radius:10px!important;
+  box-shadow:0 1px 2px rgba(0,0,0,.4)!important;padding:20px!important;margin-bottom:16px!important}
+.clip{background:#131316!important;border:1px solid #232326!important;border-radius:10px!important;box-shadow:none!important}
+
+/* ---- 4) Tombol, input, chip ---- */
+button{background:#18181B;border:1px solid #232326;color:#FAFAFA;border-radius:8px}
+button:hover{border-color:#2E2E33}
+button.on{background:#8B5CF6!important;border-color:#8B5CF6!important;color:#fff!important;box-shadow:none!important}
+.big,#find,#go{background:#8B5CF6!important;border-color:#8B5CF6!important;color:#fff!important;
+  border-radius:8px!important;box-shadow:none!important;height:48px;font-size:14px;font-weight:600}
+.big:hover,#find:hover,#go:hover{background:#7C3AED!important}
+#lo,#po{background:#8B5CF6!important;border-color:#8B5CF6!important;color:#fff!important;box-shadow:none!important}
+input,select,#msel{background:#18181B!important;color:#FAFAFA!important;border:1px solid #232326!important;border-radius:8px!important}
+input:focus,select:focus{border-color:#8B5CF6!important;box-shadow:0 0 0 3px rgba(139,92,246,.12)!important;outline:none}
+input::placeholder{color:#71717A}
+.chips button{border-radius:999px!important;padding:7px 13px!important;font-size:13px;font-weight:500;color:#A1A1AA}
+.chips button.on{color:#fff!important;border-color:#8B5CF6!important;background:rgba(139,92,246,.12)!important;box-shadow:none!important}
+
+/* ---- 5) Header ringkas + logo ---- */
+.w>header{background:none!important;border:0!important;border-radius:0!important;box-shadow:none!important;
+  padding:2px 0 0!important;margin-bottom:8px!important;gap:12px}
+.w>header h1{display:inline-flex;align-items:center;gap:10px}
+.w>header h1::before{content:"";flex:none;width:32px;height:32px;border-radius:8px;
+  background:url(logo.jpg) center/cover no-repeat #18181B}
+#tokstat{border:1px solid #232326!important;border-radius:999px!important;padding:6px 11px!important;
+  font-size:12.5px!important;font-weight:500!important;color:#A1A1AA!important;background:none!important}
+#tokstat b{color:#FAFAFA}
+#online{color:#22C55E!important}
+#mac-clock{color:#71717A!important;font-size:12.5px!important}
+
+/* ---- 6) SATU navigasi: #ngnav jadi top nav; sembunyikan nav ganda ---- */
+#r4side,#r4backdrop,#r5topnav,#mac-dock,#pv-gear,#pv-gear-panel,#navburger,.r4-minibrand{display:none!important}
+html[data-theme=macos] .w{margin-bottom:0!important}
+html[data-theme=macos] #chatfab{bottom:20px!important}
+#ngnav{position:sticky!important;top:0!important;z-index:60!important;
+  display:flex!important;align-items:center!important;gap:4px!important;
+  background:#0A0A0B!important;border:0!important;border-bottom:1px solid #232326!important;
+  border-radius:0!important;box-shadow:none!important;backdrop-filter:none!important;
+  margin:0 -14px 16px!important;padding:0 14px!important;height:56px!important;overflow-x:auto!important}
+#ngnav a{color:#A1A1AA!important;font-size:14px!important;font-weight:500!important;
+  padding:6px 10px!important;border-radius:6px!important;text-decoration:none!important;
+  background:none!important;border:0!important;box-shadow:none!important;white-space:nowrap}
+#ngnav a:hover{color:#FAFAFA!important;background:#18181B!important}
+#ngnav a.active{color:#FAFAFA!important;box-shadow:inset 0 -2px 0 #8B5CF6!important;border-radius:6px 6px 0 0!important}
+#ngnav a.cta{margin-left:auto!important;background:#8B5CF6!important;color:#fff!important;
+  padding:8px 14px!important;border-radius:8px!important;font-weight:600!important;box-shadow:none!important}
+#ngnav a.cta:hover{background:#7C3AED!important;color:#fff!important}
+
+/* ---- 7) Step indicator ringkas ---- */
+.steps{border:1px solid #232326!important;border-radius:10px!important;overflow:hidden!important;
+  background:#131316!important;box-shadow:none!important}
+.steps div{background:none!important;color:#71717A!important;font-size:13px!important;font-weight:500!important;
+  border-right:1px solid #232326!important}
+.steps div:last-child{border-right:0!important}
+.steps .n{border:1px solid #2E2E33!important;background:none!important;color:#A1A1AA!important}
+.steps div.ok{color:#A1A1AA!important}
+.steps div.ok .n{background:#22C55E!important;border-color:#22C55E!important;color:#04160A!important}
+.steps div.on{color:#FAFAFA!important;background:none!important}
+.steps div.on .n{background:#8B5CF6!important;border-color:#8B5CF6!important;color:#fff!important}
+#r4stepper a{background:#131316!important;border:1px solid #232326!important;border-radius:10px!important;box-shadow:none!important}
+#r4stepper a .r4-num{background:#18181B!important;border:1px solid #2E2E33!important;color:#A1A1AA!important}
+
+/* ---- 8) Composer Buat Klip: URL besar, tombol berdampingan ---- */
+#buat{padding:24px!important}
+#url{height:52px!important;font-size:15px!important;padding:11px 14px!important}
+#find,#findauto{display:inline-block!important;vertical-align:top!important;width:calc(50% - 5px)!important;margin-top:0!important}
+#findauto{margin-left:8px!important;background:transparent!important;border:1px solid #232326!important;color:#FAFAFA!important;box-shadow:none!important}
+#findauto:hover{border-color:#2E2E33!important;background:#18181B!important}
+#msg{font-size:13px;color:#71717A}
+#q,#mt,#cnt{height:44px}
+
+/* Hasil klip: kartu bersih */
+#clips .clip{padding:16px!important}
+#clips .clip h3,#clips .clip b{font-size:15px;font-weight:600;letter-spacing:-.01em}
+#clips .clip p{color:#A1A1AA;font-size:13.5px}
+#clips .clip span{color:#71717A;font-size:12.5px}
+
+/* Progress: bar tipis aksen, tanpa pola bergerak */
+#pg{padding:16px 20px!important}
+#pg .pgb{height:6px!important;background:#26262B!important;border-radius:999px!important}
+#pg .pgb i,#pgf{background:#8B5CF6!important;border-radius:999px!important}
+#pg #pgl{font-family:"JetBrains Mono",ui-monospace,monospace!important;font-size:11.5px!important;color:#71717A!important}
+#pgx{color:#EF4444!important;font-size:13px!important;font-weight:600!important}
+#pg .pgt b{font-size:14px;font-weight:600}
+#pg .pgt em{color:#71717A;font-style:normal}
+
+/* Hashtag */
+#tags .chips code,#tagc code{font-family:"JetBrains Mono",monospace;font-size:12px;color:#A1A1AA;
+  background:#18181B;border:1px solid #232326;border-radius:6px;padding:5px 9px}
+
+/* ---- 9) Harga: grid pricing SaaS ---- */
+#qris-box{padding:20px!important;background:#131316!important;border:1px solid #232326!important;border-radius:10px!important}
+#qris-box .qh{font-size:15px!important;font-weight:600!important;letter-spacing:-.01em!important;margin:0 0 4px!important}
+#qris-box .qs{font-size:13px!important;color:#A1A1AA!important;margin:0 0 16px!important}
+#qris-box .pk{display:grid!important;grid-template-columns:repeat(4,1fr)!important;gap:12px!important;margin:16px 0!important}
+#qris-box .pc{display:flex!important;flex-direction:column!important;gap:4px!important;align-items:stretch!important;
+  text-align:left!important;padding:20px!important;border:1px solid #232326!important;border-radius:10px!important;
+  background:#131316!important;box-shadow:none!important;position:relative}
+#qris-box .pc b{font-size:14px!important;font-weight:600!important}
+#qris-box .pc .pr{font-size:26px!important;font-weight:700!important;letter-spacing:-.02em!important;color:#FAFAFA!important;margin:8px 0 2px!important}
+#qris-box .pc small{font-size:12.5px!important;color:#71717A!important}
+#qris-box .pc.best,#qris-box .pc.rec{border-color:#8B5CF6!important;box-shadow:none!important}
+#qris-box .pc.rec::before{content:"Paling populer"!important;position:absolute!important;top:-11px!important;left:16px!important;
+  transform:none!important;padding:3px 9px!important;border-radius:999px!important;
+  background:#8B5CF6!important;color:#fff!important;font-size:11px!important;font-weight:700!important;
+  letter-spacing:.02em!important;box-shadow:none!important}
+#qris-box .pc .by,#qris-box .pc button{background:#8B5CF6!important;color:#fff!important;border:0!important;
+  border-radius:8px!important;font-weight:600!important;box-shadow:none!important}
+#qris-box .ct{font-size:13px!important;color:#A1A1AA!important;text-align:center!important}
+#qris-box .qerr{border:1px solid rgba(239,68,68,.4)!important;background:rgba(239,68,68,.08)!important;
+  color:#FCA5A5!important;border-radius:10px!important}
+
+/* Kartu Token Saya (dibangun bayar.js di atas #qris-box) */
+#qris-box .tok{border:1px solid #232326!important;border-radius:10px!important;background:#131316!important;
+  padding:16px 20px!important;box-shadow:none!important}
+
+/* ---- 10) Contoh: galeri grid 16:9 ---- */
+#contoh-box{margin:0 0 16px!important;text-align:left!important}
+#contoh-box .cb{border:1px solid #232326!important;background:transparent!important;color:#FAFAFA!important;
+  border-radius:8px!important;box-shadow:none!important;font-size:14px!important;font-weight:600!important}
+#contoh-box .cb[aria-expanded=true]{border-color:#8B5CF6!important;box-shadow:none!important}
+#contoh-box .cp{margin-top:12px!important;padding:16px!important;border:1px solid #232326!important;
+  border-radius:10px!important;background:#131316!important;overflow:visible!important;text-align:left!important}
+#contoh-box .cp p{color:#A1A1AA!important;font-size:13.5px!important;margin:0 0 14px!important}
+#contoh-box .cs{display:grid!important;grid-template-columns:repeat(3,1fr)!important;gap:16px!important;
+  overflow:visible!important;scroll-snap-type:none!important}
+#contoh-box .ci{flex:none!important;display:block!important;scroll-snap-align:none!important}
+#contoh-box .ci video{width:100%!important;aspect-ratio:16/9!important;object-fit:cover!important;
+  object-position:center 30%!important;border-radius:8px!important}
+#contoh-box .cd{display:none!important}
+
+/* ---- 11) FAQ, Tentang, Aplikasi, Donasi, Footer ---- */
+#faq-box details{background:none!important;border:0!important;border-bottom:1px solid #232326!important;
+  border-radius:0!important;box-shadow:none!important;padding:0!important}
+#faq-box details summary{padding:16px 2px!important;font-size:15px!important;font-weight:600!important}
+#faq-box details p{color:#A1A1AA!important;font-size:14px!important;max-width:720px}
+#tentang{max-width:720px}
+#tentang p{color:#A1A1AA;font-size:14px}
+#unduh .app-card,#donasi-box{border:1px solid #232326!important;border-radius:10px!important;box-shadow:none!important}
+#donasi-box{max-width:560px!important;margin:0 auto!important;text-align:center}
+#sosmed{background:#131316!important;border:1px solid #232326!important;border-radius:10px!important;box-shadow:none!important}
+#sosmed .sm-links a{border:1px solid #232326!important;border-radius:999px!important;background:none!important;color:#A1A1AA!important}
+#sosmed .sm-links a:hover{color:#FAFAFA!important;border-color:#2E2E33!important}
+#sosmed .sm-copy{color:#71717A!important}
+
+/* ---- 12) Accordion pengaturan (r4/r6) + layout + chat ---- */
+details.r4-acc,details.r6-acc,#r4aiacc,#r6layacc,#r6qacc,#r6trimacc{border:1px solid #232326!important;
+  border-radius:10px!important;background:#131316!important;box-shadow:none!important}
+details.r4-acc summary,details.r6-acc summary{font-size:14.5px!important;font-weight:600!important;padding:16px 20px!important}
+#pod,#fx,#trim{border:0!important;box-shadow:none!important;background:none!important}
+#chatfab{width:52px!important;height:52px!important;border-radius:50%!important;background:#8B5CF6!important;
+  color:#fff!important;box-shadow:0 4px 16px rgba(0,0,0,.5)!important;bottom:20px!important;right:20px!important}
+#chatfab:hover{background:#7C3AED!important}
+#chatmenu{background:#131316!important;border:1px solid #232326!important;border-radius:10px!important;box-shadow:none!important}
+#r4sticky-go{background:#8B5CF6!important;color:#fff!important;box-shadow:none!important;border-radius:8px!important}
+.r5-blink,.r5-robwrap{animation:none!important}
+#r5robot{box-shadow:none!important}
+#r5robot .r5-robimg{box-shadow:none!important}
+
+/* ---- 13) Bottom navigation HP (dibangun redesign8js) ---- */
+#r8-bottomnav{display:none}
+#r8-sheet{display:none}
+@media (max-width:720px){
+  .w{padding:12px 12px 48px!important}
+  section,.empty{padding:16px!important}
+  .w>header{flex-wrap:wrap}
+  #ngnav{height:52px!important;margin:0 -12px 12px!important;padding:0 12px!important}
+  #ngnav a:not(.cta){display:none!important}
+  #ngnav a.cta{padding:7px 12px!important;font-size:13px!important}
+  #mac-clock{display:none!important}
+  #tokstat{font-size:12px!important;padding:5px 9px!important}
+  #buat{padding:16px!important}
+  #find,#findauto{width:100%!important;margin-left:0!important;height:48px!important}
+  #findauto{margin-top:8px!important}
+  #qris-box .pk{grid-template-columns:1fr!important}
+  #contoh-box .cs{grid-template-columns:1fr!important}
+  #chatfab{bottom:86px!important;right:12px!important}
+  #chatmenu{bottom:150px!important;right:12px!important;width:calc(100vw - 24px)!important}
+  /* Bottom nav: 5 item, ikon SVG + label */
+  #r8-bottomnav{display:flex!important;position:fixed!important;left:0!important;right:0!important;bottom:0!important;
+    z-index:80!important;background:#101012!important;border-top:1px solid #232326!important;
+    padding:6px 4px calc(6px + env(safe-area-inset-bottom,0px))!important}
+  #r8-bottomnav a,#r8-bottomnav button{flex:1!important;display:flex!important;flex-direction:column!important;
+    align-items:center!important;gap:3px!important;padding:6px 0!important;font-size:11px!important;font-weight:500!important;
+    color:#71717A!important;text-decoration:none!important;border:0!important;border-radius:8px!important;background:none!important}
+  #r8-bottomnav a.active,#r8-bottomnav button.active{color:#8B5CF6!important}
+  #r8-bottomnav svg{width:20px!important;height:20px!important}
+  /* Sheet "Lainnya" */
+  #r8-sheet{display:none;position:fixed!important;left:12px!important;right:12px!important;
+    bottom:calc(64px + env(safe-area-inset-bottom,0px))!important;z-index:85!important;
+    background:#131316!important;border:1px solid #232326!important;border-radius:10px!important;
+    box-shadow:0 8px 24px rgba(0,0,0,.5)!important;padding:8px!important}
+  #r8-sheet.open{display:block!important}
+  #r8-sheet a{display:flex!important;align-items:center!important;gap:10px!important;
+    padding:12px!important;font-size:14px!important;font-weight:500!important;color:#FAFAFA!important;
+    text-decoration:none!important;border-radius:8px!important}
+  #r8-sheet a:hover{background:#18181B!important}
+  #r8-sheet a svg{color:#A1A1AA!important}
+  body{padding-bottom:0!important}
+}
+@media (min-width:721px) and (max-width:1024px){
+  #qris-box .pk{grid-template-columns:repeat(2,1fr)!important}
+  #contoh-box .cs{grid-template-columns:repeat(2,1fr)!important}
+}
+/* Hapus latar bergaris/blob dekoratif di .w */
+.w{background-image:none!important}
+
+</style>
+<script id="redesign8js">
+(()=>{/* Redesign 8 (7 Des 2026): rearrange ringan — pindah #contoh-box ke galeri,
+   kembalikan chip bahasa ke header, bangun bottom nav HP.
+   Hanya rearrange + tambah elemen; tidak mengubah handler/logika. Semua dibungkus try/catch. */
+try{
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+const isID=(typeof c!=='undefined'&&(c.lang||'id'))!=='en';
+
+/* 1) Kembalikan chip bahasa (ID/EN) ke header — #r4side disembunyikan CSS,
+   padahal redesign4 memindahkan chip bahasa ke footer #r4side. */
+try{
+  const lang=$('.chips[data-k="lang"]'),header=$('.w>header');
+  if(lang&&header&&lang.parentElement!==header){
+    const h1=header.querySelector('h1');
+    if(h1&&h1.nextSibling)header.insertBefore(lang,h1.nextSibling);
+    else header.appendChild(lang);
+  }
+}catch(e){}
+
+/* 2) #contoh-box jadi galeri sendiri di bawah Harga (#qris-box).
+   Contoh.js menempelkannya di header; redesign6/7 sudah memindahkannya,
+   tapi posisi akhirnya tidak pasti — tetapkan di sini (idempotent). */
+let tries=0;
+const moveBox=()=>{
+  try{
+    const box=$('#contoh-box'),q=$('#qris-box');
+    if(!box||!q){if(++tries<10)setTimeout(moveBox,600);return;}
+    q.after(box);
+    /* Buka panel galeri (tanpa autoplay suara: tahan play() sesaat). */
+    const cp=box.querySelector('.cp'),cb=box.querySelector('.cb');
+    if(cp&&cb&&cp.hidden){
+      let orig=null;
+      try{
+        orig=HTMLMediaElement.prototype.play;
+        HTMLMediaElement.prototype.play=function(){return Promise.resolve();};
+        cb.click();
+      }catch(e){}
+      finally{try{if(orig)HTMLMediaElement.prototype.play=orig;}catch(e){}}
+      setTimeout(()=>{box.querySelectorAll('video').forEach(v=>{try{v.pause();}catch(e){}});},200);
+    }
+  }catch(e){}
+};
+moveBox();
+
+/* 3) Bottom navigation HP: Buat · Harga · Contoh · FAQ · Lainnya.
+   Hanya tampil <=720px (diatur CSS). "Lainnya" = sheet berisi Aplikasi,
+   Pengaturan, Tentang, Donasi, Chat AI. */
+try{
+  if(!document.getElementById('r8-bottomnav')){
+    const L=isID
+      ?{buat:'Buat',harga:'Harga',contoh:'Contoh',faq:'FAQ',lain:'Lainnya',app:'Aplikasi',set:'Pengaturan',tentang:'Tentang',donasi:'Donasi',chat:'Chat AI'}
+      :{buat:'Create',harga:'Pricing',contoh:'Examples',faq:'FAQ',lain:'More',app:'Apps',set:'Settings',tentang:'About',donasi:'Donate',chat:'AI Chat'};
+    const svg=i=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+i+'</svg>';
+    const nav=document.createElement('nav');
+    nav.id='r8-bottomnav';nav.setAttribute('aria-label',isID?'Navigasi bawah':'Bottom navigation');
+    nav.innerHTML=
+      '<a href="#buat" data-r8="buat">'+svg('<circle cx="12" cy="12" r="9"/><path d="M10 8.5v7l6-3.5z" fill="currentColor" stroke="none"/>')+'<span>'+L.buat+'</span></a>'
+      +'<a href="#qris-box" data-r8="harga">'+svg('<path d="M20.59 13.41 11 3.83A2 2 0 0 0 9.59 3.24H4a1 1 0 0 0-1 1v5.59a2 2 0 0 0 .59 1.41l9.58 9.59a2 2 0 0 0 2.83 0l4.59-4.59a2 2 0 0 0 0-2.83z"/><circle cx="7.5" cy="7.5" r="1" fill="currentColor" stroke="none"/>')+'<span>'+L.harga+'</span></a>'
+      +'<a href="#contoh-box" data-r8="contoh">'+svg('<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m10 9 5 3-5 3z" fill="currentColor" stroke="none"/>')+'<span>'+L.contoh+'</span></a>'
+      +'<a href="#faq-box" data-r8="faq">'+svg('<circle cx="12" cy="12" r="9"/><path d="M9.1 9a3 3 0 0 1 5.82 1c0 2-3 3-3 3M12 17h.01"/>')+'<span>'+L.faq+'</span></a>'
+      +'<button type="button" data-r8="lain" aria-expanded="false">'+svg('<circle cx="5" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.6" fill="currentColor" stroke="none"/>')+'<span>'+L.lain+'</span></button>';
+    const sheet=document.createElement('div');
+    sheet.id='r8-sheet';
+    sheet.innerHTML=
+      '<a href="#unduh">'+svg('<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/>')+'<span>'+L.app+'</span></a>'
+      +'<a href="#setelan">'+svg('<line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/>')+'<span>'+L.set+'</span></a>'
+      +'<a href="#tentang">'+svg('<circle cx="12" cy="12" r="9"/><path d="M12 16v-4M12 8h.01"/>')+'<span>'+L.tentang+'</span></a>'
+      +'<a href="#donasi-box">'+svg('<path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/>')+'<span>'+L.donasi+'</span></a>'
+      +'<a href="#" data-r8chat>'+svg('<path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/>')+'<span>'+L.chat+'</span></a>';
+    document.body.appendChild(nav);
+    document.body.appendChild(sheet);
+    const lainBtn=nav.querySelector('[data-r8="lain"]');
+    const closeSheet=()=>{sheet.classList.remove('open');lainBtn.setAttribute('aria-expanded','false');};
+    lainBtn.addEventListener('click',()=>{const open=sheet.classList.toggle('open');lainBtn.setAttribute('aria-expanded',open?'true':'false');});
+    sheet.querySelectorAll('a').forEach(a=>a.addEventListener('click',closeSheet));
+    const chatLink=sheet.querySelector('[data-r8chat]');
+    chatLink.addEventListener('click',e=>{
+      e.preventDefault();closeSheet();
+      const t=document.querySelector('[data-chat-open]');
+      if(t){t.click();return;}
+      try{if(typeof openChat==='function')openChat();}catch(err){}
+    });
+    nav.querySelectorAll('a').forEach(a=>a.addEventListener('click',()=>{
+      nav.querySelectorAll('a,button').forEach(x=>x.classList.remove('active'));
+      a.classList.add('active');
+    }));
+    document.addEventListener('click',e=>{
+      if(sheet.classList.contains('open')&&!sheet.contains(e.target)&&!lainBtn.contains(e.target))closeSheet();
+    });
+    document.addEventListener('keydown',e=>{if(e.key==='Escape')closeSheet();});
+  }
+}catch(e){}
+}catch(e){/* redesign8 gagal: halaman tetap tampil seperti semula */}
+})();
+
+</script>
 </body></html>
