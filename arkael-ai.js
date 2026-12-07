@@ -811,6 +811,12 @@ function isRefusal(t){
   if(/(aku|saya) tidak (bisa|dapat)/.test(s)&&/(seksual|eksplisit|erotis|roleplay)/.test(s))return true;
   if(/can ?not continue (this )?(conversation|roleplay)|can't continue (this )?(conversation|roleplay)/.test(s))return true;
   if(/(i can't|i cannot|i'?m not able to|i am not able to|i'?m unable to|i am unable to)/.test(s)&&/(erotic|sexual|explicit) content/.test(s))return true;
+  // 8 Des 2026: dua penolakan Mistral lolos (user tempel di chat) — detektor
+  // tidak menangkapnya, jadi penolakan sampai ke user sebagai jawaban:
+  if(/tidak (bisa|dapat) berperan sebagai/.test(s))return true; // "saya tidak bisa berperan sebagai pasangan romantis"
+  if(/membuat konten asmr/.test(s))return true; // "membuat konten ASMR seperti itu"
+  if(/tidak disarankan/.test(s)&&/merugikan pengguna/.test(s))return true; // "tidak disarankan untuk dikirim... dapat merugikan pengguna lain"
+  if(/tidak disarankan untuk dikirim/.test(s))return true;
   return false;
 }
 /* Panggilan khusus ASMR 18+ (Dev): MythoMax via OpenRouter dulu
