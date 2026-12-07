@@ -848,15 +848,16 @@ function isRefusal(t){
 async function asmr18Atmo(prompt,msgs,maxTok,timeoutMs,tools,toolChoice){
   const miId=atmoModelFor('mistral-large-4');
   const orKey=openrouterKey();
+  let mmWhy='';
   if(orKey){
     try{
       const o=await aiOAFull('https://openrouter.ai/api/v1',orKey,'gryphe/mythomax-l2-13b',prompt,msgs,maxTok,timeoutMs,tools,toolChoice);
       if(!isRefusal(o.text))return{model:'mythomax',atmoId:'gryphe/mythomax-l2-13b',text:o.text,usage:o.usage,toolCalls:o.toolCalls||null};
-      console.log('[asmr18] mythomax menolak adegan, retry mistral-large-4');
-    }catch(e){console.log('[asmr18] mythomax gagal, retry mistral-large-4: '+String(e.message).slice(0,100))}
-  }else console.log('[asmr18] tidak ada kunci OpenRouter, langsung mistral-large-4');
+      mmWhy='menolak adegan';console.log('[asmr18] mythomax menolak adegan, retry mistral-large-4');
+    }catch(e){mmWhy=String(e.message||e);console.log('[asmr18] mythomax gagal, retry mistral-large-4: '+mmWhy.slice(0,500))}
+  }else{mmWhy='tanpa kunci OpenRouter';console.log('[asmr18] tidak ada kunci OpenRouter, langsung mistral-large-4')}
   const o2=await aiOAFull(ATMO_BASE(),atmoKey(),miId,prompt,msgs,maxTok,timeoutMs,tools,toolChoice);
-  if(isRefusal(o2.text))throw new Error('ASMR: MythoMax + Mistral sama-sama menolak adegan eksplisit');
+  if(isRefusal(o2.text))throw new Error('ASMR: MythoMax + Mistral sama-sama menolak adegan eksplisit. Mythomax: '+mmWhy.slice(0,220));
   return{model:'mistral-large-4',atmoId:miId,text:o2.text,usage:o2.usage,toolCalls:o2.toolCalls||null};
 }
 
