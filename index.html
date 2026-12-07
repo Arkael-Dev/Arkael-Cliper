@@ -154,7 +154,7 @@ header{flex-wrap:wrap!important;gap:8px 10px!important}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head><body><div id="noticebar" hidden><div class="nwrap"><span class="ntext"></span></div></div><style id="noticecss">#noticebar{background:#FFC21A;color:#1a1200;font-weight:700;font-size:13.5px;padding:7px 0;overflow:hidden;border-bottom:1px solid rgba(0,0,0,.15)}#noticebar .nwrap{overflow:hidden;white-space:nowrap}#noticebar .ntext{display:inline-block;white-space:nowrap;animation:nslide 20s linear infinite}@keyframes nslide{from{transform:translateX(100vw)}to{transform:translateX(-100%)}}@media (prefers-reduced-motion:reduce){#noticebar .ntext{animation:none}}</style><script id="noticejs">(()=>{try{const bar=document.querySelector('#noticebar'),txt=bar&&bar.querySelector('.ntext');if(!bar||!txt)return;const check=async()=>{try{const r=await fetch('/api/notice');const j=await r.json();if(j&&j.show&&j.text){txt.textContent=j.text+'   \u2022   '+j.text+'   \u2022   '+j.text;bar.hidden=false}else{bar.hidden=true;txt.textContent=''}}catch(e){}};check();setInterval(check,60000)}catch(e){}})();</script><div class="w">
-<header><h1>Arkael Clipper</h1><div class="chips" data-k="lang" style="margin:0"><button data-v="id">ID</button><button data-v="en">EN</button></div><span id="tokstat">Memuat status token&hellip;</span></header><nav id="ngnav" aria-label="Menu utama"><a href="#buat" data-tg="buat">Buat Klip</a><a href="#qris-box" data-tg="harga">Harga</a><a href="#contoh-box" data-tg="contoh">Contoh</a><a href="#faq-box" data-tg="faq">FAQ</a><a href="#tentang" data-tg="tentang">Tentang</a><a href="#unduh" data-tg="unduh">Aplikasi</a><a href="#setelan" data-tg="setelan">Pengaturan</a><a href="#qris-box" data-tg="beli" class="cta">Beli Paket</a></nav>
+<header><img class="r10-logo" src="logo.jpg" alt="Arkael Clipper"><h1>Arkael Clipper</h1><div class="chips" data-k="lang" style="margin:0"><button data-v="id">ID</button><button data-v="en">EN</button></div><span id="tokstat">Memuat status token&hellip;</span></header><nav id="ngnav" aria-label="Menu utama"><a href="#buat" data-tg="buat">Buat Klip</a><a href="#qris-box" data-tg="harga">Harga</a><a href="#contoh-box" data-tg="contoh">Contoh</a><a href="#faq-box" data-tg="faq">FAQ</a><a href="#tentang" data-tg="tentang">Tentang</a><a href="#unduh" data-tg="unduh">Aplikasi</a><a href="#setelan" data-tg="setelan">Pengaturan</a><a href="#qris-box" data-tg="beli" class="cta">Beli Paket</a></nav>
 <section id="buat"><h2 data-t="src"></h2><div class="chips" data-k="tab"><button data-v="yt">YouTube</button><button data-v="tw">Twitch</button><button data-v="gd">Google Drive</button></div>
 <div class="row"><input id="url" placeholder="https://"></div>
 <div id="ytlogin" style="margin-top:8px"><button id="ytbtn" data-t="ytlogin"></button></div>
@@ -2342,9 +2342,7 @@ try{
     +'<div class="r3-title">Arkael <b>Clipper</b></div>'
     +'<p class="r3-tag"><span data-t="r3tag1"></span> <b data-t="r3tag2"></b> <span data-t="r3tag3"></span> <b data-t="r3tag4"></b> <span data-t="r3tag5"></span></p>'
     +'<p class="r3-desc" data-t="r3desc"></p></div>'
-    +'<div class="r3-viswrap"><a class="r3-vis" href="#buat"><video autoplay muted loop playsinline poster="contoh3.jpg" src="contoh3.mp4" aria-label="Contoh klip Arkael Clipper"></video><span class="r3-viscap" data-t="r3visual"></span></a>'
-    +'<span class="r3-soc r3-soc-tt" aria-hidden="true"></span><span class="r3-soc r3-soc-yt" aria-hidden="true"></span><span class="r3-soc r3-soc-ig" aria-hidden="true"></span>'
-    +'<span class="r3-hand" data-t="r3hand"></span></div>'
+    
     +'<div class="r3-cta"><a class="r3-cta1" href="#buat"><span data-t="r3cta1"></span><span aria-hidden="true"> →</span></a>'
     +'<a class="r3-cta2" href="#contoh-box"><span aria-hidden="true"><svg class="lucide" viewBox="0 0 24 24" fill="currentColor" stroke="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:14px;height:14px"><polygon points="6 3 20 12 6 21 6 3"/></svg></span><span data-t="r3cta2"></span></a></div>'
     +'<span class="r3-star r3-star1" aria-hidden="true"><svg class="lucide" viewBox="0 0 24 24" fill="currentColor" stroke="none" width="16" height="16"><path d="M12 1.5 14.2 9.8 22.5 12 14.2 14.2 12 22.5 9.8 14.2 1.5 12 9.8 9.8Z"/></svg></span><span class="r3-star r3-star2" aria-hidden="true"><svg class="lucide" viewBox="0 0 24 24" fill="currentColor" stroke="none" width="16" height="16"><path d="M12 1.5 14.2 9.8 22.5 12 14.2 14.2 12 22.5 9.8 14.2 1.5 12 9.8 9.8Z"/></svg></span><span class="r3-star r3-star3" aria-hidden="true"><svg class="lucide" viewBox="0 0 24 24" fill="currentColor" stroke="none" width="16" height="16"><path d="M12 1.5 14.2 9.8 22.5 12 14.2 14.2 12 22.5 9.8 14.2 1.5 12 9.8 9.8Z"/></svg></span>';
@@ -4434,4 +4432,96 @@ details.r4-acc summary,details.r6-acc summary{font-size:14.5px!important;font-we
 .w{background-image:none!important}
 
 </style>
+
+<style id="redesign10">
+/* ===== Redesign 10 (7 Des 2026): Perbaiki 5 bug hasil cek browser HP =====
+   Lapisan aditif di atas redesign9. Hanya override CSS + JS kecil.
+   Tidak menghapus ID, handler, atau logika. */
+
+/* ---- Bug 3: Background hitam polos #000, hapus glow radial ---- */
+:root{--bg:#000000;--r9-bg:#000000}
+html[data-theme=macos]{--bg:#000000;--ng-bg:#000000;--headbg:#000000;--navbg:rgba(0,0,0,.72)}
+html{background:#000!important}
+html[data-theme] body,body{background:#000!important;background-image:none!important}
+.w{background:#000!important;background-image:none!important}
+#r3hero::before{display:none!important}
+#buat{background:rgba(255,255,255,.04)!important;background-image:none!important}
+
+/* ---- Bug 1: Ikon sheet "Lainnya" jangan raksasa (20px seperti nav bawah) ---- */
+#r8-sheet a svg{width:20px!important;height:20px!important;flex:none!important;color:#A1A1AA!important}
+/* Baris bahasa di dalam sheet Lainnya */
+#r8-sheet .r8-lang{display:flex!important;gap:8px!important;padding:10px 12px 4px!important;border-top:1px solid rgba(255,255,255,.08)!important;margin-top:4px!important}
+#r8-sheet .r8-lang button{flex:1!important;padding:10px!important;border:1px solid rgba(255,255,255,.12)!important;border-radius:8px!important;background:rgba(255,255,255,.05)!important;color:#F4F2FF!important;font-size:14px!important;font-weight:600!important;cursor:pointer}
+#r8-sheet .r8-lang button.on{background:linear-gradient(135deg,#8B5CF6,#22D3EE)!important;border-color:transparent!important;color:#fff!important}
+
+/* ---- Bug 2: Tombol bahasa ID/EN di header harus terlihat (desktop + HP) ---- */
+.w>header .chips[data-k="lang"]{display:inline-flex!important;flex:none!important;margin-left:auto!important;order:5!important}
+.w>header .chips[data-k="lang"] button{min-height:24px!important;padding:3px 8px!important;font-size:11px!important;font-weight:600!important}
+@media (max-width:720px){
+  .w>header{flex-wrap:wrap!important}
+  .w>header .chips[data-k="lang"]{order:6!important;margin-left:auto!important}
+}
+
+/* ---- Bug 4+5: Hero tanpa video/GIF dan tanpa logo YouTube (pengaman CSS) ---- */
+.r3-viswrap{display:none!important}
+.r3-soc-yt{display:none!important}
+#r3hero{grid-template-columns:1fr!important}
+.r3-herotxt{grid-column:1!important;grid-row:1!important}
+.r3-cta{grid-column:1!important}
+
+/* ---- Logo header: pakai <img> asli, bukan h1::before (background-clip:text di h1 membuat background ::before terpotong/hilang) ---- */
+.w>header h1::before{display:none!important}
+.w>header .r10-logo{width:32px!important;height:32px!important;flex:none!important;border-radius:10px!important;object-fit:cover!important;box-shadow:0 0 0 1px rgba(139,92,246,.5),0 0 16px rgba(139,92,246,.45),0 0 24px rgba(34,211,238,.18)!important}
+</style>
+
+
+<script id="redesign10js">
+(()=>{/* Redesign 10 (7 Des 2026): tambah tombol bahasa ID/EN ke sheet "Lainnya". */
+try{
+  var sheet=document.getElementById('r8-sheet');
+  if(!sheet||sheet.querySelector('.r8-lang'))return;
+  var row=document.createElement('div');
+  row.className='r8-lang';
+  row.innerHTML='<button type="button" data-r8lang="id">ID</button><button type="button" data-r8lang="en">EN</button>';
+  sheet.appendChild(row);
+  var sync=function(){
+    var cur='id';
+    try{cur=(typeof c!=='undefined'&&c.lang)||'id';}catch(e){}
+    var bs=row.querySelectorAll('button');
+    for(var i=0;i<bs.length;i++)bs[i].classList.toggle('on',bs[i].getAttribute('data-r8lang')===cur);
+  };
+  var bs=row.querySelectorAll('button');
+  for(var j=0;j<bs.length;j++){
+    bs[j].addEventListener('click',function(){
+      var v=this.getAttribute('data-r8lang');
+      var real=document.querySelector('.chips[data-k="lang"] button[data-v="'+v+'"]');
+      if(real)real.click();
+      setTimeout(sync,60);
+    });
+  }
+  sync();
+  document.addEventListener('click',function(e){
+    if(e.target&&e.target.closest&&e.target.closest('.chips[data-k="lang"]'))setTimeout(sync,60);
+  });
+  /* Pengaman: pastikan chip bahasa (ID/EN) berada di header dan terlihat.
+     Chip sempat dipindah ke footer #r4side (tersembunyi) oleh redesign lama;
+     redesign8js sudah memindahkannya kembali, ini pengaman bila ada yang memindahkannya lagi. */
+  var ensureLang=function(){
+    try{
+      var lang=document.querySelector('.chips[data-k="lang"]');
+      var header=document.querySelector('.w>header');
+      if(lang&&header&&lang.parentElement!==header){
+        var h1=header.querySelector('h1');
+        if(h1&&h1.nextSibling)header.insertBefore(lang,h1.nextSibling);
+        else header.appendChild(lang);
+      }
+      if(lang)lang.style.display='inline-flex';
+    }catch(e){}
+  };
+  ensureLang();
+  setTimeout(ensureLang,600);
+}catch(e){/* redesign10js gagal: sheet tetap tampil seperti semula */}
+})();
+</script>
+
 </body></html>
