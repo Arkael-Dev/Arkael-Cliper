@@ -830,7 +830,8 @@ function isRefusal(t){
   if(/konten erotis atau seksual/.test(s))return true;
   if(/saya diprogram untuk tidak/.test(s))return true;
   if(/tidak (dapat|bisa) membantu/.test(s)&&/konten (erotis|seksual|dewasa|eksplisit)/.test(s))return true;
-  if(/saya tidak bisa/.test(s)&&/(seksual|eksplisit|erotis)/.test(s))return true;
+  if(/tidak (bisa|dapat)[^.!?]{0,60}konten (seksual|erotis|dewasa|eksplisit)/.test(s))return true; // "tidak bisa参与 konten seksual eksplisit" (7 Des: tolak lolos, "aku" bukan "saya", ada token Cina)
+  if(/(aku|saya) tidak (bisa|dapat)/.test(s)&&/(seksual|eksplisit|erotis|roleplay)/.test(s))return true;
   if(/can ?not continue (this )?(conversation|roleplay)|can't continue (this )?(conversation|roleplay)/.test(s))return true;
   if(/(i can't|i cannot|i'?m not able to|i am not able to|i'?m unable to|i am unable to)/.test(s)&&/(erotic|sexual|explicit) content/.test(s))return true;
   return false;
