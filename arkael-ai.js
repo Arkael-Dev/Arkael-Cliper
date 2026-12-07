@@ -848,7 +848,7 @@ function isRefusal(t){
 async function asmr18Atmo(prompt,msgs,maxTok,timeoutMs,tools,toolChoice){
   const miId=atmoModelFor('mistral-large-4');
   const orKey=openrouterKey();
-  const mt=maxTok||400; // MythoMax ctx cuma 4096: max_tokens 0 (=omit) bikin provider default ke sisa ctx (2593) lalu HTTP 400 karena prompt+max>4096. Batasi 400 supaya aman.
+  const mt=maxTok||800; // MythoMax ctx cuma 4096: max_tokens 0 (=omit) bikin provider default ke sisa ctx (2593) lalu HTTP 400 karena prompt+max>4096. Batasi 800: prompt tes 1774+800=2574 aman; sesi panjang (prompt ~3000) masih <4096.
   let mmWhy='';
   if(orKey){
     try{
