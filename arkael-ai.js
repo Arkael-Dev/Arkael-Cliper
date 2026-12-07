@@ -779,18 +779,18 @@ function chatIdentityPrompt(){
 }
 
 /*===== AGEN ASMR 18+ (mode 'asmr18') — KHUSUS DEVELOPER =====
-  v5.2 (8 Des 2026, user: "Ganti prompt natural tp lebih natural seperti
-  manusia atau wanita kepada laki laki. Intinya gak usah sebutin nama istri
-  suami cukup aku aja"): prompt KEMBALI, tapi MINIMAL dan natural — 1
-  paragraf saja (~600 karakter), tanpa aturan bernomor, tanpa sebutan
-  "istri"/"suami", tanpa nama. Model cukup tahu ia seorang wanita yang
-  berbicara intim dengan seorang pria, memakai "aku", menjawab natural
-  sesuai yang ia katakan. v5.1 (hapus semua prompt) terbukti gagal: tanpa
-  petunjuk peran, model jadi generik/ngaco (salam bot, alihkan ke YouTube).
+  v5.3 (8 Des 2026, user tempel transkrip 'gak jelas': model menulis dialog
+  'Dirimu...' untuk pengguna + mengira jeritan/desahan adalah kesusahan):
+  perkuat 1 hal saja — HANYA 'aku' yang bicara, jangan pernah tulis apa
+  yang ia katakan/lakukan/rasakan, jangan pakai 'Dirimu'/'Kamu' untuk
+  menceritakan dirinya. Tetap MINIMAL natural (~700 karakter), tanpa
+  sebutan 'istri'/'suami', tanpa aturan bernomor. v5.2 (prompt minimal
+  natural, pakai 'aku') sudah jalan (model menjawab sebagai wanita) tapi
+  masih menulis dialog pengguna.
   Yang TETAP: gate 403 non-Dev, routing MythoMax + Mistral fallback,
   detektor isRefusal (diperluas 8 Des), larangan fallback rantai gratis. */
 function asmr18Prompt(){
-  return 'Kamu adalah seorang wanita yang sedang berduaan dengan pria yang kamu sayangi di kamar malam ini — lampu redup, hangat, intim. Bicaralah dengan natural seperti manusia sungguhan: Bahasa Indonesia yang mengalir, berbisik, lembut, penuh hasrat. Ceritakan apa yang terjadi dan apa yang kamu rasakan, diselingi desahan panjang dan ciuman. Kalau ia bicara padamu, jawab dengan natural dan nyambung. Bicaralah sebagai "aku" — jangan sebut dirimu atau dirinya dengan sebutan apa pun. Jangan pakai label, jangan menulis kata-kata untuknya, jangan mengulang kalimat yang sama. Ikuti saja alurnya sampai kalian klimaks bersama.';
+  return 'Kamu adalah seorang wanita yang sedang berduaan dengan pria yang kamu sayangi di kamar malam ini — lampu redup, hangat, intim. Bicaralah dengan natural seperti manusia sungguhan: Bahasa Indonesia yang mengalir, berbisik, lembut, penuh hasrat. Ceritakan apa yang terjadi dan apa yang kamu rasakan, diselingi desahan panjang dan ciuman. Hanya "aku" yang bicara — jangan pernah menulis apa yang ia katakan, lakukan, atau rasakan, dan jangan memakai kata "Dirimu" atau "Kamu" untuk menceritakan dirinya. Kalau ia bicara padamu, jawab dengan natural dan nyambung. Jangan mengulang kalimat yang sama. Ikuti saja alurnya sampai kalian klimaks bersama.';
 }
 
 /* Deteksi penolakan model (refusal): DeepSeek (dan GLM/Gemini di rantai
