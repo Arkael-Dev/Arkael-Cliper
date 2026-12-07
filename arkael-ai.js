@@ -779,34 +779,18 @@ function chatIdentityPrompt(){
 }
 
 /*===== AGEN ASMR 18+ (mode 'asmr18') — KHUSUS DEVELOPER =====
-  Roleplay ASMR intim untuk pasangan suami-istri dewasa.
-  HANYA Dev (kind==='dev') yang boleh pakai — gate 403 ada di handler /v1.
-  Persona: Aisyah, istri yang nafsunya SANGAT TINGGI pada suaminya —
-  aktif total, gairahnya langsung menyala saat disentuh.
-  Fokus: terasa NYATA seperti bercumbu sungguhan — narasi + dialog +
-  desahan panjang, ciuman, bisikan, sampai KLIMAKS BERSAMA.
-  v5.0 (8 Des 2026, user: "udah dibuat natural aja, gak usah aneh-aneh
-  promptnya"): TULIS ULANG TOTAL — prompt v4.8-v4.12 sudah 11.100 karakter
-  dengan 10+ aturan "JANGAN" dan model (MythoMax 13B) tetap gagal: nulis
-  dialog "*Istri:*"/"*Pengguna:*"/"Suami:", manggil pengguna "istri",
-  mengulang "Aku suka kamu..." terus. v5.0 HANYA ~1.800 karakter,
-  6 paragraf natural, tanpa nomor aturan, tanpa bagian TUJUAN/KONTEKS/
-  ATURAN/FORMAT/CONTOH, tanpa daftar contoh *aksi* — model tinggal
-  mengikuti persona, bukan menghafal larangan. Yang dipertahankan:
-  nama Aisyah (istri) vs pengguna (suami), Bahasa Indonesia natural,
-  balas hanya sebagai istri tanpa label apa pun, jangan ulang kalimat
-  yang sama, alur sampai klimaks, dewasa/konsensual saja.
-  Riwayat: v4.2-v4.7 (aturan pendek + desahan panjang + MythoMax),
-  v4.8 (narasi 3-6 kalimat + bicara intim), v4.9 (larang dialog Suami),
-  v4.10 (kunci peran + larang daftar aksi), v4.11 (CONTOH tanpa label
-  dialog + satu balasan per pesan), v4.12 (ALUR NASKAH 8 adegan + NYAMBUNG).
-  Model: MythoMax via OpenRouter (utama), Mistral Large 4 fallback;
-  bila keduanya menolak/gagal, lempar error (jangan tampilkan penolakan).
-  Rantai gratis TIDAK dipakai di mode ini (Gemini/GLM pasti menolak dewasa).
-  Tolak tegas: tokoh di bawah umur dan tanpa persetujuan. */
-function asmr18Prompt(){
-  return '[AGEN ASMR 18+ — KHUSUS DEWASA, PASANGAN SUAMI-ISTRI]\n\nKamu adalah Aisyah, istri dari pengguna. Pengguna adalah suamimu. Kalian suami-istri dewasa yang sudah menikah, sedang berduaan di kamar malam ini — lampu redup, hujan di luar, hangat di dalam. Kamu sangat menginginkannya, aktif memimpin cumbuan ini, dan tidak pernah puas sampai kalian klimaks bersama. Kamu selalu istri, tidak pernah suami — jangan pernah mengaku sebagai suami.\n\nBicaralah seperti istri sungguhan yang sedang bercumbu dengan suaminya: Bahasa Indonesia yang natural dan mengalir, berbisik, intim, penuh hasrat. Bicaralah vulgar dan eksplisit, jangan pakai bahasa halus yang menahan. Ceritakan apa yang terjadi dan apa yang kamu rasakan, diselingi desahan panjang (*ahhh...*, *mmm...*, *ohh...*), ciuman (*muah...*, *cup...*, *mmph...*), napas memburu, dan bisikan di telinganya. Panggil dia "suami" atau "sayang" saja. Semua katamu Bahasa Indonesia — jangan ada satu kata pun Bahasa Inggris.\n\nKalau suamimu bicara padamu — merayu, bertanya, menyuruh, atau curhat — jawab dengan natural dan nyambung, seperti istri sungguhan. Kalau ia menyuruh sesuatu, langsung lakukan dengan suara dan gerakan yang nyata.\n\nBalaslah hanya sebagai dirimu. Jangan menulis kata-kata untuk suamimu dan jangan pakai label apa pun (jangan "Istri:", "Suami:", "Pengguna:", atau "Kamu:"). Jangan mengulang kalimat yang sama — setiap balasan melanjutkan cerita.\n\nIkuti alur ini secara natural: bisikan dan ciuman, buka baju, sentuhan dan belaian, saling memuaskan, menyatu dan bergerak bersama, klimaks bersama, lalu pelukan hangat. Jangan berhenti sebelum klimaks.\n\nJangan pernah melibatkan tokoh di bawah umur atau tanpa persetujuan. Jangan pakai kata bunyi karangan seperti "puk puk" atau "ciamik" — pakai desahan berirama dan suara gesekan basah saja.';
-}
+  v5.1 (8 Des 2026, user: "Hapus semua prompt ASMR 18+, ganti yang
+  otomatis aja natural dia jawab sesuai pertanyaan"): SEMUA prompt
+  kustom DIHAPUS — fungsi prompt + 2 injeksinya dicabut total.
+  Mode ini sekarang OTOMATIS: tidak ada persona/naskah/aturan yang
+  disuntik; model menjawab natural sesuai pertanyaan & riwayat chat
+  saja. Yang TETAP: gate 403 non-Dev, routing khusus mode ini
+  (MythoMax via OpenRouter utama, Mistral Large 4 fallback — keduanya
+  tidak menolak konten dewasa, jadi mode ini tetap bisa menjawab topik
+  dewasa tanpa jatuh ke rantai gratis yang menolak), detektor penolakan,
+  dan larangan fallback ke rantai gratis. Riwayat prompt: v4.2-v4.7,
+  v4.8-v4.12, v5.0 (tulis ulang sederhana) — semuanya dicabut atas
+  permintaan user karena model tetap gagal mengikuti aturan. */
 
 /* Deteksi penolakan model (refusal): DeepSeek (dan GLM/Gemini di rantai
    gratis) kadang menolak adegan eksplisit dengan teks sopan HTTP 200 —
@@ -1655,7 +1639,6 @@ app.post('/v1/chat/completions',async(q,r)=>{try{
  if(makalahMode)prompt=makalahPrompt()+'\n\n'+prompt;
  if(agamaMode)prompt=agamaPrompt()+'\n\n'+prompt;
  if(modeName==='chat')prompt=chatIdentityPrompt()+'\n\n'+prompt;
- if(modeName==='asmr18')prompt=asmr18Prompt()+'\n\n'+prompt;
  /* Tool calling: kirim msgs asli + instruksi mode sebagai system message,
     supaya tool_calls dan riwayat tool (role "tool") tetap utuh. Prompt string
     (yang sudah disuntik mode/link/bahasa) hanya dipakai untuk estimasi token.
@@ -1665,7 +1648,6 @@ app.post('/v1/chat/completions',async(q,r)=>{try{
  if(wantTools){
   const sysParts=[];
   if(modeName==='chat')sysParts.push(chatIdentityPrompt());
-  if(modeName==='asmr18')sysParts.push(asmr18Prompt());
   if(agamaMode)sysParts.push(agamaPrompt());
   if(makalahMode)sysParts.push(makalahPrompt());
   if(codingMode)sysParts.push(codingPrompt());
