@@ -4475,6 +4475,48 @@ html[data-theme] body,body{background:#000!important;background-image:none!impor
 </style>
 
 
+<style id="redesign11">
+/* ===== Redesign 11 (7 Des 2026): Bersihkan sisa theme lama + background BENAR-BENAR hitam polos =====
+   Lapisan aditif di atas redesign8/9/10. Hanya override CSS. Tidak menghapus ID, handler, atau logika. */
+
+/* ---- 1) Matikan variabel latar theme lama (macos/neon/dll) -> #000 untuk SEMUA theme ---- */
+html[data-theme]{--bg:#000!important;--p:#000!important;--card:#000!important;--card2:#000!important;--secbg:#000!important;--headbg:#000!important;--inputbg:#000!important;--navbg:rgba(0,0,0,.72)!important;--chipbg:rgba(255,255,255,.06)!important;--secsh:none!important;--btnsh:none!important;--glowbtn:none!important}
+/* header macos pakai gradient abu-abu langsung (bukan var) -> hitam */
+html[data-theme=macos] .w>header{background:#000!important;background-image:none!important}
+
+/* ---- 1b) Paksa #000 pada elemen struktural ---- */
+section,#r3hero,#r3bar,.r3-card,#r4ticker,details,footer,#r4side,#r8-sheet,.dl-opt,#online{background:#000!important;background-image:none!important}
+#ngnav{background:#000!important;background-image:none!important;backdrop-filter:none!important}
+.w>header{background:#000!important;background-image:none!important}
+/* hapus bayangan luar besar pada kartu/hero (border tipis tetap) */
+section,#r3hero,.r3-card,#r3bar,#r4ticker,details,.w>header,#ngnav{box-shadow:none!important}
+/* kontrol kecil yang masih #18181B hardcoded -> #000 (tanpa !important agar tombol .big gradien tetap menang) */
+button{background:#000}
+input,select,textarea,#msel{background:#000!important}
+#tags .chips code,#tagc code{background:#000!important}
+#r4stepper a .r4-num{background:#000!important}
+#ngnav a:hover,#r8-sheet a:hover,#findauto:hover{background:rgba(255,255,255,.06)!important}
+/* tombol utama: hapus glow ungu/biru, gradien tetap */
+.big{box-shadow:none!important}
+.r3-cta1{box-shadow:none!important}
+/* ticker: fade di tepi supaya teks tidak terpotong kasar */
+#r4ticker{-webkit-mask-image:linear-gradient(90deg,transparent,#000 8%,#000 92%,transparent);mask-image:linear-gradient(90deg,transparent,#000 8%,#000 92%,transparent)}
+
+/* ---- 2) Hapus batang glow diagonal + glow radial hero ---- */
+#r3hero::before{display:none!important}
+#r3hero::after{display:none!important}
+.r3-viswrap::before,.r3-viswrap::after{display:none!important}
+
+/* ---- 3) Logo ke kiri + badge Online tidak menumpuk ---- */
+.w>header .r10-logo{order:0!important}
+.w>header .brand{order:1!important;flex:1 1 auto!important;min-width:0!important}
+.w>header .chips[data-k="lang"]{order:2!important}
+@media (max-width:720px){
+  #online{position:static!important;order:3!important;margin-left:auto!important}
+  #tokstat{flex:1 1 auto!important;order:4!important;justify-content:flex-start!important}
+}
+</style>
+
 <script id="redesign10js">
 (()=>{/* Redesign 10 (7 Des 2026): tambah tombol bahasa ID/EN ke sheet "Lainnya". */
 try{
