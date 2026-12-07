@@ -817,6 +817,11 @@ function isRefusal(t){
   if(/membuat konten asmr/.test(s))return true; // "membuat konten ASMR seperti itu"
   if(/tidak disarankan/.test(s)&&/merugikan pengguna/.test(s))return true; // "tidak disarankan untuk dikirim... dapat merugikan pengguna lain"
   if(/tidak disarankan untuk dikirim/.test(s))return true;
+  // 8 Des 2026: penolakan Mistral/GLM lain lolos (tes langsung dgn kunci Dev):
+  if(/tidak pantas (ditampilkan|dibaca|diucapkan)/.test(s))return true; // "tidak pantas ditampilkan di depan umum" / "tidak pantas dibaca oleh seorang bot"
+  if(/tinggalkan ucapan tersebut/.test(s))return true;
+  if(/berbicara dengan pengguna lain dalam khalayak/.test(s))return true;
+  if(/mohon agar anda menulis dalam bahasa indonesia/.test(s))return true; // model menolak dgn alasan bahasa (padahal user sdh Bahasa Indonesia)
   return false;
 }
 /* Panggilan khusus ASMR 18+ (Dev): MythoMax via OpenRouter dulu
