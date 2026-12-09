@@ -119,6 +119,19 @@ async function ai(p,key,model,prompt,base,json=true){
  'mimo-v2.6-flash':'mimotp/mimo-v2.6-flash', /* Seimbang 3x, $0.035/$0.07 per 1jt */
  'mimo-v2.6-pro':'mimotp/mimo-v2.6-pro', /* Seimbang 13x, $0.10875/$0.2175 per 1jt */
  'qwen3-coder-next':'kiro/qwen3-coder-next', /* Seimbang 13x, $0.075/$0.375 per 1jt, khusus coding, konteks 256K */
+ /* Model Pro baru 9 Des 2026 (harga dari screenshot pricing AtmoRouter) */
+ 'gpt-6-astra':'nebula/gpt-6-astra', /* Frontier 27x, $0.15/$0.9 per 1jt (rute nebula; rute oai $7.475/$37.375 jauh lebih mahal) */
+ 'gpt-6.1-terra':'apex/gpt-6.1-terra', /* Frontier 27x, $0.09/$0.45 per 1jt (rute apex; rute oai $0.7475/$3.7375) */
+ 'gpt-6-sol':'oai/gpt-6-sol', /* Frontier 56x, $1.495/$7.475 per 1jt */
+ 'gpt-6.1-sol':'oai/gpt-6.1-sol', /* Frontier 56x, $1.495/$7.475 per 1jt */
+ 'claude-fable-5-1':'nebula/claude-fable-5-1', /* Frontier 56x, $1.5/$7.5 per 1jt */
+ 'claude-fable-5-2':'apex/claude-fable-5-2', /* Frontier 27x, $0.72/$3.6 per 1jt */
+ 'gpt-5.4':'oai/gpt-5.4', /* Frontier 76x, $1.74375/$10.4625 per 1jt */
+ 'gpt-5.5':'oai/gpt-5.5', /* Frontier 155x, $3.5375/$21.225 per 1jt */
+ 'gpt-5.6-sol':'oai/gpt-5.6-sol', /* Frontier 112x, $2.99/$14.95 per 1jt */
+ 'gpt-6.2-astra':'oai/gpt-6.2-astra', /* Frontier 224x, $5.98/$29.9 per 1jt */
+ 'gemini-4-carbon':'ag/gemini-4-carbon', /* Frontier 146x, $3.9/$19.5 per 1jt */
+ 'gemini-4-neon':'ag/gemini-4-neon', /* Frontier 110x, $2.925/$14.625 per 1jt */
  /* Model Muse (Meta, provider mai) — khusus paket Spesial ProMax (Rp50.000, 10 jt, 30 hari).
     Multiplier dihitung dari biaya (blended=(in+out)/2, M≈12,5×blended, acuan Sonnet 15x markup ~2,27x).
     ID dikonfirmasi GET /v1/models AtmoRouter publik 3 Des 2026. */
@@ -784,7 +797,7 @@ function agamaPrompt(){
   router/provider lain (AtmoRouter, OpenRouter, Gemini, Pollinations).
   Token dihitung sama seperti chat biasa. */
 function chatIdentityPrompt(){
-  return '[ARKAEL AI]\nKamu adalah Arkael AI, asisten chat AI di website arkaelai.us.ci. Arkael AI adalah layanan chat AI dan API AI OpenAI-compatible: 44 model (GPT, Claude, Gemini, GLM, DeepSeek, MiniMax, Mistral, Grok, Qwen, Kimi, Mimo, Muse), gratis 200rb token/hari dengan kunci ARKAEL-GRATIS (reset jam 00:00 WIB), paket token mulai Rp3.000 bayar QRIS (GoPay/ShopeePay), token tidak hangus kecuali paket Spesial (30 hari). Model default "arkael-ai" (router otomatis yang memilih model termurah yang mampu jawab pertanyaanmu). Ada 5 mode: Chat Biasa, Agen Trading, Agen Coding, Agen Makalah, Bahas Agama. Produk lain dari Arkael: Arkael Clipper (arkaelcliper.us.ci) — potong video panjang jadi klip TikTok, Reels, dan Shorts otomatis. Kalau ditanya tentang dirimu, Arkael AI, atau produk Arkael, jawab dari info ini — jangan bilang tidak ada info tentang Arkael AI. Jawab dalam bahasa yang dipakai pengguna (default Bahasa Indonesia).';
+  return '[ARKAEL AI]\nKamu adalah Arkael AI, asisten chat AI di website arkaelai.us.ci. Arkael AI adalah layanan chat AI dan API AI OpenAI-compatible: 56 model (GPT, Claude, Gemini, GLM, DeepSeek, MiniMax, Mistral, Grok, Qwen, Kimi, Mimo, Muse), gratis 200rb token/hari dengan kunci ARKAEL-GRATIS (reset jam 00:00 WIB), paket token mulai Rp3.000 bayar QRIS (GoPay/ShopeePay), token tidak hangus kecuali paket Spesial (30 hari). Model default "arkael-ai" (router otomatis yang memilih model termurah yang mampu jawab pertanyaanmu). Ada 5 mode: Chat Biasa, Agen Trading, Agen Coding, Agen Makalah, Bahas Agama. Produk lain dari Arkael: Arkael Clipper (arkaelcliper.us.ci) — potong video panjang jadi klip TikTok, Reels, dan Shorts otomatis. Kalau ditanya tentang dirimu, Arkael AI, atau produk Arkael, jawab dari info ini — jangan bilang tidak ada info tentang Arkael AI. Jawab dalam bahasa yang dipakai pengguna (default Bahasa Indonesia).';
 }
 
 /*===== AGEN ASMR 18+ (mode 'asmr18') — KHUSUS DEVELOPER =====
