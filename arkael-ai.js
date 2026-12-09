@@ -97,7 +97,7 @@ async function ai(p,key,model,prompt,base,json=true){
   'glm-5.4':'zai/glm-5.4', /* Hemat 2x, $0.0035/$0.011 per 1jt, konteks 1jt — harga dari katalog AtmoRouter 3 Des 2026 */
   'claude-haiku-5.5':'nebula/claude-haiku-5-5', /* Seimbang 3x, $0.01/$0.05 per 1jt, konteks 1jt — harga dari katalog AtmoRouter 3 Des 2026 */
   'gpt-5.6-terra':'nebula/gpt-5.6-terra', /* Seimbang 3x, $0.03/$0.05 per 1jt, konteks 1jt — harga dari katalog AtmoRouter 3 Des 2026 */
-  'gemini-4-hydrogen':'nebula/gemini-4-hydrogen', /* Seimbang 4x, $0.06/$0.06 per 1jt, konteks 1jt — harga dari katalog AtmoRouter 3 Des 2026 */
+  'gemini-4-hydrogen':'ag/gemini-4-hydrogen', /* Seimbang 4x, $0.01875/$0.09375 per 1jt (rute ag, lebih murah dari nebula $0.07/$0.095) — ganti rute 9 Des 2026 */
   'gpt-6.2-sol':'nebula/gpt-6.2-sol', /* Seimbang 13x, $0.06/$0.24 per 1jt, konteks 628K — harga dari katalog AtmoRouter 3 Des 2026 */
   'claude-sonnet-5.5':'ag/claude-sonnet-5-5', /* Spesial Sonnet 15x; resmi $2/$10 per 1jt, AtmoRouter diskon 80% jadi $0,40/$2,00; hanya kunci paket Spesial Sonnet */
   'qwen3.8-flash':'alicn/qwen3.8-flash', /* Hemat 2x, $0.00375/$0.01175 per 1jt — ID dikonfirmasi GET /v1/models AtmoRouter 6 Des 2026 */
@@ -110,6 +110,15 @@ async function ai(p,key,model,prompt,base,json=true){
   'kimi-k3.1-pro':'alicn/kimi-k3.1-pro', /* Seimbang 13x, $0.05/$0.25 per 1jt — ID dikonfirmasi GET /v1/models AtmoRouter 6 Des 2026 */
   'kimi-k3':'cb/kimi-k3', /* Frontier 27x, $0.15/$0.75 per 1jt — ID dikonfirmasi GET /v1/models AtmoRouter 6 Des 2026 */
   'claude-opus-5.5':'nebula/claude-opus-5-5', /* Frontier 27x, $0.75/$3.75 per 1jt — ID dikonfirmasi GET /v1/models AtmoRouter 6 Des 2026 */
+ /* Model murah baru 9 Des 2026 (harga dari screenshot pricing AtmoRouter) */
+ 'glm-4.6v':'zai/glm-4.6v', /* Hemat 1x, $0.00075/$0.00225 per 1jt, vision, konteks 200K */
+ 'qwen3.8-omni-flash':'alicn/qwen3.8-omni-flash', /* Hemat 2x, $0.00375/$0.01175 per 1jt */
+ 'qwen3.8-max':'alicn/qwen3.8-max', /* Seimbang 9x, $0.05/$0.15 per 1jt */
+ 'kimi-k2.6':'alicn/kimi-k2.6', /* Seimbang 9x, $0.02375/$0.1 per 1jt, konteks 262K */
+ 'glm-5.2':'alicn/glm-5.2', /* Seimbang 9x, $0.035/$0.11 per 1jt */
+ 'mimo-v2.6-flash':'mimotp/mimo-v2.6-flash', /* Seimbang 3x, $0.035/$0.07 per 1jt */
+ 'mimo-v2.6-pro':'mimotp/mimo-v2.6-pro', /* Seimbang 13x, $0.10875/$0.2175 per 1jt */
+ 'qwen3-coder-next':'kiro/qwen3-coder-next', /* Seimbang 13x, $0.075/$0.375 per 1jt, khusus coding, konteks 256K */
  /* Model Muse (Meta, provider mai) — khusus paket Spesial ProMax (Rp50.000, 10 jt, 30 hari).
     Multiplier dihitung dari biaya (blended=(in+out)/2, M≈12,5×blended, acuan Sonnet 15x markup ~2,27x).
     ID dikonfirmasi GET /v1/models AtmoRouter publik 3 Des 2026. */
@@ -775,7 +784,7 @@ function agamaPrompt(){
   router/provider lain (AtmoRouter, OpenRouter, Gemini, Pollinations).
   Token dihitung sama seperti chat biasa. */
 function chatIdentityPrompt(){
-  return '[ARKAEL AI]\nKamu adalah Arkael AI, asisten chat AI di website arkaelai.us.ci. Arkael AI adalah layanan chat AI dan API AI OpenAI-compatible: 19 model (GPT, Claude, Gemini, GLM, DeepSeek, MiniMax, Mistral, Grok), gratis 200rb token/hari dengan kunci ARKAEL-GRATIS (reset jam 00:00 WIB), paket token mulai Rp3.000 bayar QRIS (GoPay/ShopeePay), token tidak hangus kecuali paket Spesial (30 hari). Model default "arkael-ai" (router otomatis yang memilih model termurah yang mampu jawab pertanyaanmu). Ada 5 mode: Chat Biasa, Agen Trading, Agen Coding, Agen Makalah, Bahas Agama. Produk lain dari Arkael: Arkael Clipper (arkaelcliper.us.ci) — potong video panjang jadi klip TikTok, Reels, dan Shorts otomatis. Kalau ditanya tentang dirimu, Arkael AI, atau produk Arkael, jawab dari info ini — jangan bilang tidak ada info tentang Arkael AI. Jawab dalam bahasa yang dipakai pengguna (default Bahasa Indonesia).';
+  return '[ARKAEL AI]\nKamu adalah Arkael AI, asisten chat AI di website arkaelai.us.ci. Arkael AI adalah layanan chat AI dan API AI OpenAI-compatible: 44 model (GPT, Claude, Gemini, GLM, DeepSeek, MiniMax, Mistral, Grok, Qwen, Kimi, Mimo, Muse), gratis 200rb token/hari dengan kunci ARKAEL-GRATIS (reset jam 00:00 WIB), paket token mulai Rp3.000 bayar QRIS (GoPay/ShopeePay), token tidak hangus kecuali paket Spesial (30 hari). Model default "arkael-ai" (router otomatis yang memilih model termurah yang mampu jawab pertanyaanmu). Ada 5 mode: Chat Biasa, Agen Trading, Agen Coding, Agen Makalah, Bahas Agama. Produk lain dari Arkael: Arkael Clipper (arkaelcliper.us.ci) — potong video panjang jadi klip TikTok, Reels, dan Shorts otomatis. Kalau ditanya tentang dirimu, Arkael AI, atau produk Arkael, jawab dari info ini — jangan bilang tidak ada info tentang Arkael AI. Jawab dalam bahasa yang dipakai pengguna (default Bahasa Indonesia).';
 }
 
 /*===== AGEN ASMR 18+ (mode 'asmr18') — KHUSUS DEVELOPER =====
