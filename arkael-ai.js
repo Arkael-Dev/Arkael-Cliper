@@ -80,6 +80,26 @@ async function ai(p,key,model,prompt,base,json=true){
  ATMO_BASE=()=>String(process.env.ATMO_ROUTER_BASE||'https://atmorouter.dev/v1').replace(/\/+$/,''),
  atmoKey=()=>String(process.env.ATMO_ROUTER_API_KEY||process.env.ATMOROUTER_API_KEY||'').trim(),
  atmoDefaultModel=()=>String(process.env.ATMO_ROUTER_MODEL||'az/FW-GLM-5.3-Flash').trim(),
+ /* Yeta (paket Unlimited): 4 model bahasa dilayani LANGSUNG dari
+    https://platform.yeta.ai/v1 (OpenAI-compatible), BUKAN lewat AtmoRouter
+    dan BUKAN rantai gratis — TAPI hanya bila pemanggil memegang token
+    aiYeta yang masih berlaku (atau dev). Tiga model terakhir SUDAH ada di
+    ATMO_MODELS, jadi routing dipilih dari token pemanggil: aiYeta/dev ->
+    Yeta, lainnya -> rute lama (Atmo/rantai gratis). Hanya Uncensored yang
+    tidak ada di ATMO_MODELS, jadi tanpa aiYeta/dev -> 403. Key dari env
+    YETA_API_KEY — hanya dibaca server-side, JANGAN pernah dikirim ke
+    browser. Bila satu model Yeta gagal (kredit/429/5xx), otomatis coba
+    model Yeta berikutnya sesuai urutan YETA_MODELS; semua gagal -> 502.
+    Pemegang aiYeta TIDAK PERNAH jatuh ke AtmoRouter (tidak punya kuota). */
+ YETA_MODEL='deepseek-v4.1-flash-uncensored',
+ YETA_MODELS=['deepseek-v4.1-flash-uncensored','deepseek-v4.1-flash','glm-5.3-flash','kimi-k3.1-pro'],
+ yetaKey=()=>String(process.env.YETA_API_KEY||'').trim(),
+ yetaBase=()=>'https://platform.yeta.ai/v1',
+ /* Layak fallback ke model Yeta berikutnya? Hanya gagal backend Yeta:
+    kredit habis (402), rate limit (429), error server (5xx), jaringan/
+    timeout, atau jawaban kosong. Error user (400/401/403/404 tanpa kata
+    kunci saldo) TIDAK di-fallback — langsung dilempar ke pemanggil. */
+ yetaFallbackOk=e=>{const m=String(e&&e.message||e);if(/client-gone/i.test(m))return false;const s=m.match(/HTTP\s+(\d{3})/);if(s){const c=+s[1];if(c===402||c===429||c>=500)return true;if(/insufficient|balance|credit|quota|rate.?limit|overloaded/i.test(m))return true;return false}return true},
  ATMO_MODELS={
   'arkael-ai':null, /* null = pakai atmoDefaultModel() */
   'glm-5.3-flash':'az/FW-GLM-5.3-Flash', /* rute termurah 6 Des 2026: $0.00047/$0.00156 per 1jt (AZ) vs zai $0.000375 — ganti default Pro/dev ke rute AZ */
@@ -278,6 +298,29 @@ async function ai(p,key,model,prompt,base,json=true){
    const finTool=accTool.filter(Boolean).map(e=>({id:e.id||'',type:'function',function:{name:e.function.name||'',arguments:e.function.arguments||''}}));
    if(!full&&!finTool.length)throw new Error('Router: jawaban kosong dari '+base);
    return{text:full,toolCalls:finTool.length?finTool:null,usage};
+ },
+ /* Rantai fallback Yeta (paket Unlimited): coba model Yeta mulai dari
+    startIdx sesuai urutan YETA_MODELS; tiap gagal backend dicatat ke log
+    server lalu lanjut ke model berikutnya. Fallback HANYA untuk gagal
+    backend (lihat yetaFallbackOk) — bukan error user. Pemegang aiYeta
+    tidak pernah jatuh ke AtmoRouter/rantai gratis. */
+ yetaFullChain=async(startIdx,prompt,callMsgs,mTok,mTO,toolList,toolChoice)=>{
+   let lastErr=null;
+   for(let i=startIdx;i<YETA_MODELS.length;i++){const m=YETA_MODELS[i];
+     try{const o=await aiOAFull(yetaBase(),yetaKey(),m,prompt,callMsgs,mTok,mTO,toolList,toolChoice);return{...o,model:m}}
+     catch(e){lastErr=e;if(!yetaFallbackOk(e))throw e;console.log('[yeta] '+m+' gagal ('+String(e.message||e).slice(0,100)+'), fallback ke '+(YETA_MODELS[i+1]||'habis'))}
+   }
+   throw lastErr;
+ },
+ yetaStreamChain=async(startIdx,prompt,callMsgs,emit,mTok,mTO,toolList,toolChoice,onToolDelta)=>{
+   let lastErr=null,gotChunk=false;
+   const emitWrap=(d,m)=>{gotChunk=true;emit(d,m)};
+   const toolWrap=d=>{gotChunk=true;if(onToolDelta)onToolDelta(d)};
+   for(let i=startIdx;i<YETA_MODELS.length;i++){const m=YETA_MODELS[i];
+     try{const o=await aiOAStream(yetaBase(),yetaKey(),m,prompt,callMsgs,d=>emitWrap(d,m),mTok,mTO,toolList,toolChoice,toolWrap);return{...o,model:m}}
+     catch(e){lastErr=e;if(gotChunk)throw e;if(!yetaFallbackOk(e))throw e;console.log('[yeta] '+m+' gagal ('+String(e.message||e).slice(0,100)+'), fallback ke '+(YETA_MODELS[i+1]||'habis'))}
+   }
+   throw lastErr;
  },
  aiOA=async(base,key,model,prompt)=>(await aiOAFull(base,key,model,prompt)).text,
  aiGeminiFull=async(key,model,prompt,json=true,imgs)=>{const u=`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,parts=[{text:prompt}];if(Array.isArray(imgs))for(const im of imgs)if(im&&im.mime&&im.data)parts.push({inlineData:{mimeType:im.mime,data:im.data}});b={contents:[{parts}]};if(json)b.generationConfig={responseMimeType:'application/json'};const r=await fetch(u,{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':key},body:JSON.stringify(b)}),j=await r.json();if(!r.ok)throw new Error(JSON.stringify(j.error||j).slice(0,300));const t=j.candidates[0].content.parts.filter(p=>!p.thought).map(p=>p.text||'').join('');const um=j.usageMetadata||{};return{text:t,usage:normUsage({prompt_tokens:um.promptTokenCount,completion_tokens:um.candidatesTokenCount,total_tokens:um.totalTokenCount})}},
@@ -658,7 +701,7 @@ app.use('/v1',(q,r,next)=>{const o=String(q.headers.origin||'');if(o&&V1_ORIGINS
  data/free-usage.json; batas global harian FREE_DAILY_TOKENS). Model "arkael-ai" = model
  AtmoRouter termurah (default zai/glm-5.3-flash, env ATMO_ROUTER_MODEL); model katalog
  (glm-5.3-flash, dst.) dipetakan di ATMO_MODELS — ID AtmoRouter di sana perlu konfirmasi. */
-app.get('/v1/models',(q,r)=>r.json({object:'list',data:[{id:'arkael-ai',object:'model',owned_by:'arkael',description:'Arkael AI — router otomatis'},{id:'auto',object:'model',owned_by:'arkael'},...atmoCatalog().map(m=>({id:m,object:'model',owned_by:'arkael'}))]}));
+app.get('/v1/models',(q,r)=>r.json({object:'list',data:[{id:'arkael-ai',object:'model',owned_by:'arkael',description:'Arkael AI — router otomatis'},{id:'auto',object:'model',owned_by:'arkael'},...atmoCatalog().map(m=>({id:m,object:'model',owned_by:'arkael'})),{id:'deepseek-v4.1-flash-uncensored',object:'model',owned_by:'arkael'}]}));
 /*===== AGEN TRADING ARKAEL AI — analisis + riset dari DATA PASAR LIVE =====
   HANYA analisis & edukasi: TIDAK ada eksekusi trading, TIDAK ada broker,
   TIDAK ada uang yang bergerak. Dipakai bila body.trade===true di /v1.
@@ -1524,6 +1567,9 @@ function trendingPrompt(dateStr,data){
 }
 app.post('/v1/chat/completions',async(q,r)=>{try{
  const body=q.body||{},msgs=Array.isArray(body.messages)?body.messages:[],model=String(body.model||'arkael-ai');
+ const modelLc=String(model||'').toLowerCase();
+ const isUncensored=modelLc===YETA_MODEL; /* satu-satunya model Yeta yang TIDAK ada di ATMO_MODELS */
+ const isYetaModel=YETA_MODELS.includes(modelLc); /* 1 dari 4 model bahasa Yeta: Uncensored, DeepSeek V4.1 Flash, GLM 5.3 Flash, Kimi K3.1 Pro */
  /* Klien pergi di tengah jawaban (tutup tab / pindah aplikasi / kunci HP):
     hentikan pekerjaan + JANGAN tagih. Tanpa ini, r.write() ke socket mati
     diam-diam gagal (return false, tanpa throw — terbukti eksperimen Node)
@@ -1543,6 +1589,7 @@ app.post('/v1/chat/completions',async(q,r)=>{try{
   else return r.status(401).json({error:{message:'API key ArkaelRouter salah.',type:'invalid_key'}});
  } else free=freeTokCheck(q,did); /* tanpa key = jatah gratis 200rb token/IP (per hari WIB) */
  if(free&&model==='claude-sonnet-5.5')return r.status(403).json({error:{message:'Claude Sonnet hanya untuk kunci Pro — beli paket Sonnet lewat bot Telegram.',type:'forbidden'}});
+ if(free&&isUncensored)return r.status(403).json({error:{message:'DeepSeek V4.1 Flash Uncensored hanya untuk kunci Pro — beli paket Unlimited lewat bot Telegram.',type:'forbidden'}}); /* 3 model Yeta lainnya tetap bisa dipakai gratis lewat rantai lama — jangan gate */
  if(free&&(app.locals.aiPromaxModels||[]).includes(String(model||'').toLowerCase()))return r.status(403).json({error:{message:'Model Muse hanya untuk kunci Pro — beli paket Spesial ProMax lewat bot Telegram.',type:'forbidden'}});
  /* K5 (3 Des 2026): kunci paket Clipper (pro.ai falsy) tidak boleh memakai /v1.
     Sebelumnya gate Sonnet/Hemat/402 dibungkus if(pro&&pro.ai) sehingga kunci
@@ -1565,7 +1612,15 @@ app.post('/v1/chat/completions',async(q,r)=>{try{
      di Sonnet 15x akan menghabiskan biaya server jauh di atas Rp45.000. */
   if((app.locals.aiPromaxModels||[]).includes(mm2)&&!pro.aiPromax)return r.status(403).json({error:{message:'Model Muse hanya untuk paket Spesial ProMax (10 jt token, Rp50.000, 30 hari). Beli lewat bot Telegram atau web Arkael AI.',type:'forbidden'}});
   if(pro.aiHemat&&mm2!=='arkael-ai'&&mm2!=='auto'&&!(app.locals.aiHematModels||[]).includes(mm2))return r.status(403).json({error:{message:'Paket Spesial Hemat hanya untuk 3 model Hemat: GLM 5.3 Flash, DeepSeek V4.1 Flash, MiniMax M2.5.',type:'forbidden'}});
-  if((pro.aiLeft||0)<=0)return r.status(402).json({error:{message:'Kuota token kunci ini sudah habis. Beli paket token lagi lewat bot Telegram.',type:'insufficient_quota'}});
+  /* Paket Unlimited (Yeta): kunci ini HANYA untuk 4 model Yeta; kunci
+     paket lain HANYA tidak boleh Uncensored (3 model lainnya tetap lewat
+     rute lama). Dev/campaign tidak masuk blok ini (pro.ai falsy) jadi
+     tetap lolos seperti biasa. */
+  if(isUncensored&&!pro.aiYeta)return r.status(403).json({error:{message:'DeepSeek V4.1 Flash Uncensored hanya untuk paket Unlimited (1–14 hari, tanpa batas token). Beli lewat bot Telegram atau web Arkael AI.',type:'forbidden'}});
+  if(pro.aiYeta&&!isYetaModel)return r.status(403).json({error:{message:'Paket Unlimited hanya untuk 4 model Yeta: DeepSeek V4.1 Flash Uncensored, DeepSeek V4.1 Flash, GLM 5.3 Flash, Kimi K3.1 Pro — model lain tidak bisa dipakai dengan kunci ini.',type:'forbidden'}});
+  /* Unlimited tidak punya saldo token (aiLeft 0 = tanpa batas, bukan habis):
+     jangan 402 untuk pemegang Yeta yang memakai model Yeta. */
+  if((pro.aiLeft||0)<=0&&!(pro.aiYeta&&isYetaModel))return r.status(402).json({error:{message:'Kuota token kunci ini sudah habis. Beli paket token lagi lewat bot Telegram.',type:'insufficient_quota'}});
  }
  let prompt=msgs.map(m=>(m.role==='system'?'[system] ':'')+msgText(m)).join('\n');
  const modeName=String(body.mode||'').toLowerCase();
@@ -1708,6 +1763,11 @@ app.post('/v1/chat/completions',async(q,r)=>{try{
  const smartPick=isAuto&&smartTier?smartModelFor(smartTier.tier,!!(pro&&pro.aiHemat),smartTier.code):null;
  let routeAtmoId=smartPick?atmoModelFor(smartPick):atmoId;
  let chargeModel=smartPick||model;
+ /* Rute Yeta: pemegang aiYeta (atau dev) yang minta 1 dari 4 model Yeta
+    dilayani langsung Yeta + fallback antar-model Yeta; pemanggil lain
+    yang minta 3 model lama tetap lewat Atmo/rantai gratis. */
+ const useYeta=isYetaModel&&((pro&&pro.aiYeta)||isDevUser);
+ const yetaStartIdx=useYeta?YETA_MODELS.indexOf(modelLc):-1;
  /* 18+ HANYA untuk Pro/dev yang bayar (user 5 Des: "Gratis untuk pro yg bayar"):
     permintaan dewasa di model auto -> Grok 4.7 (terkonfirmasi bisa jawab 18+),
     bukan model termurah yang menolak. Gratis TIDAK dapat 18+. Model eksplisit
@@ -1744,8 +1804,8 @@ app.post('/v1/chat/completions',async(q,r)=>{try{
      /* Multi-batch: tambah usage semua batch (gambar+segmen) supaya kuota tidak undercharge. */
      if(manhuaExtraUsage){pt+=(manhuaExtraUsage.prompt_tokens||0);ct+=(manhuaExtraUsage.completion_tokens||0);tok+=(manhuaExtraUsage.total_tokens||0)}
      if(free){freeTokCharge(free.ip,free.did,tok)}
-     /* S5: multiplier penuh hanya bila AtmoRouter yang melayani; bila rantai fallback (gratis) yang melayani, tagih 1x. */
-     if(pro&&pro.ai&&app.locals.aiCharge){app.locals.aiCharge(auth,streamVia==='atmo'?chargeModel:'arkael-ai',tok)}
+     /* S5: multiplier penuh hanya bila AtmoRouter yang melayani; bila rantai fallback (gratis) yang melayani, tagih 1x. Unlimited (via yeta) tidak ditagih sama sekali. */
+     if(pro&&pro.ai&&app.locals.aiCharge&&streamVia!=='yeta'){app.locals.aiCharge(auth,streamVia==='atmo'?chargeModel:'arkael-ai',tok)}
      if(!sentAny)setSseHeaders();
      /* Panel Manhua (bila ada) dikirim sebagai event SSE sendiri sebelum [DONE],
         supaya klien streaming tetap menampilkannya di chat. */
@@ -1788,7 +1848,15 @@ app.post('/v1/chat/completions',async(q,r)=>{try{
      }
      else{
        let streamed=false;
-       if(atmoKey()&&routeAtmoId){try{const o=await aiOAStream(ATMO_BASE(),atmoKey(),routeAtmoId,prompt,callMsgs,d=>onDelta(d,'atmo',routeAtmoId),mTok,mTO,toolList,toolChoice,onToolDelta);streamUsage=o.usage;streamed=true}catch(e){console.log('[arkaelrouter] atmo stream gagal, fallback rantai lama: '+String(e.message).slice(0,100));if(sentAny)throw e}}
+       if(useYeta){
+         /* Model Unlimited: HANYA Yeta + fallback antar-model Yeta, tanpa
+            fallback ke AtmoRouter/rantai gratis. Gagal sebelum ada chunk
+            -> catch di bawah balas 502. */
+         if(!yetaKey())throw new Error('Kunci Yeta belum dipasang di server (YETA_API_KEY).');
+         const o=await yetaStreamChain(yetaStartIdx,prompt,callMsgs,(d,m)=>onDelta(d,'yeta',m),mTok,mTO,toolList,toolChoice,onToolDelta);
+         streamUsage=o.usage;streamed=true;
+       }
+       if(!streamed&&atmoKey()&&routeAtmoId){try{const o=await aiOAStream(ATMO_BASE(),atmoKey(),routeAtmoId,prompt,callMsgs,d=>onDelta(d,'atmo',routeAtmoId),mTok,mTO,toolList,toolChoice,onToolDelta);streamUsage=o.usage;streamed=true}catch(e){console.log('[arkaelrouter] atmo stream gagal, fallback rantai lama: '+String(e.message).slice(0,100));if(sentAny)throw e}}
        if(!streamed){const resS=await aiRouterStream(prompt,imgs.list.length?imgs.list:null,callMsgs,onDelta,mTok,mTO,toolList,toolChoice,onToolDelta);streamUsage=resS.usage}
      }
      if(!streamText&&!streamToolCalls.length)throw new Error('Router: jawaban kosong');
@@ -1816,6 +1884,9 @@ app.post('/v1/chat/completions',async(q,r)=>{try{
           dewasa — bila DeepSeek + Mistral gagal, jangan fallback ke
           rantai lama; kembalikan error saja. */
        if(modeName==='asmr18'&&isDevUser){const m2=String(e.message||e);console.log('[arkaelrouter] asmr18 stream gagal total (mythomax+mistral): '+m2.slice(0,120));return r.status(500).json({error:{message:m2.slice(0,300),type:'router_error'}})}
+       /* Model Unlimited: Yeta gagal total (semua model Yeta dicoba) -> 502,
+          JANGAN fallback ke rantai gratis/AtmoRouter. */
+       if(useYeta)return r.status(502).json({error:{message:'Yeta tidak dapat dihubungi. '+String(e.message||e).slice(0,200),type:'router_error'}});
        try{
          const res2=free?await aiRouterFree(prompt,false,imgs.list.length?imgs.list:null,callMsgs,mTok,mTO,smartTier?smartTier.tier:null,toolList,toolChoice,voiceCall):await aiRouter(prompt,false,imgs.list.length?imgs.list:null,callMsgs,mTok,mTO,toolList,toolChoice);
          streamVia=res2.via;streamUsage=res2.usage;if(res2.model)usedModel=res2.model;if(res2.toolCalls&&res2.toolCalls.length)onToolDelta(res2.toolCalls.map((c,i)=>({index:i,id:c.id,type:c.type,function:{name:c.function.name,arguments:c.function.arguments}})));
@@ -1844,6 +1915,12 @@ app.post('/v1/chat/completions',async(q,r)=>{try{
  else if(free){/*GRATIS (tanpa kunci / ARKAEL-GRATIS): OpenRouter gratis dulu — jangan sentuh saldo AtmoRouter / kredit OpenAI user*/
   const resF=await aiRouterFree(prompt,false,imgs.list.length?imgs.list:null,callMsgs,mTok,mTO,smartTier?smartTier.tier:null,toolList,toolChoice);via=resF.via;text=resF.text;usage=resF.usage;usedModel=resF.model;toolCalls=resF.toolCalls||null}
  else if(modeName==='asmr18'&&isDevUser){const resA=await asmr18Atmo(prompt,callMsgs,mTok,mTO,toolList,toolChoice);via='atmo';text=resA.text;usage=resA.usage;usedModel=resA.atmoId;chargeModel=resA.model;toolCalls=resA.toolCalls||null}
+ else if(useYeta){
+   /* Model Unlimited: HANYA Yeta + fallback antar-model Yeta — gagal total
+      -> 502 langsung, tanpa fallback ke rantai gratis/AtmoRouter. */
+   if(!yetaKey())return r.status(502).json({error:{message:'Kunci Yeta belum dipasang di server (YETA_API_KEY).',type:'router_error'}});
+   try{const o=await yetaFullChain(yetaStartIdx,prompt,callMsgs,mTok,mTO,toolList,toolChoice);via='yeta';text=o.text;usage=o.usage;usedModel=o.model;toolCalls=o.toolCalls||null}catch(e){console.log('[yeta] gagal total: '+String(e.message).slice(0,120));return r.status(502).json({error:{message:'Yeta tidak dapat dihubungi. '+String(e.message||e).slice(0,200),type:'router_error'}})}
+ }
  else if(atmoKey()&&routeAtmoId){try{const o=await aiOAFull(ATMO_BASE(),atmoKey(),routeAtmoId,prompt,callMsgs,mTok,mTO,toolList,toolChoice);via='atmo';text=o.text;usage=o.usage;usedModel=routeAtmoId;toolCalls=o.toolCalls||null}catch(e){console.log('[arkaelrouter] atmo '+routeAtmoId+' gagal, fallback rantai lama: '+String(e.message).slice(0,100))}}
  if(text===undefined){const res2=await aiRouter(prompt,false,imgs.list.length?imgs.list:null,callMsgs,mTok,mTO,toolList,toolChoice);via=res2.via;text=res2.text;usage=res2.usage;toolCalls=res2.toolCalls||null}
  const imgTok=imgs.list.length*VISION_TOKENS_PER_IMG;
@@ -1856,8 +1933,8 @@ app.post('/v1/chat/completions',async(q,r)=>{try{
     dan jangan kirim respons ke socket mati. */
  if(clientGone)return;
  if(free){freeTokCharge(free.ip,free.did,tok);r.set('X-Arkael-Free-Left',String(Math.max(0,free.left-tok)))}
- /* S5: multiplier penuh hanya bila AtmoRouter yang melayani; bila rantai fallback (gratis) yang melayani, tagih 1x. */
- if(pro&&pro.ai&&app.locals.aiCharge){const left=app.locals.aiCharge(auth,via==='atmo'?chargeModel:'arkael-ai',tok);r.set('X-Arkael-Tokens-Left',String(left))}
+ /* S5: multiplier penuh hanya bila AtmoRouter yang melayani; bila rantai fallback (gratis) yang melayani, tagih 1x. Unlimited (via yeta) tidak ditagih sama sekali. */
+ if(pro&&pro.ai&&app.locals.aiCharge&&via!=='yeta'){const left=app.locals.aiCharge(auth,via==='atmo'?chargeModel:'arkael-ai',tok);r.set('X-Arkael-Tokens-Left',String(left))}
  r.set('X-Arkael-Via',via);r.set('X-Arkael-Model',usedModel);if(tradeMode)r.set('X-Arkael-Trade','1');if(codingMode)r.set('X-Arkael-Mode','coding');if(makalahMode)r.set('X-Arkael-Mode','makalah');if(agamaMode)r.set('X-Arkael-Mode','agama');if(modeName==='manhua')r.set('X-Arkael-Mode','manhua');if(modeName==='trending')r.set('X-Arkael-Mode','trending');if(modeName==='asmr18')r.set('X-Arkael-Mode','asmr18');if(pro)r.set('X-Arkael-Pro','1');
  /* Panel manhua dikirim balik sebagai field `panels` (data URL) supaya klien
     web menampilkannya di chat. Narasi di choices tetap murni teks; klien API
