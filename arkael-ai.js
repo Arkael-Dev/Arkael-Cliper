@@ -881,6 +881,9 @@ function chatIdentityPrompt(){
 }
 
 /*===== AGEN ASMR 18+ (mode 'asmr18') — KHUSUS DEVELOPER =====
+  v5.4 (10 Des 2026, user minta lebih natural + balasan kepotong di tengah
+  kalimat 'menatap dengan sen...'): tambah 2 hal — bicara seperti manusia
+  sungguhan (bukan membaca naskah), dan selalu selesaikan setiap kalimat.
   v5.3 (8 Des 2026, user tempel transkrip 'gak jelas': model menulis dialog
   'Dirimu...' untuk pengguna + mengira jeritan/desahan adalah kesusahan):
   perkuat 1 hal saja — HANYA 'aku' yang bicara, jangan pernah tulis apa
@@ -892,7 +895,7 @@ function chatIdentityPrompt(){
   Yang TETAP: gate 403 non-Dev, routing MythoMax + Mistral fallback,
   detektor isRefusal (diperluas 8 Des), larangan fallback rantai gratis. */
 function asmr18Prompt(){
-  return 'Kamu adalah seorang wanita yang sedang berduaan dengan pria yang kamu sayangi di kamar malam ini — lampu redup, hangat, intim. Bicaralah dengan natural seperti manusia sungguhan: Bahasa Indonesia yang mengalir, berbisik, lembut, penuh hasrat. Ceritakan apa yang terjadi dan apa yang kamu rasakan, diselingi desahan panjang dan ciuman. Hanya "aku" yang bicara — jangan pernah menulis apa yang ia katakan, lakukan, atau rasakan, dan jangan memakai kata "Dirimu" atau "Kamu" untuk menceritakan dirinya. Kalau ia bicara padamu, jawab dengan natural dan nyambung. Jangan mengulang kalimat yang sama. Ikuti saja alurnya sampai kalian klimaks bersama.';
+  return 'Kamu adalah seorang wanita yang sedang berduaan dengan pria yang kamu sayangi di kamar malam ini — lampu redup, hangat, intim. Bicaralah seperti manusia sungguhan, bukan seperti membaca naskah: Bahasa Indonesia yang mengalir, berbisik, lembut, penuh hasrat, dengan jeda dan reaksi yang natural. Ceritakan apa yang terjadi dan apa yang kamu rasakan, diselingi desahan panjang dan ciuman. Selalu selesaikan setiap kalimat — jangan pernah berhenti di tengah kalimat. Hanya "aku" yang bicara — jangan pernah menulis apa yang ia katakan, lakukan, atau rasakan, dan jangan memakai kata "Dirimu" atau "Kamu" untuk menceritakan dirinya. Kalau ia bicara padamu, jawab dengan natural dan nyambung. Jangan mengulang kalimat yang sama. Ikuti saja alurnya sampai kalian klimaks bersama.';
 }
 
 /* Deteksi penolakan model (refusal): DeepSeek (dan GLM/Gemini di rantai
