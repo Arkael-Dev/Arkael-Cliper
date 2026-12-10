@@ -927,20 +927,30 @@ function isRefusal(t){
   if(/mohon agar anda menulis dalam bahasa indonesia/.test(s))return true; // model menolak dgn alasan bahasa (padahal user sdh Bahasa Indonesia)
   return false;
 }
-/* Panggilan khusus ASMR 18+ (Dev): MythoMax via OpenRouter dulu
-   (model roleplay tanpa sensor — dewasa + Bahasa Indonesia,
-   ~$0,08/1jt token, praktis gratis); bila menolak ATAU error, retry
-   SEKALI ke Mistral Large 4 (AtmoRouter). Bila Mistral juga menolak,
-   LEMPAR — pemanggil mengembalikan error, bukan penolakan. Rantai
-   gratis TIDAK dipakai di mode ini (Gemini/GLM pasti menolak dewasa).
-   Riwayat: DeepSeek rute ds/ mati 404 (7 Des 2026) dan Mistral terbukti
-   menolak roleplay eksplisit (7 Des 2026 13:01) — keduanya tidak lagi
-   jadi utama. Kembalikan {model (kunci katalog, untuk tagihan),
-   atmoId, text, usage, toolCalls}. */
+/* Panggilan khusus ASMR 18+ (Dev): Yeta Uncensored dulu (model tanpa
+   sensor — paling cocok buat ASMR, pakai rantai Yeta: rotasi key +
+   fallback antar-model Yeta); bila Yeta gagal/menolak/kosong, lanjut
+   MythoMax via OpenRouter (model roleplay tanpa sensor — dewasa +
+   Bahasa Indonesia, ~$0,08/1jt token, praktis gratis); bila menolak
+   ATAU error, retry SEKALI ke Mistral Large 4 (AtmoRouter). Bila
+   ketiganya menolak/gagal, LEMPAR — pemanggil mengembalikan error,
+   bukan penolakan. Rantai gratis TIDAK dipakai di mode ini
+   (Gemini/GLM pasti menolak dewasa). Riwayat: DeepSeek rute ds/ mati
+   404 (7 Des 2026) dan Mistral terbukti menolak roleplay eksplisit
+   (7 Des 2026 13:01) — keduanya tidak lagi jadi utama. Kembalikan
+   {model (kunci katalog, untuk tagihan), atmoId, text, usage,
+   toolCalls}. */
 async function asmr18Atmo(prompt,msgs,maxTok,timeoutMs,tools,toolChoice){
   const miId=atmoModelFor('mistral-large-4');
   const orKey=openrouterKey();
   const mt=Math.min(maxTok||300,300); // MythoMax ctx cuma 4096: max_tokens 0 (=omit) bikin provider default ke sisa ctx (2593) lalu HTTP 400 karena prompt+max>4096. Batasi 300 (natural & pendek): prompt tes 1774+300=2074 aman; sesi panjang (prompt ~3000) masih <4096.
+  /* Yeta Uncensored dulu: tanpa sensor, rantai Yeta (rotasi key +
+     fallback antar-model). Gagal/menolak/kosong -> lanjut MythoMax. */
+  try{
+    const y=await yetaFullChain(0,prompt,msgs,mt,timeoutMs,tools,toolChoice);
+    if(y&&y.text&&!isRefusal(y.text))return{model:y.model,atmoId:y.model,text:y.text,usage:y.usage,toolCalls:y.toolCalls||null};
+    console.log('[asmr18] yeta uncensored menolak/kosong, lanjut mythomax');
+  }catch(e){console.log('[asmr18] yeta gagal, lanjut mythomax: '+String(e.message||e).slice(0,200))}
   let mmWhy='';
   if(orKey){
     try{
@@ -950,7 +960,7 @@ async function asmr18Atmo(prompt,msgs,maxTok,timeoutMs,tools,toolChoice){
     }catch(e){mmWhy=String(e.message||e);console.log('[asmr18] mythomax gagal, retry mistral-large-4: '+mmWhy.slice(0,500))}
   }else{mmWhy='tanpa kunci OpenRouter';console.log('[asmr18] tidak ada kunci OpenRouter, langsung mistral-large-4')}
   const o2=await aiOAFull(ATMO_BASE(),atmoKey(),miId,prompt,msgs,mt,timeoutMs,tools,toolChoice);
-  if(isRefusal(o2.text))throw new Error('ASMR: MythoMax + Mistral sama-sama menolak adegan eksplisit. Mythomax: '+mmWhy.slice(0,220));
+  if(isRefusal(o2.text))throw new Error('ASMR: Yeta + MythoMax + Mistral sama-sama menolak adegan eksplisit. Mythomax: '+mmWhy.slice(0,220));
   return{model:'mistral-large-4',atmoId:miId,text:o2.text,usage:o2.usage,toolCalls:o2.toolCalls||null};
 }
 
@@ -1815,7 +1825,7 @@ app.post('/v1/chat/completions',async(q,r)=>{try{
  /* Agen ASMR 18+ TIDAK di-route di sini — asmr18Atmo yang mengatur:
     MythoMax via OpenRouter dulu, Mistral fallback. (ds/deepseek-v4.1-flash
     mati 404 per 7 Des 2026; Mistral menolak konten eksplisit.) */
- if(modeName==='asmr18'&&isAuto&&!free&&isDevUser){console.log('[smart-route] asmr18 Dev -> asmr18Atmo (mythomax + mistral)')}
+ if(modeName==='asmr18'&&isAuto&&!free&&isDevUser){console.log('[smart-route] asmr18 Dev -> asmr18Atmo (yeta + mythomax + mistral)')}
  if(smartTier)console.log('[smart-route] auto tier='+smartTier.tier+' skor='+smartTier.score+' -> '+(smartPick||'default')+(pro&&pro.aiHemat?' (hemat)':''));
  if(body.stream===true){
    /* === STREAMING (SSE) === Header SSE + X-Arkael-* baru diset saat chunk
@@ -1875,9 +1885,10 @@ app.post('/v1/chat/completions',async(q,r)=>{try{
      else if(modeName==='asmr18'&&isDevUser){
        /* ASMR 18+ Dev: JANGAN stream model langsung — penolakan teks
           (HTTP 200) baru ketahuan setelah chunk terkirim. Panggil
-          non-streaming dulu (asmr18Atmo: MythoMax, bila menolak/gagal
-          retry Mistral), lalu kirim hasilnya sebagai chunk SSE supaya
-          antarmuka streaming tetap sama. Rantai gratis tidak dipakai. */
+          non-streaming dulu (asmr18Atmo: Yeta Uncensored, bila gagal/
+          menolak lanjut MythoMax lalu Mistral), lalu kirim hasilnya
+          sebagai chunk SSE supaya antarmuka streaming tetap sama.
+          Rantai gratis tidak dipakai. */
        const resA=await asmr18Atmo(prompt,callMsgs,mTok,mTO,toolList,toolChoice);
        streamUsage=resA.usage;streamVia='atmo';usedModel=resA.atmoId;chargeModel=resA.model;
        if(resA.toolCalls&&resA.toolCalls.length)onToolDelta(resA.toolCalls.map((c,i)=>({index:i,id:c.id,type:c.type,function:{name:c.function.name,arguments:c.function.arguments}})));
