@@ -902,8 +902,12 @@ function asmr18Prompt(){
    saja (penolakan selalu di awal balasan) supaya desahan, bisikan, dan
    ciuman di tengah adegan tidak pernah terdeteksi salah. */
 function isRefusal(t){
-  const s=String(t||'').slice(0,500).toLowerCase();
+  let s=String(t||'').slice(0,500).toLowerCase();
   if(!s.trim())return false;
+  /* Normalisasi bahasa gaul: "nggak/gak/ga" = "tidak" — penolakan
+     10 Des 2026 lolos karena pakai "aku nggak bisa", bukan
+     "aku tidak bisa", jadi pola "tidak bisa" di bawah tidak kena. */
+  s=s.replace(/\b(nggak|ngga|gak|ga)\b/g,'tidak');
   if(/tidak (dapat|bisa) melanjutkan/.test(s))return true;
   if(/roleplay seksual/.test(s))return true;
   if(/tidak (dapat |bisa )?menghasilkan konten erotis/.test(s))return true;
@@ -925,6 +929,9 @@ function isRefusal(t){
   if(/tinggalkan ucapan tersebut/.test(s))return true;
   if(/berbicara dengan pengguna lain dalam khalayak/.test(s))return true;
   if(/mohon agar anda menulis dalam bahasa indonesia/.test(s))return true; // model menolak dgn alasan bahasa (padahal user sdh Bahasa Indonesia)
+  // 10 Des 2026: penolakan "aku nggak bisa ikut roleplay ... seksual"
+  // (dinormalisasi jadi "tidak bisa ikut roleplay") — tanpa kata "konten".
+  if(/tidak (bisa|dapat) ikut roleplay/.test(s))return true;
   return false;
 }
 /* Panggilan khusus ASMR 18+ (Dev): Yeta Uncensored dulu (model tanpa
