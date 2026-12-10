@@ -42,6 +42,9 @@ async function ai(p,key,model,prompt,base,json=true){
  else{u=p==='openai'?'https://api.openai.com/v1/chat/completions':p==='deepseek'?'https://api.deepseek.com/chat/completions':p==='custom'?await customUrl(base):'https://openrouter.ai/api/v1/chat/completions';h.Authorization='Bearer '+key;b={model,messages:[{role:'user',content:prompt}]};pick=j=>j.choices[0].message.content}
  const r=await fetch(u,{method:'POST',redirect:'error',headers:h,body:JSON.stringify(b)}),j=await r.json();
  if(!r.ok)throw new Error(JSON.stringify(j.error||j).slice(0,300));return pick(j)}
+/* Index sticky rotasi key Yeta (harus let — rantai const di bawah tidak
+   bisa diubah). Di-reset ke 0 tiap restart server. */
+let yetaKeyIdx=0;
 /*freeai*/const FREEMARK='ARKAEL-GRATIS',isFree=k=>String(k||'').trim().toUpperCase()===FREEMARK,
  freeKeys=()=>{const e=process.env;return[...String(e.GEMINI_KEYS||'').split(','),e.GEMINI_KEY,e.GEMINI_KEY_2,e.GEMINI_KEY_3,e.GEMINI_KEY_4,e.GEMINI_KEY_5,e.GEMINI_API_KEY].map(x=>String(x||'').trim()).filter((x,i,a)=>x&&a.indexOf(x)===i)},
  FU={},FT={d:'',n:0},freeModel=()=>process.env.FREE_MODEL||process.env.AI_MODEL||'gemini-3.5-flash-lite',
@@ -87,13 +90,26 @@ async function ai(p,key,model,prompt,base,json=true){
     ATMO_MODELS, jadi routing dipilih dari token pemanggil: aiYeta/dev ->
     Yeta, lainnya -> rute lama (Atmo/rantai gratis). Hanya Uncensored yang
     tidak ada di ATMO_MODELS, jadi tanpa aiYeta/dev -> 403. Key dari env
-    YETA_API_KEY — hanya dibaca server-side, JANGAN pernah dikirim ke
-    browser. Bila satu model Yeta gagal (kredit/429/5xx), otomatis coba
-    model Yeta berikutnya sesuai urutan YETA_MODELS; semua gagal -> 502.
-    Pemegang aiYeta TIDAK PERNAH jatuh ke AtmoRouter (tidak punya kuota). */
+    YETA_API_KEYS (pisah koma) atau YETA_API_KEY tunggal — hanya dibaca
+    server-side, JANGAN pernah dikirim ke browser. Bila satu model Yeta
+    gagal (kredit/429/5xx), otomatis coba model Yeta berikutnya sesuai
+    urutan YETA_MODELS; bila key gagal karena auth/saldo/rate-limit,
+    otomatis pindah ke key berikutnya (sticky: tetap di key itu selama
+    berhasil). Semua gagal -> 502. Pemegang aiYeta TIDAK PERNAH jatuh ke
+    AtmoRouter (tidak punya kuota). */
  YETA_MODEL='deepseek-v4.1-flash-uncensored',
  YETA_MODELS=['deepseek-v4.1-flash-uncensored','deepseek-v4.1-flash','glm-5.3-flash','kimi-k3.1-pro'],
  yetaKey=()=>String(process.env.YETA_API_KEY||'').trim(),
+ /* Daftar key Yeta: YETA_API_KEYS (pisah koma, spasi/entri kosong
+    dibuang) bila diset, kalau tidak fallback ke YETA_API_KEY tunggal.
+    Dibaca lazy per request. yetaKeyIdx = index key saat ini (sticky).
+    Log HANYA nomor index (key#N), jangan pernah log nilai key. */
+ yetaKeys=()=>{const list=String(process.env.YETA_API_KEYS||'').split(',').map(s=>s.trim()).filter(Boolean);if(list.length)return list;const one=yetaKey();return one?[one]:[]},
+ /* Gagal karena KEY-nya (bukan modelnya): auth/saldo/rate-limit — HTTP
+    401/402/429, atau pesan saldo (insufficient balance dkk) di status
+    apa pun. Key seperti ini tidak akan berhasil bila dicoba lagi di
+    model lain dalam request yang sama, jadi pindah ke key berikutnya. */
+ yetaKeyFail=e=>{const m=String(e&&e.message||e);const s=m.match(/HTTP\s+(\d{3})/);if(s){const c=+s[1];if(c===401||c===402||c===429)return true}return/insufficient|balance|credit|quota|rate.?limit/i.test(m)},
  yetaBase=()=>'https://platform.yeta.ai/v1',
  /* Layak fallback ke model Yeta berikutnya? Hanya gagal backend Yeta:
     kredit habis (402), rate limit (429), error server (5xx), jaringan/
@@ -305,22 +321,43 @@ async function ai(p,key,model,prompt,base,json=true){
     backend (lihat yetaFallbackOk) — bukan error user. Pemegang aiYeta
     tidak pernah jatuh ke AtmoRouter/rantai gratis. */
  yetaFullChain=async(startIdx,prompt,callMsgs,mTok,mTO,toolList,toolChoice)=>{
-   let lastErr=null;
-   for(let i=startIdx;i<YETA_MODELS.length;i++){const m=YETA_MODELS[i];
-     try{const o=await aiOAFull(yetaBase(),yetaKey(),m,prompt,callMsgs,mTok,mTO,toolList,toolChoice);return{...o,model:m}}
-     catch(e){lastErr=e;if(!yetaFallbackOk(e))throw e;console.log('[yeta] '+m+' gagal ('+String(e.message||e).slice(0,100)+'), fallback ke '+(YETA_MODELS[i+1]||'habis'))}
+   const keys=yetaKeys();let lastErr=null,attempts=0;
+   if(yetaKeyIdx>=keys.length)yetaKeyIdx=0;
+   for(let i=startIdx;i<YETA_MODELS.length&&attempts<8;i++){const m=YETA_MODELS[i];
+     /* Loop dalam: coba key-key mulai dari index sticky; key yang gagal
+        karena auth/saldo/rate-limit dilewati ke key berikutnya. Bila
+        hanya 1 key, perilaku sama seperti sebelum rotasi (tanpa putaran
+        key — 401 langsung dilempar, 402/429/5xx fallback model). */
+     let cur=yetaKeyIdx;
+     for(let k=0;k<keys.length&&attempts<8;k++){
+       const ki=cur,key=keys[ki];attempts++;
+       try{const o=await aiOAFull(yetaBase(),key,m,prompt,callMsgs,mTok,mTO,toolList,toolChoice);yetaKeyIdx=ki;return{...o,model:m}}
+       catch(e){lastErr=e;
+         if(keys.length>1&&yetaKeyFail(e)){yetaKeyIdx=(ki+1)%keys.length;cur=yetaKeyIdx;console.log('[yeta] '+m+' key#'+(ki+1)+' gagal ('+String(e.message||e).slice(0,80)+'), pindah ke key#'+(yetaKeyIdx+1));continue}
+         if(!yetaFallbackOk(e))throw e;
+         console.log('[yeta] '+m+' gagal ('+String(e.message||e).slice(0,100)+'), fallback ke '+(YETA_MODELS[i+1]||'habis'));break}
+     }
    }
-   throw lastErr;
+   throw lastErr||new Error('Kunci Yeta belum dipasang di server (YETA_API_KEY).');
  },
  yetaStreamChain=async(startIdx,prompt,callMsgs,emit,mTok,mTO,toolList,toolChoice,onToolDelta)=>{
-   let lastErr=null,gotChunk=false;
+   const keys=yetaKeys();let lastErr=null,gotChunk=false,attempts=0;
    const emitWrap=(d,m)=>{gotChunk=true;emit(d,m)};
    const toolWrap=d=>{gotChunk=true;if(onToolDelta)onToolDelta(d)};
-   for(let i=startIdx;i<YETA_MODELS.length;i++){const m=YETA_MODELS[i];
-     try{const o=await aiOAStream(yetaBase(),yetaKey(),m,prompt,callMsgs,d=>emitWrap(d,m),mTok,mTO,toolList,toolChoice,toolWrap);return{...o,model:m}}
-     catch(e){lastErr=e;if(gotChunk)throw e;if(!yetaFallbackOk(e))throw e;console.log('[yeta] '+m+' gagal ('+String(e.message||e).slice(0,100)+'), fallback ke '+(YETA_MODELS[i+1]||'habis'))}
+   if(yetaKeyIdx>=keys.length)yetaKeyIdx=0;
+   for(let i=startIdx;i<YETA_MODELS.length&&attempts<8;i++){const m=YETA_MODELS[i];
+     let cur=yetaKeyIdx;
+     for(let k=0;k<keys.length&&attempts<8;k++){
+       const ki=cur,key=keys[ki];attempts++;
+       try{const o=await aiOAStream(yetaBase(),key,m,prompt,callMsgs,d=>emitWrap(d,m),mTok,mTO,toolList,toolChoice,toolWrap);yetaKeyIdx=ki;return{...o,model:m}}
+       catch(e){lastErr=e;
+         if(gotChunk)throw e;
+         if(keys.length>1&&yetaKeyFail(e)){yetaKeyIdx=(ki+1)%keys.length;cur=yetaKeyIdx;console.log('[yeta] '+m+' key#'+(ki+1)+' gagal ('+String(e.message||e).slice(0,80)+'), pindah ke key#'+(yetaKeyIdx+1));continue}
+         if(!yetaFallbackOk(e))throw e;
+         console.log('[yeta] '+m+' gagal ('+String(e.message||e).slice(0,100)+'), fallback ke '+(YETA_MODELS[i+1]||'habis'));break}
+     }
    }
-   throw lastErr;
+   throw lastErr||new Error('Kunci Yeta belum dipasang di server (YETA_API_KEY).');
  },
  aiOA=async(base,key,model,prompt)=>(await aiOAFull(base,key,model,prompt)).text,
  aiGeminiFull=async(key,model,prompt,json=true,imgs)=>{const u=`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,parts=[{text:prompt}];if(Array.isArray(imgs))for(const im of imgs)if(im&&im.mime&&im.data)parts.push({inlineData:{mimeType:im.mime,data:im.data}});b={contents:[{parts}]};if(json)b.generationConfig={responseMimeType:'application/json'};const r=await fetch(u,{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':key},body:JSON.stringify(b)}),j=await r.json();if(!r.ok)throw new Error(JSON.stringify(j.error||j).slice(0,300));const t=j.candidates[0].content.parts.filter(p=>!p.thought).map(p=>p.text||'').join('');const um=j.usageMetadata||{};return{text:t,usage:normUsage({prompt_tokens:um.promptTokenCount,completion_tokens:um.candidatesTokenCount,total_tokens:um.totalTokenCount})}},
@@ -1852,7 +1889,7 @@ app.post('/v1/chat/completions',async(q,r)=>{try{
          /* Model Unlimited: HANYA Yeta + fallback antar-model Yeta, tanpa
             fallback ke AtmoRouter/rantai gratis. Gagal sebelum ada chunk
             -> catch di bawah balas 502. */
-         if(!yetaKey())throw new Error('Kunci Yeta belum dipasang di server (YETA_API_KEY).');
+         if(!yetaKeys().length)throw new Error('Kunci Yeta belum dipasang di server (YETA_API_KEY).');
          const o=await yetaStreamChain(yetaStartIdx,prompt,callMsgs,(d,m)=>onDelta(d,'yeta',m),mTok,mTO,toolList,toolChoice,onToolDelta);
          streamUsage=o.usage;streamed=true;
        }
@@ -1918,7 +1955,7 @@ app.post('/v1/chat/completions',async(q,r)=>{try{
  else if(useYeta){
    /* Model Unlimited: HANYA Yeta + fallback antar-model Yeta — gagal total
       -> 502 langsung, tanpa fallback ke rantai gratis/AtmoRouter. */
-   if(!yetaKey())return r.status(502).json({error:{message:'Kunci Yeta belum dipasang di server (YETA_API_KEY).',type:'router_error'}});
+   if(!yetaKeys().length)return r.status(502).json({error:{message:'Kunci Yeta belum dipasang di server (YETA_API_KEY).',type:'router_error'}});
    try{const o=await yetaFullChain(yetaStartIdx,prompt,callMsgs,mTok,mTO,toolList,toolChoice);via='yeta';text=o.text;usage=o.usage;usedModel=o.model;toolCalls=o.toolCalls||null}catch(e){console.log('[yeta] gagal total: '+String(e.message).slice(0,120));return r.status(502).json({error:{message:'Yeta tidak dapat dihubungi. '+String(e.message||e).slice(0,200),type:'router_error'}})}
  }
  else if(atmoKey()&&routeAtmoId){try{const o=await aiOAFull(ATMO_BASE(),atmoKey(),routeAtmoId,prompt,callMsgs,mTok,mTO,toolList,toolChoice);via='atmo';text=o.text;usage=o.usage;usedModel=routeAtmoId;toolCalls=o.toolCalls||null}catch(e){console.log('[arkaelrouter] atmo '+routeAtmoId+' gagal, fallback rantai lama: '+String(e.message).slice(0,100))}}
