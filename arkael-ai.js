@@ -168,6 +168,32 @@ let yetaKeyIdx=0;
  'gpt-6.2-astra':'oai/gpt-6.2-astra', /* Frontier 224x, $5.98/$29.9 per 1jt */
  'gemini-4-carbon':'ag/gemini-4-carbon', /* Frontier 146x, $3.9/$19.5 per 1jt */
  'gemini-4-neon':'ag/gemini-4-neon', /* Frontier 110x, $2.925/$14.625 per 1jt */
+ /* Model baru 10 Des 2026 (CodeBuddy / CodeBuddy CN / DS / Grok / KC — harga dari screenshot pricing AtmoRouter 10 Des 2026) */
+ 'deepseek-v4.1-flash-sg':'cb/deepseek-v4.1-flash-sg', /* Hemat 1x, $0.00525/$0.021 per 1jt, konteks 1M, max output 393K — rute CodeBuddy termurah */
+ 'hy3':'cb/hy3', /* Hemat 1x, $0.0063/$0.0261 per 1jt, konteks 192K, max output 64K */
+ 'deepseek-flash':'ds/deepseek-flash', /* Hemat 1x, $0.0075/$0.03 per 1jt, konteks 1M, max output 393K */
+ 'hy4-preview':'cb/hy4-preview', /* Seimbang 3x, $0.03753/$0.112545 per 1jt, konteks 1M, max output 64K */
+ 'kimi-k2.5':'cb/kimi-k2.5', /* Seimbang 3x, $0.0285/$0.1425 per 1jt, konteks 164K, max output 32K */
+ 'kimi-k2.7':'cb/kimi-k2.7', /* Seimbang 3x, $0.045125/$0.19 per 1jt, konteks 262K, max output 32K — beda dari kimi-k2.7-code */
+ 'kimi-k2.8-preview':'cb/kimi-k2.8-preview', /* Seimbang 3x, $0.045125/$0.19 per 1jt, konteks 1M, max output 32K */
+ 'kimi-k3.1-pro-highspeed':'alicn/kimi/kimi-k3.1-pro-highspeed', /* Seimbang 3x, $0.1/$0.5 per 1jt — varian highspeed Kimi K3.1 Pro, jauh lebih murah dari rute biasa */
+ 'gpt-5.3-codex':'cb/gpt-5.3-codex', /* Seimbang 3x, $0.07875/$0.63 per 1jt, khusus coding, konteks 1M, max output 128K */
+ 'deepseek-v4-flash':'cbcn/deepseek-v4-flash', /* Seimbang 3x, $0.11/$0.33 per 1jt, konteks 1M, max output 128K */
+ 'hy4flash-free':'cbcn/hy4flash-free', /* Seimbang 3x, $0.043/$0.1295 per 1jt, konteks 1M, max output 64K */
+ 'space-bunny':'cbcn/space-bunny', /* Seimbang 3x, $0.075/$0.3 per 1jt, konteks 1M, max output 128K */
+ 'hy4std':'cbcn/hy4std', /* Seimbang 9x, $0.417/$1.2505 per 1jt, konteks 1M, max output 64K */
+ 'glm-5.1':'cbcn/glm-5.1', /* Seimbang 9x, $0.7/$2.2 per 1jt, konteks 200K, max output 48K */
+ 'grok-4.5':'grok/grok-4.5', /* Seimbang 9x, $0.25/$0.75 per 1jt, konteks 500K */
+ 'grok-4.6':'grok/grok-4.6', /* Seimbang 3x, $0.105/$0.315 per 1jt, konteks 500K */
+ 'grok-4.7-build-fast':'grok/grok-4.7-build-fast', /* Seimbang 13x, $0.5/$1.5 per 1jt, konteks 500K */
+ 'step-5':'cbcn/step-5', /* Seimbang 9x, $0.5/$1.35 per 1jt, konteks 1M, max output 64K */
+ 'step-5-preview':'cbcn/step-5-preview', /* Seimbang 9x, $0.5/$1.35 per 1jt, konteks 1M, max output 64K */
+ 'k3':'kc/k3', /* Frontier 56x, $1.5225/$7.6125 per 1jt, konteks 1M, max output 131K */
+ 'k3-256k':'kc/k3-256k', /* Frontier 56x, $1.5225/$7.6125 per 1jt, konteks 262K, max output 131K */
+ 'k3.1-pro':'kc/k3.1-pro', /* Frontier 27x, $1.015/$5.075 per 1jt, konteks 1M, max output 131K — beda dari kimi-k3.1-pro (alicn) */
+ 'claude-opus-4.5':'kiro/claude-opus-4.5', /* Frontier 27x, $0.8375/$4.1875 per 1jt, 83.2% off official — beda dari claude-opus-5.5 */
+ 'k3.1-pro-highspeed':'kc/k3.1-pro-highspeed', /* Frontier 56x, $2.03/$10.15 per 1jt, 49.2% off official — varian highspeed KC, mahal */
+ 'claude-fable-5':'cc/claude-fable-5', /* Frontier 56x, $2.5/$12.5 per 1jt, 75% off official — Fable 5 polos, beda dari fable-5-1/5-2; rute cc/ lebih murah dari az/ $3.725/$18.625 */
  /* Model Muse (Meta, provider mai) — khusus paket Spesial ProMax (Rp50.000, 10 jt, 30 hari).
     Multiplier dihitung dari biaya (blended=(in+out)/2, M≈12,5×blended, acuan Sonnet 15x markup ~2,27x).
     ID dikonfirmasi GET /v1/models AtmoRouter publik 3 Des 2026. */
