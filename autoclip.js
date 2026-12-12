@@ -331,7 +331,7 @@ module.exports=function(deps){
           /* Fallback Whisper (12 Des 2026): video tanpa subtitle — unduh
              audio, transkrip suara dulu, baru scoring seperti biasa.
              Tanpa Whisper di server: pesan jelas, bukan crash. */
-          if(!whisperAvailable())throw new Error('Video ini tidak punya subtitle di YouTube, dan Whisper belum terpasang di server, jadi momen tidak bisa dicari. Coba video lain yang ada subtitlenya.');
+          if(!whisperAvailable())throw new Error('Video ini tidak punya subtitle di YouTube, dan momen tidak bisa dicari dari suaranya saat ini. Coba video lain yang ada subtitlenya.');
           const onEvent=typeof o.onEvent==='function'?o.onEvent:null;
           if(onEvent)onEvent('whisper-start');
           const audio=await fetchAudioFile(o.url);
