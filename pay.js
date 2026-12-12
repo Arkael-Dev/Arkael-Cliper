@@ -736,8 +736,10 @@ const clipDone=async(c,f,jid,mid,cand,jobId)=>{
       return api('editMessageText',{chat_id:c,message_id:mid,text:'Klip selesai, video dikirim di atas.'}).catch(()=>{})}
   }
   const u=siteUrl();
-  const link=(u||'https://arkaelcliper.us.ci')+'/out/clip_'+jid+'.mp4';
-  api('editMessageText',{chat_id:c,message_id:mid,text:'Klip selesai ('+Math.round(sz/1048576*10)/10+' MB). Video terlalu besar untuk dikirim langsung, unduh di sini:\n'+link}).catch(()=>{});
+  /* Cache-buster (?v=...): link /out/ tanpa query pernah tersimpan sebagai 404
+     di cache (4 jam), jadi video tidak bisa diunduh padahal file ada di server. */
+  const link=(u||'https://arkaelcliper.us.ci')+'/out/clip_'+jid+'.mp4?v='+Date.now();
+  api('editMessageText',{chat_id:c,message_id:mid,text:'Klip selesai ('+Math.round(sz/1048576*10)/10+' MB). Video terlalu besar untuk dikirim langsung, unduh di sini:\n'+link,reply_markup:{inline_keyboard:[[{text:'Unduh Klip',url:link}]]}}).catch(()=>{});
  }catch(e){console.log('[tg-clipDone]',String(e&&e.message||e).slice(0,200))}
 };
 /*--- /clipstats (dev): teks statistik, dikirim cmd() lewat tg() ---*/
@@ -882,7 +884,7 @@ app.locals.byTok=byTok; /* dibaca resolver token render (keyresolve.js, dipakai 
   const c=o.chat||TU[String(o.ct||'').replace(/^@/,'').toLowerCase()];
   if(!c||!E.TG_TOKEN)return;
   const u=siteUrl();if(!u)return;
-  tgToH(c,'✅ Klip selesai dirender\n\n🎬 Unduh: '+u+file+'\n⏰ Link aktif sekitar 1 jam, unduh segera.')}catch(e){}};
+  tgToH(c,'✅ Klip selesai dirender\n\n🎬 Unduh: '+u+file+'?v='+Date.now()+'\n⏰ Link aktif sekitar 1 jam, unduh segera.')}catch(e){}};
  app.get('/api/me/pro-key',(q,r)=>{r.setHeader('Cache-Control','no-store');const qk=String(q.query.key||'').trim();if(qk){const b=app.locals.aiBalance(qk);if(b)return r.json({apiKey:qk,plan:b.plan,exp:b.exp,used:b.used,tokensLeft:b.yeta?null:b.left,tokensTotal:b.yeta?null:b.total,hemat:b.hemat,sonnet:b.sonnet,promax:b.promax,yeta:b.yeta,limit:null});const o2=byApiKey(qk);if(o2)return r.json({apiKey:qk,plan:o2.dev?'Developer (1 tahun)':PLANS[o2.plan].n,dev:!!o2.dev,exp:o2.exp,used:o2.apiUsed||0,tokensLeft:null,limit:o2.dev?null:(PLANS[o2.plan].clips?20:null)});return r.status(403).json({error:'API key tidak dikenal atau sudah tidak aktif.'})}
  /* Generate token Dev baru (web + bot pakai logika sama). Dev-only: cookie
     ac_dev ATAU kunci Dev yang valid (?key= / Authorization Bearer).
