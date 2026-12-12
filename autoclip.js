@@ -232,6 +232,12 @@ module.exports=function(deps){
     rlOk=deps.rlOk||(()=>true),
     RL429=deps.RL429||'Terlalu sering, tunggu sebentar.',
     BUSY429=deps.BUSY429||'Server sedang sibuk, coba lagi sebentar.';
+  /* Whisper opsional (diinjeksikan server.js, pola sama seperti aiMod):
+     whisperOk() = true bila whisper.cpp+model atau faster-whisper ada;
+     transcribe(file,dur) = kata ber-timestamp dari file video/audio
+     (antre serial WQ di server.js). Tanpa keduanya = tidak ada Whisper. */
+  const whisperOkFn=deps.whisperOk,transcribeFn=deps.transcribe,
+    whisperAvailable=()=>typeof whisperOkFn==='function'&&typeof transcribeFn==='function'&&!!whisperOkFn();
   let acRun=0; /* kandidat yang sedang jalan (batas global, pola prevRun) */
 
   /*--- ambil subtitle YouTube via yt-dlp (pola --use-dlp-subs) ---*/
@@ -249,6 +255,19 @@ module.exports=function(deps){
     }finally{
       try{fs.readdirSync(OUT).filter(x=>x.startsWith(f)).forEach(x=>{try{fs.unlinkSync(path.join(OUT,x))}catch(e){}})}catch(e){}
     }
+  }
+
+  /*--- unduh audio saja via yt-dlp untuk fallback Whisper (video tanpa
+        subtitle). Mengembalikan path file di OUT, atau null bila gagal.
+        Pemanggil WAJIB menghapus file (finally). ---*/
+  async function fetchAudioFile(url){
+    const base='acw_'+id(),prefix=path.join(OUT,base);
+    try{await sh('yt-dlp',['--no-playlist','-f','ba/b','-o',prefix+'.%(ext)s','--',url],300000)}
+    catch(e){return null}
+    try{
+      const f=fs.readdirSync(OUT).find(x=>x.startsWith(base+'.'));
+      return f?path.join(OUT,f):null;
+    }catch(e){return null}
   }
 
   /*--- Cari kandidat momen tanpa HTTP (dipakai web DAN bot Telegram).
@@ -273,7 +292,22 @@ module.exports=function(deps){
       }else{
         const r=await fetchSubtitles(o.url);
         info=r.info;words=r.words;sentences=r.sentences;subLang=r.subLang;
-        if(words.length<20)throw new Error('Video ini tidak punya subtitle/caption di YouTube, jadi auto-pilih momen tidak bisa jalan. Coba video lain atau pakai Cari klip biasa.');
+        if(words.length<20){
+          /* Fallback Whisper (12 Des 2026): video tanpa subtitle — unduh
+             audio, transkrip suara dulu, baru scoring seperti biasa.
+             Tanpa Whisper di server: pesan jelas, bukan crash. */
+          if(!whisperAvailable())throw new Error('Video ini tidak punya subtitle di YouTube, dan Whisper belum terpasang di server, jadi momen tidak bisa dicari. Coba video lain yang ada subtitlenya.');
+          const onEvent=typeof o.onEvent==='function'?o.onEvent:null;
+          if(onEvent)onEvent('whisper-start');
+          const audio=await fetchAudioFile(o.url);
+          if(!audio)throw new Error('Video ini tidak punya subtitle di YouTube, dan audionya gagal diunduh untuk ditranskrip. Coba video lain.');
+          try{words=await transcribeFn(audio,info.duration||0)}
+          finally{try{fs.unlinkSync(audio)}catch(e){}}
+          if(onEvent)onEvent('whisper-done',words.length);
+          if(words.length<20)throw new Error('Video ini tidak punya suara yang bisa ditranskrip, jadi auto-pilih momen tidak bisa jalan. Coba video lain atau pakai Cari klip biasa.');
+          sentences=sentencesFromWords(words);
+          subLang='';
+        }
       }
       const transcript=transcriptLines(words,120000);
       const prompt=buildPrompt({title:info.title||'',duration:info.duration||0,transcript,count,topic,minDur,maxDur});

@@ -70,7 +70,10 @@ const RENDER_MAXDUR=600; /* M5: durasi klip render maksimal (detik) */
 const RL429='Terlalu sering, tunggu sebentar.',BUSY429='Server sedang sibuk, coba lagi sebentar.';
 /*Fase 1 auto-clipper (5 Des 2026): kandidat momen dari transkrip + hapus
   jeda sunyi. Modul autoclip.js — subtitle yt-dlp + Gemini gratis + ffmpeg. */
-const autoClip=require('./autoclip')({sh,runp,OUT,aiMod,id,chatIp,rlOk,RL429,BUSY429});
+const autoClip=require('./autoclip')({sh,runp,OUT,aiMod,id,chatIp,rlOk,RL429,BUSY429,
+  /* Whisper untuk fallback getCandidates (video tanpa subtitle). Arrow malas:
+     whisperOk/transcribeFile dideklarasi di bawah, baru dipanggil saat runtime. */
+  whisperOk:()=>whisperOk(),transcribe:(file,dur)=>transcribeFile(file,dur)});
 app.post('/api/autoclip/candidates',autoClip.candidates);
 app.post('/api/upload',(q,r)=>{if(!rlOk(rlIp(q)+':up',5,3600e3))return r.status(429).json({error:RL429});
  const name=upSafe(decodeURIComponent(String(q.query.name||'video.mp4'))),ext=(name.split('.').pop()||'mp4').toLowerCase();
@@ -612,17 +615,21 @@ app.post('/api/render',(q,r)=>{const res=startRender({url:q.body.url,start:q.bod
    pay.js membaca semuanya lewat app.locals saat runtime — tidak ada HTTP
    ke diri sendiri, tidak ada cookie. */
 const whisperOk=()=>!!((wCli()&&wMod())||wPy());
+/* Transkrip file video/audio via Whisper (antre serial WQ). Job sementara
+   'tg…' dibuat supaya jlog punya entri jobs, lalu dihapus lagi. Dipakai
+   bot upload DAN fallback Whisper di getCandidates. */
+async function transcribeFile(file,dur){
+  const j='tg'+id();jobs[j]=mkjob();
+  try{return await whisperWords(j,jobs[j],file,dur)}
+  finally{delete jobs[j]}
+}
 /* Kandidat momen dari video upload untuk bot: transkrip Whisper (serial, antre
-   WQ) lalu rantai kandidat yang sama seperti YouTube. Job sementara 'tg…'
-   dibuat supaya jlog/runp punya entri jobs, lalu dihapus lagi. throw Error
+   WQ) lalu rantai kandidat yang sama seperti YouTube. throw Error
    dengan pesan ramah bila Whisper tidak ada / tidak ada suara. */
 const tgUploadCandidates=async up=>{
- const j='tg'+id();jobs[j]=mkjob();
- try{
-  const words=await whisperWords(j,jobs[j],up.file,up.dur);
+  const words=await transcribeFile(up.file,up.dur);
   if(!words.length)throw new Error(whisperOk()?'Video ini tidak punya suara yang bisa ditranskrip, jadi auto-pilih momen tidak bisa jalan. Coba video lain atau kirim link YouTube.':'Whisper belum terpasang di server, jadi video upload belum bisa dicari momennya. Coba kirim link YouTube.');
   return autoClip.getCandidates({words,title:up.name||'',duration:up.dur});
- }finally{delete jobs[j]}
 };
 app.locals.startRender=startRender;
 app.locals.getCandidates=autoClip.getCandidates;

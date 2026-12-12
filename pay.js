@@ -581,7 +581,11 @@ const clipFromLink=(m,url)=>{
  api('sendMessage',{chat_id:c,text:'Mencari momen terbaik dari video ini…'}).then(mm=>{
   const mid=mm&&mm.result?mm.result.message_id:null;
   (async()=>{try{
-    const res=await APP.locals.getCandidates({url});
+    const res=await APP.locals.getCandidates({url,onEvent:ev=>{
+      /* Fallback Whisper: subtitle tidak ada, bot kabari user bahwa proses
+         lanjut ke transkrip suara (agak lama). */
+      if(ev==='whisper-start')api('editMessageText',{chat_id:c,message_id:mid,text:'Subtitle tidak ada, mentranskrip suara dulu, agak lama…'}).catch(()=>{});
+    }});
     await clipShowCands(c,mid,res,url,f);
   }catch(e){api('editMessageText',{chat_id:c,message_id:mid,text:'Gagal cari momen: '+clipErr(e)}).catch(()=>{})}})();
  }).catch(()=>{})};
