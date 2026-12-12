@@ -251,6 +251,39 @@ module.exports=function(deps){
     }
   }
 
+  /*--- Cari kandidat momen tanpa HTTP (dipakai web DAN bot Telegram).
+        o = {url} untuk YouTube, atau {words,title,duration} untuk video upload
+        (kata sudah ditranskrip Whisper). Mengembalikan hasil yang sama seperti
+        handler /api/autoclip/candidates, atau throw Error (pesan ramah).
+        Batas acRun maks 2 dipakai bersama web. ---*/
+  async function getCandidates(o){
+    o=o||{};
+    const count=Math.min(10,Math.max(1,parseInt(o.count)||8));
+    const minDur=15,maxDur=o.dur&&o.dur!=='auto'?Math.min(600,Math.max(30,+o.dur||90)):90;
+    const topic=String(o.topic||'').slice(0,200).trim();
+    if(!aiMod||!aiMod.hasFreeKeys())throw new Error('Mesin AI gratis belum tersedia di server.');
+    if(acRun>=2)throw new Error(BUSY429);
+    acRun++;
+    try{
+      let info,words,sentences,subLang='';
+      if(o.words){
+        words=o.words;sentences=sentencesFromWords(words);
+        info={title:o.title||'',duration:o.duration||0,channel:''};
+        if(words.length<20)throw new Error('Video ini tidak punya suara yang bisa ditranskrip, jadi auto-pilih momen tidak bisa jalan. Coba video lain atau kirim link YouTube.');
+      }else{
+        const r=await fetchSubtitles(o.url);
+        info=r.info;words=r.words;sentences=r.sentences;subLang=r.subLang;
+        if(words.length<20)throw new Error('Video ini tidak punya subtitle/caption di YouTube, jadi auto-pilih momen tidak bisa jalan. Coba video lain atau pakai Cari klip biasa.');
+      }
+      const transcript=transcriptLines(words,120000);
+      const prompt=buildPrompt({title:info.title||'',duration:info.duration||0,transcript,count,topic,minDur,maxDur});
+      const res=await aiMod.complete(prompt,true);
+      const cands=parseCandidates(res.text,sentences,info.duration||0,{count,minDur,maxDur});
+      if(!cands.length)throw new Error('AI tidak menemukan momen yang layak di video ini. Coba video lain atau pakai Cari klip biasa.');
+      return{title:info.title||'',channel:info.channel||info.uploader||'',duration:info.duration||0,subLang,clips:cands,hashtags:[]};
+    }finally{acRun--}
+  }
+
   /*--- POST /api/autoclip/candidates {url, count?, dur?, topic?, lang?}
         Dijalankan lewat jobify di server.js (balas {id}, hasil di /api/job/:id),
         sama seperti /api/analyze. Pakai kunci Gemini gratis server (aiMod.complete),
@@ -263,22 +296,9 @@ module.exports=function(deps){
       let host='';try{host=new URL(url).hostname}catch(e){}
       if(!/^(www\.)?(youtube\.com|youtu\.be)$/.test(host))return r.status(400).json({error:'Auto-pilih momen hanya untuk link YouTube.'});
       if(!aiMod||!aiMod.hasFreeKeys())return r.status(503).json({error:'Mesin AI gratis belum tersedia di server.'});
-      acRun++;
-      try{
-        const{info,words,sentences,subLang}=await fetchSubtitles(url);
-        if(words.length<20)throw new Error('Video ini tidak punya subtitle/caption di YouTube, jadi auto-pilih momen tidak bisa jalan. Coba video lain atau pakai Cari klip biasa.');
-        const count=Math.min(10,Math.max(1,parseInt(b.count)||8));
-        const dur=String(b.dur||'auto');
-        const minDur=15,maxDur=dur==='auto'?90:Math.min(600,Math.max(30,+dur||90));
-        const topic=String(b.topic||'').slice(0,200).trim();
-        const transcript=transcriptLines(words,120000);
-        const prompt=buildPrompt({title:info.title||'',duration:info.duration||0,transcript,count,topic,minDur,maxDur});
-        const res=await aiMod.complete(prompt,true);
-        const cands=parseCandidates(res.text,sentences,info.duration||0,{count,minDur,maxDur});
-        if(!cands.length)throw new Error('AI tidak menemukan momen yang layak di video ini. Coba video lain atau pakai Cari klip biasa.');
-        r.json({title:info.title||'',channel:info.channel||info.uploader||'',duration:info.duration||0,subLang,clips:cands,hashtags:[]});
-      }finally{acRun--}
-    }catch(e){r.status(500).json({error:String(e.message||e).slice(0,300)})}
+      const res=await getCandidates({url,count:parseInt(b.count)||8,dur:String(b.dur||'auto'),topic:String(b.topic||'').slice(0,200).trim()});
+      r.json(res);
+    }catch(e){const m=String(e.message||e);r.status(m===BUSY429?429:500).json({error:m.slice(0,300)})}
   }
 
   /*--- hapus jeda sunyi dari klip yang SUDAH di-render (post-pass).
@@ -312,5 +332,5 @@ module.exports=function(deps){
 
   return{parseVttWords,sentencesFromWords,snapClip,transcriptLines,buildPrompt,parseCandidates,
     extractJsonObject,subRank,
-    parseSilence,keepSegments,silenceFilter,fetchSubtitles,candidates,removeSilence};
+    parseSilence,keepSegments,silenceFilter,fetchSubtitles,candidates,getCandidates,removeSilence};
 };

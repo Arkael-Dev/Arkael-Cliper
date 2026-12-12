@@ -84,6 +84,22 @@ app.post('/api/upload',(q,r)=>{if(!rlOk(rlIp(q)+':up',5,3600e3))return r.status(
    const dur=+o.format.duration||0;if(!dur)throw new Error('bukan video');
    fs.writeFileSync(path.join(UP,uid+'.json'),JSON.stringify({id:uid,name,ext,dur,size}));
    r.json({file:'upload:'+uid,name,dur,size})}catch(e){fail(400,'File bukan video yang valid.')}})});
+/* upSave: simpan buffer video (dari bot Telegram) sebagai upload:u_xxx — format
+   meta sama persis seperti POST /api/upload, jadi upGet()/render bisa memakainya.
+   Mengembalikan {file:'upload:u_xxx',name,dur,size} atau null bila bukan video. */
+const upSave=async(buf,ext,name)=>{
+ ext=String(ext||'mp4').toLowerCase();
+ if(!UPEXT[ext])return null;
+ const uid='u_'+id(),file=path.join(UP,uid+'.'+ext);
+ try{
+  fs.writeFileSync(file,buf);
+  const o=JSON.parse(await sh('ffprobe',['-v','error','-show_entries','format=duration','-of','json',file]));
+  const dur=+o.format.duration||0;if(!dur)throw new Error('bukan video');
+  const pr=await probe(file).catch(()=>({w:0}));if(!(pr.w>0))throw new Error('bukan video');
+  fs.writeFileSync(path.join(UP,uid+'.json'),JSON.stringify({id:uid,name:upSafe(name||'video.'+ext),ext,dur,size:buf.length}));
+  return{file:'upload:'+uid,name:upSafe(name||'video.'+ext),dur,size:buf.length};
+ }catch(e){try{fs.unlinkSync(file)}catch(_){}try{fs.unlinkSync(path.join(UP,uid+'.json'))}catch(_){}return null}
+};
 /*wmfile*/const WMMAX=5*1024*1024,WMEXT={png:1,jpg:1,jpeg:1,webp:1};
 const wmGet=u=>{const m=String(u||'').match(/^wm:(w_[a-z0-9]+)$/);if(!m)return null;
  try{const meta=JSON.parse(fs.readFileSync(path.join(UP,m[1]+'.json'),'utf8'));const file=path.join(UP,m[1]+'.'+meta.ext);
@@ -535,15 +551,21 @@ const wmFile=c=>{const w=c&&c.wmfile?wmGet(c.wmfile):null;return w?w.file:WMF};
 const wmOn=c=>!!c&&c.wm!==false&&fs.existsSync(wmFile(c));
 function wmGraph(c,g){const wide=c&&c.out==='wide',w=wide?300:400,mx=c&&isFinite(+c.wmx)?Math.max(0,Math.min(1,+c.wmx)):1,my=c&&isFinite(+c.wmy)?Math.max(0,Math.min(1,+c.wmy)):.99,p=`(W-w)*${mx}:(H-h)*${my}`;
  return g.replace(/\[v\]$/,'[v0]')+`;[1:v]scale=${w}:-1,format=rgba[wm];[v0][wm]overlay=${p}:format=auto[v]`}
-app.post('/api/render',(q,r)=>{const{url,start,end,cfg}=q.body;if(!upGet(url)&&!okUrl(url))return r.status(400).json({error:'URL tidak valid'});
+/* startRender: inti /api/render yang bisa dipanggil HTTP maupun bot Telegram.
+   o = {url,start,end,cfg,q,notify}. Mengembalikan {id} atau {error,status}.
+   q = req HTTP (web) atau {_order} (bot). notify=false = jangan kirim DM
+   notifyRender (bot mengirim hasilnya sendiri). Gate token/kuota tetap
+   tanggung jawab pemanggil (pay.js), sama seperti handler HTTP. */
+const startRender=o=>{o=o||{};const{url,start,end,cfg}=o,q=o.q,doNotify=o.notify!==false;
+ if(!upGet(url)&&!okUrl(url))return{error:'URL tidak valid',status:400};
  /* M5: validasi start/end (harus angka berhingga, end>start, start>=0) dan
     batas durasi klip — dulu NaN/Infinity lolos ke yt-dlp/ffmpeg. */
  const _s=+start,_e=+end;
- if(!isFinite(_s)||!isFinite(_e)||_s<0||_e<=_s)return r.status(400).json({error:'Waktu klip tidak valid (start/end harus angka, end lebih besar dari start).'});
- if(_e-_s>RENDER_MAXDUR)return r.status(400).json({error:'Durasi klip maksimal '+Math.round(RENDER_MAXDUR/60)+' menit.'});
+ if(!isFinite(_s)||!isFinite(_e)||_s<0||_e<=_s)return{error:'Waktu klip tidak valid (start/end harus angka, end lebih besar dari start).',status:400};
+ if(_e-_s>RENDER_MAXDUR)return{error:'Durasi klip maksimal '+Math.round(RENDER_MAXDUR/60)+' menit.',status:400};
  /* M4: batas konkurensi global render (pola prevRun/frameRun). */
- if(renderRun>=2)return r.status(429).json({error:BUSY429});
- const j=id();jobs[j]=mkjob();jobs[j].url=url;r.json({id:j});renderRun++;
+ if(renderRun>=2)return{error:BUSY429,status:429};
+ const j=id();jobs[j]=mkjob();jobs[j].url=url;renderRun++;
  (async()=>{const J=jobs[j],v=path.join(OUT,'v_'+j+'.mp4'),o=path.join(OUT,'clip_'+j+'.mp4');let voFile=null;try{
   const s=Math.floor(+start),e=Math.max(s+2,Math.ceil(+end)),T=e-s;
   if(cfg)cfg._dur=T;const q720=!!(cfg&&cfg.q==='720');
@@ -581,9 +603,32 @@ app.post('/api/render',(q,r)=>{const{url,start,end,cfg}=q.body;if(!upGet(url)&&!
   if(voFile)try{fs.unlinkSync(voFile)}catch(x){}
   if(J.status==='cancelled')return;
   J.status='done';J.pct=100;J.line='';J.file='/out/clip_'+j+'.mp4';DIAG.counts.renderOk++;
-  try{app.locals.notifyRender&&app.locals.notifyRender(q,J.file)}catch(x){}
+  if(doNotify){try{app.locals.notifyRender&&app.locals.notifyRender(q,J.file)}catch(x){}}
   jlog(j,J.warn?'Selesai, tapi TANPA subtitle (lihat peringatan).':'Selesai. File siap diunduh.');if(J.warn)errlog.job(j,'render-warn',{url,start:s0(start),end:s0(end),cfg})
- }catch(x){try{fs.unlinkSync(v)}catch(y){}if(voFile)try{fs.unlinkSync(voFile)}catch(y){}if(J.status!=='cancelled'){J.status='error';J.error=x.message;jlog(j,'GAGAL: '+x.message);DIAG.counts.renderErr++;diagJob('render',J,{start:s0(start),end:s0(end)});errlog.job(j,'render',{url,start:s0(start),end:s0(end),cfg})}}})().finally(()=>{renderRun--})});
+ }catch(x){try{fs.unlinkSync(v)}catch(y){}if(voFile)try{fs.unlinkSync(voFile)}catch(y){}if(J.status!=='cancelled'){J.status='error';J.error=x.message;jlog(j,'GAGAL: '+x.message);DIAG.counts.renderErr++;diagJob('render',J,{start:s0(start),end:s0(end)});errlog.job(j,'render',{url,start:s0(start),end:s0(end),cfg})}}})().finally(()=>{renderRun--});
+ return{id:j}};
+app.post('/api/render',(q,r)=>{const res=startRender({url:q.body.url,start:q.body.start,end:q.body.end,cfg:q.body.cfg,q});if(res.error)return r.status(res.status||400).json({error:res.error});return r.json({id:res.id})});
+/* Jembatan bot Telegram <-> render/kandidat (12 Des 2026, Clipper lewat bot).
+   pay.js membaca semuanya lewat app.locals saat runtime — tidak ada HTTP
+   ke diri sendiri, tidak ada cookie. */
+const whisperOk=()=>!!((wCli()&&wMod())||wPy());
+/* Kandidat momen dari video upload untuk bot: transkrip Whisper (serial, antre
+   WQ) lalu rantai kandidat yang sama seperti YouTube. Job sementara 'tg…'
+   dibuat supaya jlog/runp punya entri jobs, lalu dihapus lagi. throw Error
+   dengan pesan ramah bila Whisper tidak ada / tidak ada suara. */
+const tgUploadCandidates=async up=>{
+ const j='tg'+id();jobs[j]=mkjob();
+ try{
+  const words=await whisperWords(j,jobs[j],up.file,up.dur);
+  if(!words.length)throw new Error(whisperOk()?'Video ini tidak punya suara yang bisa ditranskrip, jadi auto-pilih momen tidak bisa jalan. Coba video lain atau kirim link YouTube.':'Whisper belum terpasang di server, jadi video upload belum bisa dicari momennya. Coba kirim link YouTube.');
+  return autoClip.getCandidates({words,title:up.name||'',duration:up.dur});
+ }finally{delete jobs[j]}
+};
+app.locals.startRender=startRender;
+app.locals.getCandidates=autoClip.getCandidates;
+app.locals.tgUploadCandidates=tgUploadCandidates;
+app.locals.upSave=upSave;
+app.locals.whisperOk=whisperOk;
 app.post('/api/preview',(q,r)=>{if(!rlOk(rlIp(q)+':pv',10,6e4))return r.status(429).json({error:RL429});
  if(prevRun>=2)return r.status(429).json({error:BUSY429});
  const{url,start,end}=q.body;if(!upGet(url)&&!okUrl(url))return r.status(400).json({error:'URL tidak valid'});
