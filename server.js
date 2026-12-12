@@ -26,7 +26,16 @@ require('./pay')(app,jobs);const errlog=require('./errlog')(jobs);
 const {createKeyResolver}=require('./keyresolve');
 const resolveAiKey=createKeyResolver({byTok:k=>app.locals.byTok?app.locals.byTok(k):null,isFreeKey:k=>aiMod.isFreeKey(k)});
 const RC=(()=>{try{return require('child_process').execFileSync('yt-dlp',['--help'],{encoding:'utf8',maxBuffer:1<<26}).includes('--remote-components')}catch(e){return false}})();
-const ytJs=a=>process.env.YTDLP_JS?['--js-runtimes','node',...(RC?['--remote-components','ejs:github']:[]),...a]:a;
+/* Cookies YouTube untuk yt-dlp (13 Des 2026): YouTube memblokir IP VPS
+   (bot-check) bila yt-dlp tanpa cookies login. ytDlCk() di depan semua
+   argumen yt-dlp (sh/runp, termasuk autoclip.js yang memakai sh/runp
+   dari sini) — hanya bila file ada, jadi tanpa file perilaku persis
+   seperti dulu. Lihat ytdlp-cookies.js. */
+const {cookiesArgs:ytDlCk}=require('./ytdlp-cookies');
+/* ytJs: susun argumen yt-dlp — cookies dulu (bila ada), lalu js-runtimes
+   bila YTDLP_JS diisi. Ditulis dengan if (bukan ternary bersarang) karena
+   ternary bersarang di dalam spread array tidak bisa di-parse Node. */
+const ytJs=a=>{const j=[];if(process.env.YTDLP_JS){j.push('--js-runtimes','node');if(RC)j.push('--remote-components','ejs:github')}return[...ytDlCk(),...j,...a]};
 const NICE=(()=>{try{require('child_process').execFileSync('nice',['-n','0','true']);return true}catch(e){return false}})();const nz=(c,a)=>NICE?['nice',['-n','15',c,...a]]:[c,a];
 /*bunuh seluruh pohon proses: yt-dlp membawa anak (runtime JS node, helper remote-component).
   execFile/spawn biasa hanya membunuh anak langsung, sisanya jadi yatim dan menggantung server.*/

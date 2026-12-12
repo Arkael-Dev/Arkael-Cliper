@@ -1,5 +1,8 @@
 // Cari channel/video YouTube yang cepat viral. Tanpa API key (pakai yt-dlp). Kalau YT_API_KEY diisi di .env, pakai YouTube Data API.
 const {execFile}=require('child_process');
+/* Cookies YouTube untuk yt-dlp (13 Des 2026, lihat ytdlp-cookies.js):
+   ditambahkan hanya bila file ada. */
+const {cookiesArgs:ytDlCk}=require('./ytdlp-cookies');
 const API='https://www.googleapis.com/youtube/v3/';
 const cache=new Map(),hits=new Map();let day='',used=0;
 const KEY=()=>process.env.YT_API_KEY||'';
@@ -25,13 +28,13 @@ const dlp=async(q,d,v,rg)=>{
  const rel=await slot();
  try{
   const url='https://www.youtube.com/results?'+new URLSearchParams({search_query:q,sp:spb(d,v),...(rg&&rg!=='WW'?{hl:rg==='ID'?'id':'en',gl:rg}:{})});
-  const o=await new Promise((ok,no)=>execFile('yt-dlp',['--flat-playlist','-J','--playlist-end','30','--no-warnings','--extractor-args','youtube:lang='+(rg==='ID'?'id':'en'),...(rg&&rg!=='WW'?['--geo-bypass-country',rg]:[]),'--',url],{maxBuffer:1<<26,timeout:60000},(e,so,se)=>e?no(new Error(String(se||e.message).slice(-300))):ok(so)));
+  const o=await new Promise((ok,no)=>execFile('yt-dlp',[...ytDlCk(),'--flat-playlist','-J','--playlist-end','30','--no-warnings','--extractor-args','youtube:lang='+(rg==='ID'?'id':'en'),...(rg&&rg!=='WW'?['--geo-bypass-country',rg]:[]),'--',url],{maxBuffer:1<<26,timeout:60000},(e,so,se)=>e?no(new Error(String(se||e.message).slice(-300))):ok(so)));
   return (JSON.parse(o).entries||[]).filter(Boolean)
  }finally{rel()}};
 const det=async id=>{
  const rel=await slot();
  try{
-  const o=await new Promise((ok,no)=>execFile('yt-dlp',['-J','--no-playlist','--skip-download','--no-warnings',...(process.env.YTDLP_JS?['--js-runtimes','node']:[]),'--','https://www.youtube.com/watch?v='+id],{maxBuffer:1<<26,timeout:60000},(e,so,se)=>e?no(new Error(String(se||e.message).slice(-300))):ok(so)));
+  const o=await new Promise((ok,no)=>execFile('yt-dlp',[...ytDlCk(),'-J','--no-playlist','--skip-download','--no-warnings',...(process.env.YTDLP_JS?['--js-runtimes','node']:[]),'--','https://www.youtube.com/watch?v='+id],{maxBuffer:1<<26,timeout:60000},(e,so,se)=>e?no(new Error(String(se||e.message).slice(-300))):ok(so)));
   return JSON.parse(o)
  }finally{rel()}};
 /*rel*/const STOP=new Set(['terbaru','video','full','live','yang','dan','di','ke','dari','the','and','of','new','update','2024','2025','2026','dengan','untuk','episode','part']);

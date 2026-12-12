@@ -66,6 +66,9 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { spawn } = require('child_process');
+/* Cookies YouTube untuk yt-dlp (13 Des 2026, lihat ytdlp-cookies.js):
+   dipakai di ekstraksi audio YouTube di bawah, hanya bila file ada. */
+const {cookiesArgs:ytDlCk}=require('./ytdlp-cookies');
 /* Fallback Edge (Ardi/Gadis) untuk /api/pro/tts bila fishKey/referenceId
    tidak diisi — modul yang sama seperti dipakai /api/tts di arkael-ai.js. */
 const { edgeTTS: edgeSpeak, VOICES: TTS_VOICES } = require('./edge-tts');
@@ -515,7 +518,7 @@ function registerDevVoice(app, opts) {
           fs.mkdirSync(VOICES_DIR(), { recursive: true });
           const tmpBase = path.join(VOICES_DIR(), 'yt-' + newId());
           try {
-            await run('yt-dlp', ['-x', '--audio-format', 'mp3', '--audio-quality', '0', '--no-playlist', '-o', tmpBase + '.%(ext)s', '--', url], 120000);
+            await run('yt-dlp', [...ytDlCk(), '-x', '--audio-format', 'mp3', '--audio-quality', '0', '--no-playlist', '-o', tmpBase + '.%(ext)s', '--', url], 120000);
           } catch (e) {
             return r.status(502).json({ error: 'Gagal mengambil audio YouTube: ' + String(e.message || e).slice(0, 200) });
           }
