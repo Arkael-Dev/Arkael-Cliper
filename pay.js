@@ -475,7 +475,7 @@ const CLIP_MAX_VIDEO=20*1024*1024,CLIP_MAX_SEND=50*1024*1024,CLIP_CAND_HOUR=3;
 const clipMm=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
 const clipErr=e=>String(e&&e.message||e).slice(0,200);
 const clipKb=()=>({keyboard:[[{text:'Buat Klip'},{text:'Token Saya'}],[{text:'Beli Paket'},{text:'Bantuan'}]],resize_keyboard:true});
-const clipHelp='Buat Klip (Arkael Clipper lewat Telegram)\n\n1. Ketuk Buat Klip, lalu kirim link YouTube atau upload video (maks 20 MB).\n2. Bot cari momen terbaik (maks 8), ketuk nomor momen yang mau dirender.\n3. Klip jadi 9:16, 1080p, caption Indonesia, ada watermark.\n4. Cam dan watermark bisa diatur lewat tombol Pengaturan di hasil cari momen.\n\nGratis 3 klip/hari. Punya token Clipper? Tautkan di menu Token Saya, lalu render pakai token itu. Beli paket: menu Beli Paket.';
+const clipHelp='Buat Klip (Arkael Clipper lewat Telegram)\n\n1. Ketuk Buat Klip, lalu kirim link YouTube atau upload video (maks 20 MB).\n2. Bot cari momen terbaik (maks 8), ketuk nomor momen yang mau dirender.\n3. Klip jadi 9:16, 1080p, caption Indonesia, ada watermark.\n4. Cam, watermark, dan font caption bisa diatur lewat tombol Pengaturan di hasil cari momen.\n\nGratis 3 klip/hari. Punya token Clipper? Tautkan di menu Token Saya, lalu render pakai token itu. Beli paket: menu Beli Paket.';
 const clipMenu='Buat klip baru — kirim link YouTube atau upload video (maks 20 MB).\n\nBot akan cari momen terbaiknya, kamu pilih nomornya, lalu klip dirender (9:16, 1080p, caption Indonesia, watermark).';
 const clipYtRe=/(https?:\/\/(?:www\.)?(?:youtube\.com\/(?:watch\?[^ \n]*|shorts\/[^\s?/]+|live\/[^\s?/]+)|youtu\.be\/[^\s?/]+))/i;
 /*--- kuota bot: gratis 3 klip/hari per Telegram user id, reset hari WIB.
@@ -577,7 +577,7 @@ const clipShowCands=async(c,mid,res,src,f)=>{
  saveTC();tgStats().cand++;saveTC();
  const kb=res.clips.map((x,i)=>[{text:(i+1)+'. '+String(x.title||'Momen '+(i+1)).slice(0,40),callback_data:'cl:'+jid+':'+i}]);
  kb.push([{text:'Auto — render momen terbaik',callback_data:'cl:'+jid+':auto'}]);
- kb.push([{text:'Pengaturan cam dan watermark',callback_data:'opt:open'}]);
+ kb.push([{text:'Pengaturan klip',callback_data:'opt:open'}]);
  await api('editMessageText',{chat_id:c,message_id:mid,text:clipCandText(res),reply_markup:{inline_keyboard:kb}})};
 const clipFromLink=(m,url)=>{
  const c=m.chat.id,f=m.from||{};
@@ -635,23 +635,27 @@ const clipPick=async c=>{
   clipRender(cid,f,jb,cand,(c.message||{}).message_id,m[1]);
  }catch(e){console.log('[tg-clipPick]',String(e&&e.message||e).slice(0,200))}
 };
-/*--- Pengaturan klip (Fase 2): cam + watermark, tersimpan per user (TC.opt),
-      dipakai render berikutnya. Default = Fase 1 (tanpa cam, watermark nyala
-      kanan bawah). Opsi dipetakan ke field cfg mesin web yang sama
-      (graph0/wmGraph di server.js): wc/layout/top/size/cam/game/mode untuk
-      cam, wm/wmx/wmy untuk watermark. Rect cam/game = default web
+/*--- Pengaturan klip (Fase 2/3): cam + watermark + font caption, tersimpan
+      per user (TC.opt), dipakai render berikutnya. Default = Fase 1 (tanpa
+      cam, watermark nyala kanan bawah, font Poppins). Opsi dipetakan ke field
+      cfg mesin web yang sama (graph0/wmGraph di server.js): wc/layout/top/
+      size/cam/game/mode untuk cam, wm/wmx/wmy untuk watermark, cf untuk
+      font caption (FONTS di server.js). Rect cam/game = default web
       (public/index.html st). ---*/
 const CLIP_CAM_OPTS=['off','circle','top','bottom'];
 const CLIP_WM_POS={br:[1,.99],bl:[0,.99],tr:[1,0],tl:[0,0]};
 const CLIP_CAM_LABEL={off:'Mati',circle:'Bulat',top:'Atas (belah)',bottom:'Bawah (belah)'};
 const CLIP_WMPOS_LABEL={br:'kanan bawah',bl:'kiri bawah',tr:'kanan atas',tl:'kiri atas'};
+const CLIP_FONT_OPTS=['poppins','anton','bebas','bangers','archivo','lilita'];
+const CLIP_FONT_LABEL={poppins:'Poppins',anton:'Anton',bebas:'Bebas Neue',bangers:'Bangers',archivo:'Archivo Black',lilita:'Lilita One'};
 const clipOpt=uid=>{const o=(TC.opt&&TC.opt[String(uid)])||{};
  return{cam:CLIP_CAM_OPTS.includes(o.cam)?o.cam:'off',
   wm:o.wm==='off'?'off':'on',
-  wmpos:Object.hasOwn(CLIP_WM_POS,o.wmpos)?o.wmpos:'br'}};
+  wmpos:Object.hasOwn(CLIP_WM_POS,o.wmpos)?o.wmpos:'br',
+  cf:CLIP_FONT_OPTS.includes(o.cf)?o.cf:'poppins'}};
 const clipCfg=uid=>{
  const o=clipOpt(uid);
- const cfg={plat:'tiktok',sub:true,tr:true,wm:o.wm!=='off'};
+ const cfg={plat:'tiktok',sub:true,tr:true,wm:o.wm!=='off',cf:o.cf};
  if(o.wm!=='off'){const p=CLIP_WM_POS[o.wmpos];cfg.wmx=p[0];cfg.wmy=p[1]}
  if(o.cam!=='off'){
   cfg.wc='draw';cfg.mode='gaming';cfg.fit='fill';cfg.crop=.5;
@@ -662,13 +666,16 @@ const clipCfg=uid=>{
  }
  return cfg};
 const clipOptText=uid=>{const o=clipOpt(uid);
- return 'Pengaturan klip\n\nCam: '+CLIP_CAM_LABEL[o.cam]+'\nWatermark: '+(o.wm==='off'?'Mati':'Nyala ('+CLIP_WMPOS_LABEL[o.wmpos]+')')+'\n\nPengaturan dipakai untuk render berikutnya. Ketuk tombol di bawah untuk mengubah.'};
+ return 'Pengaturan klip\n\nCam: '+CLIP_CAM_LABEL[o.cam]+'\nWatermark: '+(o.wm==='off'?'Mati':'Nyala ('+CLIP_WMPOS_LABEL[o.wmpos]+')')+'\nFont: '+CLIP_FONT_LABEL[o.cf]+'\n\nPengaturan dipakai untuk render berikutnya. Ketuk tombol di bawah untuk mengubah.'};
 const clipOptKb=()=>({inline_keyboard:[
  [{text:'Cam: Mati',callback_data:'opt:cam:off'},{text:'Cam: Bulat',callback_data:'opt:cam:circle'}],
  [{text:'Cam: Atas',callback_data:'opt:cam:top'},{text:'Cam: Bawah',callback_data:'opt:cam:bottom'}],
  [{text:'Watermark: Nyala',callback_data:'opt:wm:on'},{text:'Watermark: Mati',callback_data:'opt:wm:off'}],
  [{text:'Posisi: kanan bawah',callback_data:'opt:wmpos:br'},{text:'Posisi: kiri bawah',callback_data:'opt:wmpos:bl'}],
  [{text:'Posisi: kanan atas',callback_data:'opt:wmpos:tr'},{text:'Posisi: kiri atas',callback_data:'opt:wmpos:tl'}],
+ [{text:'Font: Poppins',callback_data:'opt:cf:poppins'},{text:'Font: Anton',callback_data:'opt:cf:anton'}],
+ [{text:'Font: Bebas Neue',callback_data:'opt:cf:bebas'},{text:'Font: Bangers',callback_data:'opt:cf:bangers'}],
+ [{text:'Font: Archivo Black',callback_data:'opt:cf:archivo'},{text:'Font: Lilita One',callback_data:'opt:cf:lilita'}],
  [{text:'Selesai',callback_data:'opt:done'}]]});
 const clipOptCb=async c=>{
  const f=c.from||{},cid=(c.message||{}).chat?((c.message||{}).chat.id):(c.message||{}).chat_id;
@@ -678,10 +685,11 @@ const clipOptCb=async c=>{
   const k=parts[1],v=parts[2];
   const uid=String(f.id);
   if(k==='open')return api('sendMessage',{chat_id:cid,text:clipOptText(uid),reply_markup:clipOptKb()});
-  if(k==='done'){const o=clipOpt(uid);return api('editMessageText',{chat_id:cid,message_id:(c.message||{}).message_id,text:'Pengaturan disimpan.\n\nCam: '+CLIP_CAM_LABEL[o.cam]+'\nWatermark: '+(o.wm==='off'?'Mati':'Nyala ('+CLIP_WMPOS_LABEL[o.wmpos]+')')}).catch(()=>{})}
+  if(k==='done'){const o=clipOpt(uid);return api('editMessageText',{chat_id:cid,message_id:(c.message||{}).message_id,text:'Pengaturan disimpan.\n\nCam: '+CLIP_CAM_LABEL[o.cam]+'\nWatermark: '+(o.wm==='off'?'Mati':'Nyala ('+CLIP_WMPOS_LABEL[o.wmpos]+')')+'\nFont: '+CLIP_FONT_LABEL[o.cf]}).catch(()=>{})}
   if(k==='cam'&&CLIP_CAM_OPTS.includes(v)){TC.opt[uid]=clipOpt(uid);TC.opt[uid].cam=v;saveTC()}
   else if(k==='wm'&&(v==='on'||v==='off')){TC.opt[uid]=clipOpt(uid);TC.opt[uid].wm=v;saveTC()}
   else if(k==='wmpos'&&Object.hasOwn(CLIP_WM_POS,v)){TC.opt[uid]=clipOpt(uid);TC.opt[uid].wmpos=v;saveTC()}
+  else if(k==='cf'&&CLIP_FONT_OPTS.includes(v)){TC.opt[uid]=clipOpt(uid);TC.opt[uid].cf=v;saveTC()}
   else return;
   return api('editMessageText',{chat_id:cid,message_id:(c.message||{}).message_id,text:clipOptText(uid),reply_markup:clipOptKb()}).catch(()=>{});
  }catch(e){console.log('[tg-clipOptCb]',String(e&&e.message||e).slice(0,200))}
