@@ -362,6 +362,7 @@ const cb=async q=>{const f=q.from,c=q.message&&q.message.chat.id,d=String(q.data
   return}
  if(pf==='cl'){if(!c||q.message.chat.type!=='private')return;return clipPick(q)}
  if(pf==='tk'){if(!c||q.message.chat.type!=='private')return;return clipTokenCb(q)}
+ if(pf==='opt'){if(!c||q.message.chat.type!=='private')return;return clipOptCb(q)}
  if(!c||!(pf==='p'||pf==='q')||!Object.hasOwn(PLANS,k))return;
  if(q.message.chat.type!=='private')return;
  if(!lim('tb'+f.id,5))return api('sendMessage',{chat_id:c,text:'Terlalu sering, tunggu sebentar.'});
@@ -374,7 +375,7 @@ const cb=async q=>{const f=q.from,c=q.message&&q.message.chat.id,d=String(q.data
  if(!ok.ok)api('sendMessage',{chat_id:c,text:cap+'\n(Gambar QR gagal dikirim, buka web untuk melihat QRIS.)',reply_markup:rm})};
 const cmds=async()=>{await api('setMyCommands',{commands:[{command:'paket',description:'🛒 Pilih dan beli paket'},{command:'aipaket',description:'🤖 Beli token AI (Arkael AI)'},{command:'start',description:'🔗 Hubungkan akun dan lihat paket'},{command:'bantuan',description:'💬 Bantuan pembayaran'},{command:'clip',description:'Buat klip dari link YouTube atau video'},{command:'token',description:'Token Saya: paket, sisa, tautkan token'}]});
  await api('setMyCommands',{scope:{type:'all_group_chats'},commands:[{command:'paket',description:'🛒 Lihat paket dan cara beli'},{command:'bantuan',description:'💬 Bantuan pembayaran'}]});
- if(E.TG_CHAT)await api('setMyCommands',{scope:{type:'chat',chat_id:+E.TG_CHAT},commands:[{command:'paket',description:'🛒 Pilih dan beli paket'},{command:'status',description:'📊 Cek HP dan pesanan menunggu'},{command:'belum',description:'🧾 Semua pesanan belum diberi token'},{command:'sudah',description:'✅ Pesanan yang sudah lunas'},{command:'lunas',description:'💳 Lunasi manual: /lunas NOMINAL'},{command:'token',description:'🔑 Lihat token: /token NOMINAL'},{command:'cabut',description:'🚫 Cabut token: /cabut NOMINAL'},{command:'dev',description:'🛠 Token developer (akses penuh)'},{command:'devoff',description:'🧹 Cabut semua token developer'},{command:'gentoken',description:'🎁 Buat token campaign: /gentoken HARI [@username]'},{command:'help',description:'📋 Daftar perintah admin'},{command:'broadcast',description:'📣 Kirim pesan ke semua pengguna & grup'},{command:'subs',description:'👥 Jumlah pengguna bot'},{command:'users',description:'👥 Daftar pengguna (username + ID)'},{command:'blocked',description:'🚫 Siapa yang memblokir bot'},{command:'clipstats',description:'Statistik klip bot'}]})};
+ if(E.TG_CHAT)await api('setMyCommands',{scope:{type:'chat',chat_id:+E.TG_CHAT},commands:[{command:'paket',description:'🛒 Pilih dan beli paket'},{command:'status',description:'📊 Cek HP dan pesanan menunggu'},{command:'belum',description:'🧾 Semua pesanan belum diberi token'},{command:'sudah',description:'✅ Pesanan yang sudah lunas'},{command:'lunas',description:'💳 Lunasi manual: /lunas NOMINAL'},{command:'token',description:'🔑 Lihat token: /token NOMINAL'},{command:'cabut',description:'🚫 Cabut token: /cabut NOMINAL'},{command:'dev',description:'🛠 Token developer (akses penuh)'},{command:'devoff',description:'🧹 Cabut semua token developer'},{command:'gentoken',description:'🎁 Buat token campaign: /gentoken HARI [@username]'},{command:'help',description:'📋 Daftar perintah admin'},{command:'broadcast',description:'📣 Kirim pesan ke semua pengguna & grup'},{command:'subs',description:'👥 Jumlah pengguna bot'},{command:'users',description:'👥 Daftar pengguna (username + ID)'},{command:'blocked',description:'🚫 Siapa yang memblokir bot'},{command:'clipstats',description:'Statistik klip bot'},{command:'clip',description:'Buat klip dari link YouTube atau video'},{command:'cliptoken',description:'Token Saya Clipper: tautkan token'}]})};
 const ucTxt=()=>{const u=Object.values(O).filter(o=>o.st==='paid'&&o.via==='ss'&&!o.cf&&!o.dev&&Date.now()-o.t<2*DAY).sort((a,b)=>b.t-a.t);return u.length?'\n\n🧾 Lunas lewat screenshot, uangnya belum terdeteksi masuk: '+u.length+'\n'+u.slice(0,8).map(o=>rp(o.amt)+' · '+MN(o.m)+' · '+ago(Date.now()-o.t)+' lalu · '+(o.ct||'-')).join('\n')+'\nKalau uang tidak ada: /cabut NOMINAL':''};
 const cmd=txt=>{const[c0,a]=txt.trim().split(/\s+/),c=String(c0||'').toLowerCase().replace(/@\w+$/,'');
  if(c==='/status'){const l=waiting().sort((x,y)=>y.t-x.t),sh=l.slice(0,10);
@@ -448,7 +449,7 @@ const cmd=txt=>{const[c0,a]=txt.trim().split(/\s+/),c=String(c0||'').toLowerCase
   for(let i=0;i<b.length;i+=40)tg((i?'':'🚫 Memblokir/menghapus bot ('+list.length+')\n\n')+b.slice(i,i+40).join('\n')+(i+40>=b.length?'\n\nMereka otomatis dihapus dari daftar broadcast.':''))}
  else if(c==='/clipstats')tg(clipStatsText())
  else if(c==='/broadcast'){const txt2=txt.trim().slice(c0.length).trim();if(!txt2)return tg('ℹ️ Format: /broadcast TEKS PESAN\nContoh:\n/broadcast 🛒 Promo hari ini, paket 7 hari cuma Rp10.000!\n\nUntuk gambar: kirim gambar ke bot dengan caption /broadcast, atau balas gambar dengan /broadcast.\nUntuk video: kirim video ke bot dengan caption /broadcast, atau balas video dengan /broadcast.\nBot selalu minta konfirmasi dulu sebelum mengirim.');if(txt2.length>4000)return tg('❌ Pesan terlalu panjang (maks 4000 karakter).');const{priv,grp}=bcTargets();if(!priv.length&&!grp.length)return tg('❌ Belum ada pengguna/grup untuk broadcast. Pengguna harus tekan Start di bot dulu, grup harus /promo_on.');BC[String(E.TG_CHAT)]={kind:'text',text:txt2};bcConfirm('📣 Pratinjau broadcast\n\n'+txt2.slice(0,1500)+'\n\n👤 '+priv.length+' pengguna privat · 👥 '+grp.length+' grup promo\nKirim sekarang?')}
- else if(c==='/start'||c==='/help')tg('🛠 MENU ADMIN\n\n📊 /status\nCek pesanan menunggu\n\n💳 /lunas NOMINAL\nLunasi manual, contoh: /lunas 2022\n\n🔑 /token NOMINAL\nLihat token dan kontak pembeli\n\n🚫 /cabut NOMINAL\nCabut token (kalau bukti bayar ternyata palsu)\n\n🛠 /dev\nBuat token developer (akses penuh, tanpa bayar)\n\n🧹 /devoff\nCabut semua token developer\n\n🎁 /gentoken HARI [@username]\nBuat token campaign gratis (Web + AI), contoh: /gentoken 30 @pemilikvideo\n\n🛒 /paket\nLihat dan beli paket\n\n📣 /broadcast TEKS\nKirim pesan/gambar/video ke semua pengguna bot + grup promo\n\n👥 /subs\nJumlah pengguna bot dan grup promo\n\n👥 /users\nDaftar pengguna (username + ID)\n\n🚫 /blocked\nSiapa yang memblokir/menghapus bot')};
+ else if(c==='/start'||c==='/help')tg('🛠 MENU ADMIN\n\n📊 /status\nCek pesanan menunggu\n\n💳 /lunas NOMINAL\nLunasi manual, contoh: /lunas 2022\n\n🔑 /token NOMINAL\nLihat token dan kontak pembeli\n\n🚫 /cabut NOMINAL\nCabut token (kalau bukti bayar ternyata palsu)\n\n🛠 /dev\nBuat token developer (akses penuh, tanpa bayar)\n\n🧹 /devoff\nCabut semua token developer\n\n🎁 /gentoken HARI [@username]\nBuat token campaign gratis (Web + AI), contoh: /gentoken 30 @pemilikvideo\n\n🛒 /paket\nLihat dan beli paket\n\n📣 /broadcast TEKS\nKirim pesan/gambar/video ke semua pengguna bot + grup promo\n\n👥 /subs\nJumlah pengguna bot dan grup promo\n\n👥 /users\nDaftar pengguna (username + ID)\n\n🚫 /blocked\nSiapa yang memblokir/menghapus bot\n\nClipper (bot):\n/clip\nBuat klip dari link YouTube atau video\n\n/cliptoken\nToken Saya Clipper: tautkan token 12 karakter\n\n/clipstats\nStatistik klip bot')};
 /* ================= clipbot (12 Des 2026): Clipper lewat Telegram bot ================
    Alur: private chat -> kirim link YouTube atau upload video (maks 20 MB) ->
    kandidat momen (autoclip, kunci Gemini gratis server) -> pilih lewat tombol ->
@@ -462,10 +463,10 @@ const cmd=txt=>{const[c0,a]=txt.trim().split(/\s+/),c=String(c0||'').toLowerCase
    grup(), alur web /api/render + /api/autoclip/candidates. */
 let APP=null,JOBS=null; /* jembatan ke server.js; diisi di module.exports */
 const TCF=path.join(DIR,'tgclip.json');
-let TC={tok:{},free:{},pend:{},wait:{},cand:{},jobs:{},stats:{d:'',clips:0,cand:0}};
+let TC={tok:{},free:{},pend:{},wait:{},cand:{},jobs:{},opt:{},stats:{d:'',clips:0,cand:0}};
 try{const _t=JSON.parse(fs.readFileSync(TCF,'utf8'));
  TC.tok=_t.tok||{};TC.free=_t.free||{};TC.pend=_t.pend||{};TC.wait=_t.wait||{};
- TC.cand=_t.cand||{};TC.jobs=_t.jobs||{};TC.stats=_t.stats||{d:'',clips:0,cand:0}}catch(e){}
+ TC.cand=_t.cand||{};TC.jobs=_t.jobs||{};TC.opt=_t.opt||{};TC.stats=_t.stats||{d:'',clips:0,cand:0}}catch(e){}
 const saveTC=()=>{try{fs.mkdirSync(DIR,{recursive:true});
  for(const k of Object.keys(TC.jobs)){if(Date.now()-(TC.jobs[k].t||0)>24*3600e3)delete TC.jobs[k]}
  const tmp=TCF+'.tmp.'+process.pid;fs.writeFileSync(tmp,JSON.stringify(TC));fs.renameSync(tmp,TCF)}catch(e){}};
@@ -474,7 +475,7 @@ const CLIP_MAX_VIDEO=20*1024*1024,CLIP_MAX_SEND=50*1024*1024,CLIP_CAND_HOUR=3;
 const clipMm=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
 const clipErr=e=>String(e&&e.message||e).slice(0,200);
 const clipKb=()=>({keyboard:[[{text:'Buat Klip'},{text:'Token Saya'}],[{text:'Beli Paket'},{text:'Bantuan'}]],resize_keyboard:true});
-const clipHelp='Buat Klip (Arkael Clipper lewat Telegram)\n\n1. Ketuk Buat Klip, lalu kirim link YouTube atau upload video (maks 20 MB).\n2. Bot cari momen terbaik (maks 8), ketuk nomor momen yang mau dirender.\n3. Klip jadi 9:16, 1080p, caption Indonesia, ada watermark.\n\nGratis 3 klip/hari. Punya token Clipper? Tautkan di menu Token Saya, lalu render pakai token itu. Beli paket: menu Beli Paket.';
+const clipHelp='Buat Klip (Arkael Clipper lewat Telegram)\n\n1. Ketuk Buat Klip, lalu kirim link YouTube atau upload video (maks 20 MB).\n2. Bot cari momen terbaik (maks 8), ketuk nomor momen yang mau dirender.\n3. Klip jadi 9:16, 1080p, caption Indonesia, ada watermark.\n4. Cam dan watermark bisa diatur lewat tombol Pengaturan di hasil cari momen.\n\nGratis 3 klip/hari. Punya token Clipper? Tautkan di menu Token Saya, lalu render pakai token itu. Beli paket: menu Beli Paket.';
 const clipMenu='Buat klip baru — kirim link YouTube atau upload video (maks 20 MB).\n\nBot akan cari momen terbaiknya, kamu pilih nomornya, lalu klip dirender (9:16, 1080p, caption Indonesia, watermark).';
 const clipYtRe=/(https?:\/\/(?:www\.)?(?:youtube\.com\/(?:watch\?[^ \n]*|shorts\/[^\s?/]+|live\/[^\s?/]+)|youtu\.be\/[^\s?/]+))/i;
 /*--- kuota bot: gratis 3 klip/hari per Telegram user id, reset hari WIB.
@@ -565,15 +566,19 @@ const clipText=m=>{
  if(mt&&t===mt[1])return clipFromLink(m,mt[1]),true;
  return false};
 const clipCandText=res=>{
- const L=['Momen terbaik — ketuk nomor untuk render:',''];
- res.clips.forEach((x,i)=>{L.push((i+1)+'. '+clipMm(x.start)+'–'+clipMm(x.end)+' · '+String(x.title||'Momen '+(i+1)).slice(0,60));if(x.reason)L.push('   '+String(x.reason).slice(0,80))});
+ const L=['Momen terbaik — ketuk nomor untuk render, atau Auto untuk momen skor tertinggi:',''];
+ res.clips.forEach((x,i)=>{L.push((i+1)+'. '+clipMm(x.start)+'–'+clipMm(x.end)+' · '+String(x.title||'Momen '+(i+1)).slice(0,60));if(x.reason)L.push('   '+String(x.reason).slice(0,80));if(x.cap)L.push('   "'+String(x.cap).slice(0,120)+'"')});
+ if(res.hashtags&&res.hashtags.length)L.push('','Hashtag: '+res.hashtags.join(' '));
  if(res.title)L.push('','Video: '+String(res.title).slice(0,80));
  return L.join('\n').slice(0,4000)};
 const clipShowCands=async(c,mid,res,src,f)=>{
  const jid=tgId();
  TC.jobs[jid]={t:Date.now(),chat:c,user:f.id,src,kind:src.indexOf('upload:')===0?'up':'yt',title:res.title||'',dur:res.duration||0,clips:res.clips.map(x=>({s:x.start,e:x.end,t:x.title||'',sc:x.score||0,r:x.reason||''}))};
  saveTC();tgStats().cand++;saveTC();
- await api('editMessageText',{chat_id:c,message_id:mid,text:clipCandText(res),reply_markup:{inline_keyboard:res.clips.map((x,i)=>[{text:(i+1)+'. '+String(x.title||'Momen '+(i+1)).slice(0,40),callback_data:'cl:'+jid+':'+i}])}})};
+ const kb=res.clips.map((x,i)=>[{text:(i+1)+'. '+String(x.title||'Momen '+(i+1)).slice(0,40),callback_data:'cl:'+jid+':'+i}]);
+ kb.push([{text:'Auto — render momen terbaik',callback_data:'cl:'+jid+':auto'}]);
+ kb.push([{text:'Pengaturan cam dan watermark',callback_data:'opt:open'}]);
+ await api('editMessageText',{chat_id:c,message_id:mid,text:clipCandText(res),reply_markup:{inline_keyboard:kb}})};
 const clipFromLink=(m,url)=>{
  const c=m.chat.id,f=m.from||{};
  if(!tgCandOk(f.id))return api('sendMessage',{chat_id:c,text:'Cari momen dibatasi 3x/jam. Coba lagi nanti.'});
@@ -614,16 +619,72 @@ const clipPick=async c=>{
  const f=c.from||{},cid=(c.message||{}).chat?((c.message||{}).chat.id):(c.message||{}).chat_id;
  try{
   tuSet(f,cid);
-  const m=String(c.data||'').match(/^cl:(c[a-z0-9]+):(\d+)$/);
+  const m=String(c.data||'').match(/^cl:(c[a-z0-9]+):(\d+|auto)$/);
   if(!m)return;
   const jb=TC.jobs[m[1]];
   if(!jb)return api('sendMessage',{chat_id:cid,text:'Kandidat sudah kedaluwarsa (bot restart atau lebih dari 24 jam). Kirim link/video lagi.'});
-  const cand=jb.clips[+m[2]];
+  let idx=-1,cand=null;
+  if(m[2]==='auto'){ /* Fase 2: Auto = render momen skor tertinggi */
+    const cs=jb.clips||[];
+    cand=cs.length?cs.reduce((a,b)=>((b.sc||0)>(a.sc||0)?b:a)):null;
+    if(cand)idx=jb.clips.indexOf(cand);
+  }else{idx=+m[2];cand=jb.clips[idx]}
   if(!cand)return;
   if(jb.user!==f.id)return api('sendMessage',{chat_id:cid,text:'Kandidat ini bukan untukmu. Kirim link/video sendiri untuk buat klip.'});
-  api('editMessageText',{chat_id:cid,message_id:(c.message||{}).message_id,text:'Merender klip '+(+m[2]+1)+': '+clipMm(cand.s)+'–'+clipMm(cand.e)+' …'}).catch(()=>{});
+  api('editMessageText',{chat_id:cid,message_id:(c.message||{}).message_id,text:m[2]==='auto'?('Merender momen terbaik (auto): '+clipMm(cand.s)+'–'+clipMm(cand.e)+' …'):('Merender klip '+(idx+1)+': '+clipMm(cand.s)+'–'+clipMm(cand.e)+' …')}).catch(()=>{});
   clipRender(cid,f,jb,cand,(c.message||{}).message_id,m[1]);
  }catch(e){console.log('[tg-clipPick]',String(e&&e.message||e).slice(0,200))}
+};
+/*--- Pengaturan klip (Fase 2): cam + watermark, tersimpan per user (TC.opt),
+      dipakai render berikutnya. Default = Fase 1 (tanpa cam, watermark nyala
+      kanan bawah). Opsi dipetakan ke field cfg mesin web yang sama
+      (graph0/wmGraph di server.js): wc/layout/top/size/cam/game/mode untuk
+      cam, wm/wmx/wmy untuk watermark. Rect cam/game = default web
+      (public/index.html st). ---*/
+const CLIP_CAM_OPTS=['off','circle','top','bottom'];
+const CLIP_WM_POS={br:[1,.99],bl:[0,.99],tr:[1,0],tl:[0,0]};
+const CLIP_CAM_LABEL={off:'Mati',circle:'Bulat',top:'Atas (belah)',bottom:'Bawah (belah)'};
+const CLIP_WMPOS_LABEL={br:'kanan bawah',bl:'kiri bawah',tr:'kanan atas',tl:'kiri atas'};
+const clipOpt=uid=>{const o=(TC.opt&&TC.opt[String(uid)])||{};
+ return{cam:CLIP_CAM_OPTS.includes(o.cam)?o.cam:'off',
+  wm:o.wm==='off'?'off':'on',
+  wmpos:Object.hasOwn(CLIP_WM_POS,o.wmpos)?o.wmpos:'br'}};
+const clipCfg=uid=>{
+ const o=clipOpt(uid);
+ const cfg={plat:'tiktok',sub:true,tr:true,wm:o.wm!=='off'};
+ if(o.wm!=='off'){const p=CLIP_WM_POS[o.wmpos];cfg.wmx=p[0];cfg.wmy=p[1]}
+ if(o.cam!=='off'){
+  cfg.wc='draw';cfg.mode='gaming';cfg.fit='fill';cfg.crop=.5;
+  cfg.cam={x:.01,y:.32,w:.17,h:.28};cfg.game={x:.2,y:0,w:.6,h:1};
+  if(o.cam==='circle'){cfg.layout='circle';cfg.size='m';cfg.top='cam'}
+  else if(o.cam==='top'){cfg.layout='split';cfg.top='cam'}
+  else if(o.cam==='bottom'){cfg.layout='split';cfg.top='game'}
+ }
+ return cfg};
+const clipOptText=uid=>{const o=clipOpt(uid);
+ return 'Pengaturan klip\n\nCam: '+CLIP_CAM_LABEL[o.cam]+'\nWatermark: '+(o.wm==='off'?'Mati':'Nyala ('+CLIP_WMPOS_LABEL[o.wmpos]+')')+'\n\nPengaturan dipakai untuk render berikutnya. Ketuk tombol di bawah untuk mengubah.'};
+const clipOptKb=()=>({inline_keyboard:[
+ [{text:'Cam: Mati',callback_data:'opt:cam:off'},{text:'Cam: Bulat',callback_data:'opt:cam:circle'}],
+ [{text:'Cam: Atas',callback_data:'opt:cam:top'},{text:'Cam: Bawah',callback_data:'opt:cam:bottom'}],
+ [{text:'Watermark: Nyala',callback_data:'opt:wm:on'},{text:'Watermark: Mati',callback_data:'opt:wm:off'}],
+ [{text:'Posisi: kanan bawah',callback_data:'opt:wmpos:br'},{text:'Posisi: kiri bawah',callback_data:'opt:wmpos:bl'}],
+ [{text:'Posisi: kanan atas',callback_data:'opt:wmpos:tr'},{text:'Posisi: kiri atas',callback_data:'opt:wmpos:tl'}],
+ [{text:'Selesai',callback_data:'opt:done'}]]});
+const clipOptCb=async c=>{
+ const f=c.from||{},cid=(c.message||{}).chat?((c.message||{}).chat.id):(c.message||{}).chat_id;
+ try{
+  tuSet(f,cid);
+  const d=String(c.data||''),parts=d.split(':');
+  const k=parts[1],v=parts[2];
+  const uid=String(f.id);
+  if(k==='open')return api('sendMessage',{chat_id:cid,text:clipOptText(uid),reply_markup:clipOptKb()});
+  if(k==='done'){const o=clipOpt(uid);return api('editMessageText',{chat_id:cid,message_id:(c.message||{}).message_id,text:'Pengaturan disimpan.\n\nCam: '+CLIP_CAM_LABEL[o.cam]+'\nWatermark: '+(o.wm==='off'?'Mati':'Nyala ('+CLIP_WMPOS_LABEL[o.wmpos]+')')}).catch(()=>{})}
+  if(k==='cam'&&CLIP_CAM_OPTS.includes(v)){TC.opt[uid]=clipOpt(uid);TC.opt[uid].cam=v;saveTC()}
+  else if(k==='wm'&&(v==='on'||v==='off')){TC.opt[uid]=clipOpt(uid);TC.opt[uid].wm=v;saveTC()}
+  else if(k==='wmpos'&&Object.hasOwn(CLIP_WM_POS,v)){TC.opt[uid]=clipOpt(uid);TC.opt[uid].wmpos=v;saveTC()}
+  else return;
+  return api('editMessageText',{chat_id:cid,message_id:(c.message||{}).message_id,text:clipOptText(uid),reply_markup:clipOptKb()}).catch(()=>{});
+ }catch(e){console.log('[tg-clipOptCb]',String(e&&e.message||e).slice(0,200))}
 };
 const clipRender=async(c,f,jb,cand,mid,jobId)=>{
  const uid=f.id;
@@ -638,7 +699,7 @@ const clipRender=async(c,f,jb,cand,mid,jobId)=>{
     else if(tgFreeLeft(uid)){kind='free'}
     else return clipSay(c,mid,'Jatah gratis hari ini habis (3 klip/hari). Beli paket di menu Beli Paket, atau tautkan token di Token Saya.',clipKb());
   }
-  const cfg={plat:'tiktok',sub:true,tr:true,wm:true};
+  const cfg=clipCfg(uid);
   const res=APP.locals.startRender({url:jb.src,start:cand.s,end:cand.e,cfg,q:{_order:order},notify:false});
   if(res.error){
     clipRefund(kind,order,uid);
@@ -707,7 +768,7 @@ const poll=async()=>{try{BOTU=(await(await tf('https://api.telegram.org/bot'+E.T
   if(m&&m.text&&String(m.chat.id)===String(E.TG_CHAT)&&/^\/broadcast\b/.test(m.text)&&m.reply_to_message&&(m.reply_to_message.video||(m.reply_to_message.document&&/^video\//.test(m.reply_to_message.document.mime_type||'')))){
    const fid=(m.reply_to_message.video||m.reply_to_message.document).file_id,txt2=m.text.trim().replace(/^\/broadcast(?:\s+video)?/i,'').trim();
    BC[String(E.TG_CHAT)]={kind:'video',fid,cap:txt2};
-   api('sendVideo',{chat_id:E.TG_CHAT,video:fid,caption:'📣 Pratinjau broadcast video\n\nCaption: '+(txt2||'(pakai caption promo)')+'\n\nKirim ke semua pengguna + grup promo?',reply_markup:{inline_keyboard:[[{text:'✅ Ya, kirim',callback_data:'bc:yes'},{text:'❌ Batal',callback_data:'bc:no'}]]}});continue}if(m&&m.chat.type==='private'&&(m.photo||(m.document&&/^image\//.test(m.document.mime_type||'')))){tgProof(m).catch(e=>console.log('[bukti]',String(e&&e.message||e).slice(0,120)));continue}if(m&&m.chat.type==='private'&&String(m.chat.id)!==String(E.TG_CHAT)&&(m.video||(m.document&&/^video\//.test(m.document.mime_type||'')))){clipFromVideo(m);continue}if(m&&m.text&&/^(group|supergroup)$/.test(m.chat.type)&&String(m.chat.id)!==String(E.TG_CHAT)){try{grup(m)}catch(e){}aiMsg(m).catch(()=>{});continue}if(m&&m.text&&m.chat.type==='private'&&m.text[0]!=='/'){if(!clipText(m))aiMsg(m).catch(()=>{});}if(m&&m.text&&m.chat.type==='private'){if(/^\/paket\b/.test(m.text))home(m.chat.id,m.from);else if(/^\/aipaket\b/.test(m.text))api('sendMessage',{chat_id:m.chat.id,text:aiListText(),reply_markup:KBAI()});else if(/^\/bantuan\b/.test(m.text))api('sendMessage',{chat_id:m.chat.id,text:'💬 Sudah bayar tapi token belum masuk?\n\n1️⃣ Pastikan kamu sudah menekan Start di bot ini.\n2️⃣ Kalau masih belum masuk, hubungi admin @'+(E.TG_USER||'arqzey')+' dengan bukti transfer.'});else if(/^\/clip\b/.test(m.text))clipStart(m.chat.id,m.from);else if(/^\/token\b/.test(m.text)&&String(m.chat.id)!==String(E.TG_CHAT))clipToken(m.chat.id,m.from);}if(m&&m.text&&String(m.chat.id)===String(E.TG_CHAT))cmd(m.text);
+   api('sendVideo',{chat_id:E.TG_CHAT,video:fid,caption:'📣 Pratinjau broadcast video\n\nCaption: '+(txt2||'(pakai caption promo)')+'\n\nKirim ke semua pengguna + grup promo?',reply_markup:{inline_keyboard:[[{text:'✅ Ya, kirim',callback_data:'bc:yes'},{text:'❌ Batal',callback_data:'bc:no'}]]}});continue}if(m&&m.chat.type==='private'&&(m.photo||(m.document&&/^image\//.test(m.document.mime_type||'')))){tgProof(m).catch(e=>console.log('[bukti]',String(e&&e.message||e).slice(0,120)));continue}if(m&&m.chat.type==='private'&&String(m.chat.id)!==String(E.TG_CHAT)&&(m.video||(m.document&&/^video\//.test(m.document.mime_type||'')))){clipFromVideo(m);continue}if(m&&m.text&&/^(group|supergroup)$/.test(m.chat.type)&&String(m.chat.id)!==String(E.TG_CHAT)){try{grup(m)}catch(e){}aiMsg(m).catch(()=>{});continue}if(m&&m.text&&m.chat.type==='private'&&m.text[0]!=='/'){if(!clipText(m))aiMsg(m).catch(()=>{});}if(m&&m.text&&m.chat.type==='private'){if(/^\/paket\b/.test(m.text))home(m.chat.id,m.from);else if(/^\/aipaket\b/.test(m.text))api('sendMessage',{chat_id:m.chat.id,text:aiListText(),reply_markup:KBAI()});else if(/^\/bantuan\b/.test(m.text))api('sendMessage',{chat_id:m.chat.id,text:'💬 Sudah bayar tapi token belum masuk?\n\n1️⃣ Pastikan kamu sudah menekan Start di bot ini.\n2️⃣ Kalau masih belum masuk, hubungi admin @'+(E.TG_USER||'arqzey')+' dengan bukti transfer.'});else if(/^\/clip\b/.test(m.text))clipStart(m.chat.id,m.from);else if(/^\/cliptoken\b/.test(m.text))clipToken(m.chat.id,m.from);else if(/^\/token\b/.test(m.text)&&String(m.chat.id)!==String(E.TG_CHAT))clipToken(m.chat.id,m.from);}if(m&&m.text&&String(m.chat.id)===String(E.TG_CHAT))cmd(m.text);
   if(m&&m.text&&m.chat.type==='private'&&/^\/start/.test(m.text)){tuSet(m.from,m.chat.id);const ai=m.text.match(/^\/start\s+(?:ai_)?(ai[a-z0-9]+)/i),k=ai&&ai[1].toLowerCase();if(k&&Object.hasOwn(AIPLANS,k))api('sendMessage',{chat_id:m.chat.id,text:'📦 '+AIPLANS[k].n+' · '+rp(AIPLANS[k].p)+(AIPLANS[k].yeta?'\n⏰ Berlaku '+Math.round(AIPLANS[k].ms/DAY)+' hari, khusus 4 model Yeta (tanpa batas token).':AIPLANS[k].sonnet?'\n⏰ Berlaku 30 hari, khusus Claude Sonnet 5.5 (multiplier 15x).':AIPLANS[k].promax?'\n⏰ Berlaku 30 hari, khusus model Muse (Ember, Spark, Wonder).':AIPLANS[k].hemat?'\n⏰ Berlaku 30 hari, khusus 3 model Hemat (GLM 5.3 Flash, DeepSeek V4.1 Flash, MiniMax M2.5).':'\n♾️ Token tidak hangus, tanpa masa aktif.')+'\n\n💳 Pilih QRIS pembayaran. Keduanya bisa discan dari aplikasi apa saja (GoPay, ShopeePay, DANA, OVO, m-banking).',reply_markup:KMA(k)});else home(m.chat.id,m.from)}}}catch(e){if(e)console.log('[tg-poll]',String(e&&e.message||e).slice(0,120),e&&e.cause?'| sebab: '+String(e.cause.code||'')+' '+String(e.cause.message||'').slice(0,120):'');await new Promise(r=>setTimeout(r,e&&e.name==='TimeoutError'?300:2e3))}}};
 
 /*bukti*/const PRF=path.join(DIR,'proofs.json');let PR={h:{},r:{}};try{PR=JSON.parse(fs.readFileSync(PRF,'utf8'));PR.h=PR.h||{};PR.r=PR.r||{}}catch(e){}

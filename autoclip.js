@@ -110,7 +110,8 @@ function buildPrompt(o){
   +'- satu topik utuh yang bisa dipahami tanpa menonton video lengkapnya.\n'
   +'- beri skor 0-100: hook 40%, kalimat lengkap dan cerita utuh 30%, emosi/nilai/kejutan 30%.\n'
   +(o.topic?'- FOKUS: utamakan momen tentang "'+String(o.topic).slice(0,200)+'". Kalau tidak ada yang benar-benar cocok, beri momen terbaik apa pun dan jelaskan di reason.\n':'')
-  +'Balas HANYA JSON: {"candidates":[{"start":detik,"end":detik,"score":0-100,"reason":"alasan singkat","title":"judul singkat","title_en":"short title","reason_en":"short reason"}]}. '
+  +'Balas HANYA JSON: {"candidates":[{"start":detik,"end":detik,"score":0-100,"reason":"alasan singkat","title":"judul singkat","title_en":"short title","reason_en":"short reason"}],"hashtags":["#tag1","#tag2"]}. '
+  +'Isi hashtags dengan 5 hashtag yang cocok dengan niche channel dan isi video untuk TikTok/Shorts/Reels, campur yang luas dan spesifik, tanpa spasi. '
   +'WAJIB: title dan reason SELALU dalam Bahasa Indonesia, title_en dan reason_en SELALU dalam Bahasa Inggris, apa pun bahasa transkripnya.';
 }
 
@@ -140,6 +141,40 @@ function extractJsonObject(t){
     i=s+1;
   }
   return null;
+}
+
+/*--- hashtag dari jawaban AI (Fase 2, pola web /api/candidates): normalisasi
+      -> array bersih, awalan #, tanpa spasi, dedupe, maks 8. ---*/
+function normalizeTags(a){
+  const out=[],seen=new Set();
+  for(const x of Array.isArray(a)?a:[]){
+    let t=String(x||'').trim().replace(/\s+/g,'');
+    if(!t)continue;
+    if(!t.startsWith('#'))t='#'+t;
+    if(t.length<2||t.length>60)continue;
+    const k=t.toLowerCase();
+    if(seen.has(k))continue;seen.add(k);out.push(t);
+    if(out.length>=8)break;
+  }
+  return out;
+}
+function extractHashtags(text){
+  const o=extractJsonObject(text);
+  if(!o||typeof o!=='object')return[];
+  return normalizeTags(o.hashtags);
+}
+/*--- cuplikan kata yang diucapkan pada rentang [start,end] (Fase 2, tanpa
+      AI tambahan): kalimat yang tumpang tindih dengan rentang, digabung
+      lalu dipotong di batas kata. ---*/
+function captionExcerpt(sentences,start,end,maxLen){
+  maxLen=maxLen||120;
+  const parts=[];
+  for(const s of sentences||[]){
+    if(s&&s.end>start&&s.start<end&&String(s.text||'').trim())parts.push(String(s.text).trim());
+  }
+  let t=parts.join(' ').replace(/\s+/g,' ').trim();
+  if(t.length>maxLen){t=t.slice(0,maxLen);const i=t.lastIndexOf(' ');t=(i>40?t.slice(0,i):t).trim()}
+  return t;
 }
 
 /*--- validasi + snap hasil Gemini; buang yang tumpang tindih ---*/
@@ -314,7 +349,8 @@ module.exports=function(deps){
       const res=await aiMod.complete(prompt,true);
       const cands=parseCandidates(res.text,sentences,info.duration||0,{count,minDur,maxDur});
       if(!cands.length)throw new Error('AI tidak menemukan momen yang layak di video ini. Coba video lain atau pakai Cari klip biasa.');
-      return{title:info.title||'',channel:info.channel||info.uploader||'',duration:info.duration||0,subLang,clips:cands,hashtags:[]};
+      for(const cd of cands)cd.cap=captionExcerpt(sentences,cd.start,cd.end);
+      return{title:info.title||'',channel:info.channel||info.uploader||'',duration:info.duration||0,subLang,clips:cands,hashtags:extractHashtags(res.text)};
     }finally{acRun--}
   }
 
@@ -365,6 +401,6 @@ module.exports=function(deps){
   }
 
   return{parseVttWords,sentencesFromWords,snapClip,transcriptLines,buildPrompt,parseCandidates,
-    extractJsonObject,subRank,
+    extractJsonObject,normalizeTags,extractHashtags,captionExcerpt,subRank,
     parseSilence,keepSegments,silenceFilter,fetchSubtitles,candidates,getCandidates,removeSilence};
 };
