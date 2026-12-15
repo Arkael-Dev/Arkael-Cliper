@@ -5693,6 +5693,45 @@ button:disabled{opacity:.75!important}
 /* Section Tema kosong + duplikat lama mati */
 #themes,#r3hero,#r3feats,#r4ticker,#r5robot,#tentang,#tgweb{display:none!important}
 </style>
+
+<style id="jla-fix2">
+/* Mockup hero: label/score/durasi tampil, teks wrap utuh */
+.jlaX .j-moment{display:block!important;text-align:left!important;white-space:normal!important;padding:11px 12px!important;box-sizing:border-box!important;width:100%!important}
+.jlaX .j-moment .j-t{display:flex!important;justify-content:space-between!important;align-items:center!important;gap:8px!important;font-size:12.5px!important;font-weight:800!important;color:#06182e!important;white-space:normal!important}
+.jlaX .j-moment .j-score{color:#047857!important;font-weight:800!important;flex:none!important}
+.jlaX .j-moment .j-d{display:block!important;margin-top:4px!important;font-size:12px!important;line-height:1.5!important;color:#4d6178!important;white-space:normal!important;overflow-wrap:break-word!important}
+.jlaX .j-side-panel h4{color:#33475e!important;white-space:normal!important}
+@media(max-width:640px){
+ .jlaX .j-editor-stage{grid-template-columns:minmax(0,1fr)!important;gap:14px!important}
+ .jlaX .j-phone{width:min(320px,100%)!important;margin:0 auto!important}
+ .jlaX .j-side-panel{width:100%!important}
+ .jlaX .j-moment{padding:12px 14px!important}
+ .jlaX .j-moment .j-d{font-size:13px!important}
+ .jlaX .j-editor-card{padding:14px!important}
+}
+/* Headline hero besar seperti preview */
+.jlaX .j-hero h1{font-size:clamp(38px,5vw,60px)!important;line-height:1.08!important;max-width:640px!important;white-space:normal!important}
+@media(max-width:640px){.jlaX .j-hero h1{font-size:clamp(34px,9.5vw,44px)!important}}
+/* Harga: satu heading JLA, judul Beli Paket lama disembunyikan, banner kontras */
+#qris-box .qh{display:none!important}
+#qris-box .qs{background:#e8f1fd!important;color:#123a6b!important;border:1.5px solid #9dbfe8!important;border-radius:12px!important;padding:12px 16px!important;font-weight:700!important;font-size:14.5px!important;opacity:1!important}
+#jla-price-head{margin-bottom:0!important}
+#qris-box{margin-top:14px!important}
+/* Footer padding kiri cukup, tidak terpotong */
+footer#sosmed{padding-left:38px!important;padding-right:38px!important;box-sizing:border-box!important;overflow:hidden!important}
+@media(max-width:760px){footer#sosmed{padding-left:24px!important;padding-right:24px!important}}
+/* Section Tema kosong sembunyi total */
+#setelan{display:none!important}
+/* Auto-pilih momen sejajar Cari klip, teks satu baris */
+#find,#findauto{white-space:nowrap!important;min-width:0!important}
+#findauto{width:100%!important;min-height:54px!important;font-size:15px!important;padding-left:18px!important;padding-right:18px!important;margin-top:8px!important}
+@media(max-width:640px){#find,#findauto{width:100%!important;flex:none!important}}
+/* Tombol format/platform kontras tegas */
+.chips[data-k="fmt"] button,.chips[data-k="plat"] button{background:#dbeafe!important;color:#123a6b!important;border:2px solid #7aa7e0!important;opacity:1!important;font-weight:800!important}
+.chips[data-k="fmt"] button svg,.chips[data-k="plat"] button svg{color:#123a6b!important;opacity:1!important}
+.chips[data-k="fmt"] button.on,.chips[data-k="plat"] button.on{background:#1763e6!important;color:#fff!important;border-color:#1763e6!important}
+.chips[data-k="fmt"] button.on svg,.chips[data-k="plat"] button.on svg{color:#fff!important}
+</style>
 <script id="jla-reorder">(()=>{try{
 var w=document.querySelector('.w');if(!w)return;
 var q=function(sel){return document.querySelector(sel)};
@@ -5705,10 +5744,10 @@ var order=[
  q('#r3bar'),
  q('#jla-price-head'),
  q('#qris-box'),
+ q('#contoh-box'),
  q('#r4stepper'),
  q('#r3builder'),
  q('.cols'),
- q('#contoh-box'),
  q('#jla-bottom-wrap'),
  q('#faq-box'),
  q('#unduh'),
@@ -5730,5 +5769,5 @@ Array.prototype.slice.call(document.body.children).forEach(function(n){
  if(n.id==='tentang'||n.id==='tgweb')return;
  if(foot&&foot.parentNode===w)w.insertBefore(n,foot);else w.appendChild(n);
 });
-}catch(e){}finally{document.body.style.visibility='visible'}})();</script>
+}catch(e){}finally{try{document.querySelectorAll('#qris-box .qs,#qris-box p').forEach(function(n){n.textContent=n.textContent.replace(/3x\s*klip\s*GRATIS/gi,'1x klip GRATIS').replace(/3\s*klip\s*gratis/gi,'1 klip gratis')})}catch(e){}document.body.style.visibility='visible'}})();</script>
 </body></html>
