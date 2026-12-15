@@ -19,13 +19,12 @@ const chatIp=q=>String(q.headers['cf-connecting-ip']||String(q.headers['x-forwar
   dicatat terpisah per hostname. arkaelpaket.us.ci layanan terpisah
   (paketan-arkael) punya /stats sendiri di domainnya.
   Middleware HARUS sebelum vhost AI/static supaya semua request terhitung.
-  Endpoint + halaman khusus dev (token/kunci dev atau Bearer router key).*/
+  Endpoint + halaman khusus dev: hanya sesi login web developer
+  (cookie ac_dev dari pay.js), tanpa token/kunci yang ditempel.*/
 const statsMod=require('./stats');
 const webStats=statsMod.createStats({domains:['arkaelcliper.us.ci','arkaelai.us.ci']});
 app.use(webStats.middleware);
-const statsDev=q=>{try{if(app.locals.chatAuth&&app.locals.chatAuth(q).dev)return true}catch(e){}
- const k=String(q.headers.authorization||'').replace(/^Bearer\s+/i,'').trim()||String(q.query.key||'').trim();
- return !!(process.env.ARKAEL_ROUTER_KEY&&k&&k===process.env.ARKAEL_ROUTER_KEY)};
+const statsDev=q=>{try{return !!(app.locals.devSession&&app.locals.devSession(q))}catch(e){return false}};
 app.get('/api/admin/stats',(q,r)=>{r.setHeader('Cache-Control','no-store');
  if(!statsDev(q))return r.status(401).json({error:'unauthorized'});
  const snap=webStats.snapshot();
@@ -41,7 +40,7 @@ app.get('/api/admin/stats',(q,r)=>{r.setHeader('Cache-Control','no-store');
   'Grup promo bot':info.grupBot==null?'-':info.grupBot},
   catatan:'arkaelpaket.us.ci layanan terpisah: statistiknya di https://arkaelpaket.us.ci/stats (login admin).'})});
 app.get('/stats',(q,r)=>{r.setHeader('Cache-Control','no-store');r.setHeader('X-Robots-Tag','noindex, nofollow');
- r.type('html').send(statsMod.statsPage('Arkael Clipper + AI'))});
+ r.type('html').send(statsMod.statsPage('Arkael Clipper + AI','/','Login di web'))});
 /*Backend Arkael AI (router /v1, agen-agen, /api/tts, /api/image, /api/zip)
   dipisah ke arkael-ai.js — server tetap satu proses. Modul ini memasang
   vhost Arkael AI + parser + express.json + semua route AI. */
