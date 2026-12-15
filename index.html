@@ -5732,6 +5732,19 @@ footer#sosmed{padding-left:38px!important;padding-right:38px!important;box-sizin
 .chips[data-k="fmt"] button.on,.chips[data-k="plat"] button.on{background:#1763e6!important;color:#fff!important;border-color:#1763e6!important}
 .chips[data-k="fmt"] button.on svg,.chips[data-k="plat"] button.on svg{color:#fff!important}
 </style>
+<style id="jla-fix3">
+/* Footer: aturan lama html[data-theme] #sosmed{padding:20px 0 8px!important}
+   spesifikasinya lebih tinggi dari footer#sosmed, jadi padding kiri kemarin
+   kalah. Pakai selektor lebih spesifik + shorthand padding. */
+html[data-theme] .w>footer#sosmed,.w>footer#sosmed{padding:38px 40px 28px!important;box-sizing:border-box!important;overflow:hidden!important;transform:none!important}
+html[data-theme] .w>footer#sosmed>*{margin-left:0!important;margin-right:0!important;transform:none!important;max-width:100%!important;box-sizing:border-box!important}
+@media(max-width:760px){html[data-theme] .w>footer#sosmed,.w>footer#sosmed{padding:28px 24px 22px!important}}
+/* Heading harga sejajar tengah, tanpa kartu kosong di bawahnya */
+#jla-price-head .j-pricing{background:transparent!important;background-image:none!important;border:0!important;box-shadow:none!important;padding:8px 0 0!important;margin:0!important}
+#jla-price-head .j-eyebrow,#jla-price-head h2,#jla-price-head .j-sec-sub{text-align:center!important;margin-left:auto!important;margin-right:auto!important}
+#jla-price-head h2{font-size:clamp(28px,4vw,40px)!important;line-height:1.15!important;color:#06182e!important}
+#jla-price-head .j-sec-sub{max-width:760px!important}
+</style>
 <script id="jla-reorder">(()=>{try{
 var w=document.querySelector('.w');if(!w)return;
 var q=function(sel){return document.querySelector(sel)};
@@ -5769,5 +5782,18 @@ Array.prototype.slice.call(document.body.children).forEach(function(n){
  if(n.id==='tentang'||n.id==='tgweb')return;
  if(foot&&foot.parentNode===w)w.insertBefore(n,foot);else w.appendChild(n);
 });
+/* Kartu harga asli (#qris-box) dibuat async oleh bayar.js sesudah
+   fetch /api/me dan disisipkan sebelum .cols, sehingga Contoh bisa
+   menyela heading-kartu. Jaga urutan heading -> qris -> contoh. */
+var placePrice=function(){try{
+ var head=q('#jla-price-head'),qr=q('#qris-box'),ex=q('#contoh-box');
+ if(!head||!qr)return;
+ if(head.nextElementSibling!==qr)head.after(qr);
+ if(ex&&qr.nextElementSibling!==ex)qr.after(ex);
+}catch(e){}};
+placePrice();
+var priceMo=new MutationObserver(function(){placePrice()});
+priceMo.observe(w,{childList:true});
+setTimeout(function(){priceMo.disconnect()},20000);
 }catch(e){}finally{try{document.querySelectorAll('#qris-box .qs,#qris-box p').forEach(function(n){n.textContent=n.textContent.replace(/3x\s*klip\s*GRATIS/gi,'1x klip GRATIS').replace(/3\s*klip\s*gratis/gi,'1 klip gratis')})}catch(e){}document.body.style.visibility='visible'}})();</script>
 </body></html>
