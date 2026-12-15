@@ -15,6 +15,33 @@ fs.mkdirSync(OUT,{recursive:true});
   modul bisa dimuat sebelum static Clipper (vhost AI harus duluan).*/
 const id=()=>Math.random().toString(36).slice(2,9);
 const chatIp=q=>String(q.headers['cf-connecting-ip']||String(q.headers['x-forwarded-for']||'').split(',')[0]||q.ip||'x').trim();
+/*Statistik trafik per domain (15 Des 2026): Clipper + AI satu proses,
+  dicatat terpisah per hostname. arkaelpaket.us.ci layanan terpisah
+  (paketan-arkael) punya /stats sendiri di domainnya.
+  Middleware HARUS sebelum vhost AI/static supaya semua request terhitung.
+  Endpoint + halaman khusus dev (token/kunci dev atau Bearer router key).*/
+const statsMod=require('./stats');
+const webStats=statsMod.createStats({domains:['arkaelcliper.us.ci','arkaelai.us.ci']});
+app.use(webStats.middleware);
+const statsDev=q=>{try{if(app.locals.chatAuth&&app.locals.chatAuth(q).dev)return true}catch(e){}
+ const k=String(q.headers.authorization||'').replace(/^Bearer\s+/i,'').trim()||String(q.query.key||'').trim();
+ return !!(process.env.ARKAEL_ROUTER_KEY&&k&&k===process.env.ARKAEL_ROUTER_KEY)};
+app.get('/api/admin/stats',(q,r)=>{r.setHeader('Cache-Control','no-store');
+ if(!statsDev(q))return r.status(401).json({error:'unauthorized'});
+ const snap=webStats.snapshot();
+ let info={};try{info=(app.locals.statsInfo&&app.locals.statsInfo())||{}}catch(e){}
+ const running=Object.values(jobs).filter(J=>J&&J.status==='run').length;
+ r.json({ok:1,...snap,pemakaian:{
+  'Render jalan sekarang':running,
+  'Klip selesai (sejak server start)':DIAG.counts.renderOk,
+  'Klip bot selesai hari ini':info.klipBotHariIni==null?'-':info.klipBotHariIni,
+  'Order lunas hari ini':info.orderLunasHariIni==null?'-':info.orderLunasHariIni,
+  'Nominal lunas hari ini (Rp)':info.nominalLunasHariIni==null?'-':Number(info.nominalLunasHariIni).toLocaleString('id-ID'),
+  'Pengguna bot (privat)':info.penggunaBot==null?'-':info.penggunaBot,
+  'Grup promo bot':info.grupBot==null?'-':info.grupBot},
+  catatan:'arkaelpaket.us.ci layanan terpisah: statistiknya di https://arkaelpaket.us.ci/stats (login admin).'})});
+app.get('/stats',(q,r)=>{r.setHeader('Cache-Control','no-store');r.setHeader('X-Robots-Tag','noindex, nofollow');
+ r.type('html').send(statsMod.statsPage('Arkael Clipper + AI'))});
 /*Backend Arkael AI (router /v1, agen-agen, /api/tts, /api/image, /api/zip)
   dipisah ke arkael-ai.js — server tetap satu proses. Modul ini memasang
   vhost Arkael AI + parser + express.json + semua route AI. */

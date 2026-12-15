@@ -906,6 +906,16 @@ const tgProof=async m=>{const c=m.chat.id,f=m.from||{},say=x=>api('sendMessage',
 module.exports=function(app,jobs){
  APP=app;JOBS=jobs; /* jembatan bot <-> server.js (clipbot) */
  app.locals.payDiag=PD;
+ /* Statistik pemakaian untuk /api/admin/stats (server.js). Hanya angka
+    ringkas, tanpa kontak/token pembeli. Waktu lunas didekati dari
+    exp - durasi paket (settle tidak menyimpan waktu lunas terpisah). */
+ app.locals.statsInfo=()=>{
+  const hariIni=wibDay();
+  const lunas=Object.values(O).filter(o=>o.st==='paid'&&!o.dev&&POF(o)&&wibDay(o.exp-POF(o).ms)===hariIni);
+  const {priv,grp}=bcTargets();
+  return{klipBotHariIni:tgStats().clips,orderLunasHariIni:lunas.length,
+   nominalLunasHariIni:lunas.reduce((a,o)=>a+(o.amt||0),0),
+   penggunaBot:priv.length,grupBot:grp.length}};
  /* CORS untuk /api/pay: web Arkael AI (arkaelai.us.ci) memanggil endpoint bayar
     dari browser. Sama seperti CORS /v1 di server.js: hanya origin yang
     diizinkan yang dipantulkan, preflight OPTIONS dijawab 204. Middleware ini
