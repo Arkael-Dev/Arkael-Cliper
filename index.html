@@ -153,7 +153,7 @@ header{flex-wrap:wrap!important;gap:8px 10px!important}
 @media(max-width:480px){#tokstat{font-size:11px;padding:6px 10px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
-</head><body><div id="noticebar" hidden><div class="nwrap"><span class="ntext"></span></div></div><style id="noticecss">#noticebar{background:#FFC21A;color:#1a1200;font-weight:700;font-size:13.5px;padding:7px 0;overflow:hidden;border-bottom:1px solid rgba(0,0,0,.15)}#noticebar .nwrap{overflow:hidden;white-space:nowrap}#noticebar .ntext{display:inline-block;white-space:nowrap;animation:nslide 20s linear infinite}@keyframes nslide{from{transform:translateX(100vw)}to{transform:translateX(-100%)}}@media (prefers-reduced-motion:reduce){#noticebar .ntext{animation:none}}</style><script id="noticejs">(()=>{try{const bar=document.querySelector('#noticebar'),txt=bar&&bar.querySelector('.ntext');if(!bar||!txt)return;const check=async()=>{try{const r=await fetch('/api/notice');const j=await r.json();if(j&&j.show&&j.text){txt.textContent=j.text+'   \u2022   '+j.text+'   \u2022   '+j.text;bar.hidden=false}else{bar.hidden=true;txt.textContent=''}}catch(e){}};check();setInterval(check,60000)}catch(e){}})();</script><div class="w">
+</head><body><div class="jla-topbar">Gratis 3 klip/hari &bull; Mulai Rp2.000 &bull; Bot Telegram @arkaelcliper_bot</div><div id="noticebar" hidden><div class="nwrap"><span class="ntext"></span></div></div><style id="noticecss">#noticebar{background:#FFC21A;color:#1a1200;font-weight:700;font-size:13.5px;padding:7px 0;overflow:hidden;border-bottom:1px solid rgba(0,0,0,.15)}#noticebar .nwrap{overflow:hidden;white-space:nowrap}#noticebar .ntext{display:inline-block;white-space:nowrap;animation:nslide 20s linear infinite}@keyframes nslide{from{transform:translateX(100vw)}to{transform:translateX(-100%)}}@media (prefers-reduced-motion:reduce){#noticebar .ntext{animation:none}}</style><script id="noticejs">(()=>{try{const bar=document.querySelector('#noticebar'),txt=bar&&bar.querySelector('.ntext');if(!bar||!txt)return;const check=async()=>{try{const r=await fetch('/api/notice');const j=await r.json();if(j&&j.show&&j.text){txt.textContent=j.text+'   \u2022   '+j.text+'   \u2022   '+j.text;bar.hidden=false}else{bar.hidden=true;txt.textContent=''}}catch(e){}};check();setInterval(check,60000)}catch(e){}})();</script><div class="w">
 <header><img class="r10-logo" src="logo.jpg" alt="Arkael Clipper"><h1>Arkael Clipper</h1><div class="chips" data-k="lang" style="margin:0"><button data-v="id">ID</button><button data-v="en">EN</button></div><span id="tokstat">Memuat status token&hellip;</span></header><nav id="ngnav" aria-label="Menu utama"><a href="#buat" data-tg="buat">Buat Klip</a><a href="#qris-box" data-tg="harga">Harga</a><a href="#contoh-box" data-tg="contoh">Contoh</a><a href="#faq-box" data-tg="faq">FAQ</a><a href="#tentang" data-tg="tentang">Tentang</a><a href="#unduh" data-tg="unduh">Aplikasi</a><a href="#setelan" data-tg="setelan">Pengaturan</a><a href="#qris-box" data-tg="beli" class="cta">Beli Paket</a></nav>
 <section id="buat"><h2 data-t="src"></h2><div class="chips" data-k="tab"><button data-v="yt">YouTube</button><button data-v="tw">Twitch</button><button data-v="gd">Google Drive</button></div>
 <div class="row"><input id="url" placeholder="https://"></div>
@@ -4735,4 +4735,52 @@ try{
 })();
 </script>
 
+
+<style id="jla-style">
+/* Style JLA (15 Des 2026): override UI-only terang korporat biru seperti
+   preview jlacmg.my.id. Satu blok terakhir; tidak mengubah ID, JS, harga,
+   token, pembayaran, API, atau struktur tool clipping. */
+html,html[data-theme]{--bg:#eef3f8!important;--p:#ffffff!important;--card:#ffffff!important;--card2:#f2f7fc!important;--ink:#0a1c30!important;--mu:#4d6178!important;--ln:#d9e5f1!important;--ac:#1763e6!important;--ac2:#0f4fc0!important;--hot:#1763e6!important;--cam:#1763e6!important;--game:#07976a!important;--ok:#067a55!important;--warn:#b45309!important;--err:#b42318!important;--ng-bg:#eef3f8!important;--ng-ac:#1763e6!important;--ng-cy:#1763e6!important;--ng-ink:#0a1c30!important;--ng-mu:#4d6178!important;--ng-ln:#d9e5f1!important;--h1a:#06182e!important;--inputbg:#ffffff!important;--chipbg:#e8f1fd!important;--headbg:#ffffff!important;--navbg:rgba(255,255,255,.96)!important;--onring:rgba(23,99,230,.35)!important;--glowbtn:transparent!important;--btntxt:#ffffff!important;--rad:16px!important;--brad:10px!important;--btnsh:0 6px 20px rgba(10,44,84,.10)!important;--btngrad:#1763e6!important;--onbg:#1763e6!important;--ring:rgba(23,99,230,.22)!important;--secbg:#ffffff!important;--secbd:#d9e5f1!important;--secsh:0 6px 20px rgba(10,44,84,.08)!important;--bfont:"Plus Jakarta Sans",system-ui,sans-serif!important;--hfont:"Plus Jakarta Sans",system-ui,sans-serif!important;--ff-body:"Plus Jakarta Sans",system-ui,sans-serif!important;--ff-head:"Plus Jakarta Sans",system-ui,sans-serif!important;--logofilter:none!important;--r8-bd:#d9e5f1!important;--r8-bd2:#c3d6ea!important;--r8-tx:#0a1c30!important;--r8-mu:#4d6178!important;--r8-fa:#5d7189!important;--r8-ac:#1763e6!important;--r8-ach:#0f4fc0!important;--r8-acs:#e8f1fd!important;--r8-ok:#067a55!important;--r8-warn:#b45309!important;--r8-err:#b42318!important;--r9-bg:#eef3f8!important;--r9-ac:#1763e6!important;--r9-cy:#1763e6!important;--r9-ink:#0a1c30!important;--r9-mu:#4d6178!important;--r9-ln:#d9e5f1!important;--r9-glass:#ffffff!important;--r9-glass2:#f2f7fc!important;--r9-grad:#1763e6!important;--r9-glow:0 6px 20px rgba(10,44,84,.10)!important;color-scheme:light!important}
+body{background:#eef3f8!important;color:#0a1c30!important;font-family:"Plus Jakarta Sans",system-ui,sans-serif!important}
+body::before,body::after{display:none!important;animation:none!important;content:none!important}
+.jla-topbar{background:#06182e;color:#dbeafe;text-align:center;font-size:12.5px;font-weight:600;letter-spacing:.02em;padding:7px 12px;line-height:1.4}
+.w>header{background:#ffffff!important;border:1px solid #d9e5f1!important;border-radius:16px!important;box-shadow:0 6px 20px rgba(10,44,84,.08)!important;color:#0a1c30!important}
+h1{background:none!important;-webkit-background-clip:border-box!important;background-clip:border-box!important;color:#06182e!important;animation:none!important;font-family:"Plus Jakarta Sans",system-ui,sans-serif!important}
+h2,h3,h4{color:#06182e!important;font-family:"Plus Jakarta Sans",system-ui,sans-serif!important}
+h2::before{background:#1763e6!important}
+#ngnav{position:sticky!important;top:0!important;z-index:60!important;background:rgba(255,255,255,.96)!important;border:1px solid #d9e5f1!important;border-radius:14px!important;box-shadow:0 6px 20px rgba(10,44,84,.10)!important;backdrop-filter:blur(8px)}
+#ngnav a{color:#33475e!important;background:transparent!important}
+#ngnav a:hover{background:#e8f1fd!important;color:#0f4fc0!important}
+#ngnav a.active{color:#1763e6!important;box-shadow:inset 0 -2px 0 #1763e6!important}
+#ngnav a.cta{background:#1763e6!important;color:#ffffff!important;border-color:#1763e6!important}
+section{background:#ffffff!important;border:1px solid #d9e5f1!important;border-radius:16px!important;box-shadow:0 6px 20px rgba(10,44,84,.08)!important;color:#0a1c30!important}
+a{color:#1763e6}
+label,small,.msg,.clip span,.clip p,.o span{color:#4d6178!important}
+.msg.err{color:#b42318!important}
+button{background:#ffffff!important;color:#0a1c30!important;border:1px solid #c3d6ea!important;border-radius:10px!important;box-shadow:none!important;animation:none!important}
+button:hover{border-color:#1763e6!important;color:#0f4fc0!important;background:#f2f7fc!important}
+button.on,.chips button.on{background:#1763e6!important;color:#ffffff!important;border-color:#1763e6!important;box-shadow:0 6px 16px rgba(23,99,230,.25)!important}
+.chips button{background:#e8f1fd!important;color:#17406e!important;border-color:#d9e5f1!important}
+.big,button.big{background:#1763e6!important;color:#ffffff!important;border-color:#1763e6!important;box-shadow:0 8px 22px rgba(23,99,230,.28)!important;animation:none!important}
+.big:hover,button.big:hover{background:#0f4fc0!important;color:#ffffff!important}
+input,select,textarea{background:#ffffff!important;color:#0a1c30!important;border:1px solid #c3d6ea!important;border-radius:10px!important}
+input::placeholder,textarea::placeholder{color:#71869c!important}
+input:focus,select:focus,textarea:focus{outline:2px solid rgba(23,99,230,.35)!important;border-color:#1763e6!important;box-shadow:0 0 0 3px rgba(23,99,230,.15)!important}
+.clip,.empty,#pg{background:#ffffff!important;border-color:#d9e5f1!important;color:#0a1c30!important;box-shadow:0 4px 14px rgba(10,44,84,.06)!important}
+.clip{border-left:4px solid #1763e6!important;animation:none!important}
+.thumb.on{background:#e8f1fd!important;box-shadow:0 0 0 2px #1763e6!important}
+.steps div{background:#e8f1fd!important;color:#4d6178!important;border-color:#d9e5f1!important}
+.steps .on{background:#1763e6!important;color:#ffffff!important;box-shadow:0 4px 14px rgba(23,99,230,.25)!important}
+#qris-box .pc{background:#ffffff!important;border:1px solid #d9e5f1!important;color:#0a1c30!important;box-shadow:0 6px 20px rgba(10,44,84,.08)!important}
+#qris-box .pc .pr{color:#06182e!important}
+#qris-box .pc small{color:#4d6178!important}
+#qris-box .pc.best,#qris-box .pc.rec{border-color:#1763e6!important;box-shadow:0 10px 26px rgba(23,99,230,.18)!important}
+#qris-box .pc button{background:#1763e6!important;color:#ffffff!important;border-color:#1763e6!important}
+#mac-dock{background:rgba(255,255,255,.96)!important;border:1px solid #d9e5f1!important;box-shadow:0 10px 30px rgba(10,44,84,.16)!important;color:#0a1c30!important}
+#mac-dock a,#mac-dock button{color:#33475e!important;background:transparent!important;border-color:transparent!important}
+footer#sosmed{background:#06182e!important;color:#c7d7ea!important;border-radius:16px!important}
+footer#sosmed a{color:#ffffff!important}
+footer#sosmed small,footer#sosmed .sm-copy,footer#sosmed .sm-legal{color:#a9bfd6!important}
+::selection{background:#bfd9fb;color:#06182e}
+</style>
 </body></html>
