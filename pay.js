@@ -69,8 +69,8 @@ const hit={},lim=(k,max)=>{const n=Date.now();hit[k]=(hit[k]||[]).filter(x=>n-x<
 const reloadO=()=>{ try{ const disk=JSON.parse(fs.readFileSync(F,'utf8')); for(const id in disk){ if(!O[id]) O[id]=disk[id]; else if((disk[id].t||0)>(O[id].t||0)) O[id]=disk[id]; } }catch(e){} };
 const ipOf=q=>String(q.headers['cf-connecting-ip']||(q.headers['x-forwarded-for']||'').split(',')[0].trim()||q.socket.remoteAddress||'');
 const rp=n=>'Rp'+n.toLocaleString('id-ID');
-// ---- gratis 3 klip/hari untuk pengguna baru (per perangkat via cookie + batas per IP, reset tiap hari kalender WIB) ----
-const FF=path.join(DIR,'free.json'),FREE_IP_MAX=+E.FREE_IP_MAX||3,FREE_PER_DAY=+E.FREE_PER_DAY||3;let FR={d:{},i:{}};
+// ---- gratis WEB 1 klip/hari (per perangkat via cookie + batas per IP, reset tiap hari kalender WIB); bot Telegram tetap 3 klip/hari ----
+const FF=path.join(DIR,'free.json'),FREE_IP_MAX=+E.FREE_IP_MAX||1,WEB_FREE_PER_DAY=+E.WEB_FREE_PER_DAY||1,TG_FREE_PER_DAY=+E.TG_FREE_PER_DAY||3;let FR={d:{},i:{}};
 /* pantauan bug: jumlah refund jatah gratis/token, dibaca /api/admin/diag lewat app.locals.payDiag */
 const PD={freeRefund:0,tokenRefund:0};
 try{FR=JSON.parse(fs.readFileSync(FF,'utf8'));FR.d=FR.d||{};FR.i=FR.i||{}}catch(e){}
@@ -84,7 +84,7 @@ const devUse=id=>{const rec=FR.d[id];if(!rec||typeof rec!=='object')return 0;
  if(rec.d)return rec.d===wibDay()?rec.n||0:0;
  if(typeof rec.t==='number')return wibDay(rec.t)===wibDay()?1:0;
  return 0};
-const freeLeft=(q,id)=>devUse(id)<FREE_PER_DAY&&ipUse(iph(q)).length<FREE_IP_MAX;
+const freeLeft=(q,id)=>devUse(id)<WEB_FREE_PER_DAY&&ipUse(iph(q)).length<FREE_IP_MAX;
 const useFree=(q,id)=>{const h=iph(q);FR.d[id]={d:wibDay(),n:devUse(id)+1,job:null};FR.i[h]=[...ipUse(h),Date.now()];saveF();return h};
 const unFree=(id,h)=>{if(devUse(id)<=1)delete FR.d[id];else FR.d[id]={d:wibDay(),n:devUse(id)-1,job:null};if(FR.i[h]){FR.i[h]=ipUse(h);FR.i[h].pop()}saveF()};
 const tf=async(u,o={},ms=15e3)=>{let e;for(let i=0;i<3;i++){try{const r=await fetch(u,o.signal?o:{...o,signal:AbortSignal.timeout(ms)});if(r.status===429){const j=await r.json().catch(()=>({}));await new Promise(k=>setTimeout(k,Math.min((j.parameters||{}).retry_after||1,5)*1e3));e=new Error('429');continue}if(r.status>=500&&i<2){e=new Error('HTTP '+r.status);await new Promise(k=>setTimeout(k,500*(i+1)));continue}return r}catch(x){e=x;await new Promise(k=>setTimeout(k,400*(i+1)))}}throw e};
@@ -243,7 +243,7 @@ const KMA=k=>({inline_keyboard:[Object.entries(QRIS).map(([m,v])=>({text:(m==='s
 /*grup*/const PF=path.join(DIR,'promo.json');let PM={chats:{}};try{PM=JSON.parse(fs.readFileSync(PF,'utf8'));PM.chats=PM.chats||{}}catch(e){}
 const savePM=()=>{try{fs.mkdirSync(DIR,{recursive:true});fs.writeFileSync(PF,JSON.stringify(PM))}catch(e){}};
 const botU=()=>BOTU||E.TG_BOT||'arkaelcliper_bot',PJ=()=>Math.max(1,+E.PROMO_JAM||12)*36e5;
-const promoText=()=>'🎬 Arkael Clipper\nPotong video panjang jadi klip TikTok, Reels, dan Shorts otomatis (auto-pilih momen, caption, hook, AI Reframe, watermark). Gratis 3 klip/hari.\n\n🛒 Paket:\n'+Object.values(PLANS).map(v=>'• '+v.n+' · '+rp(v.p)).join('\n')+'\n\n💳 Bayar QRIS lewat bot di chat pribadi, token dikirim otomatis ke sana. Jangan bagikan token di grup.\n\n🤖 Arkael AI — Chat AI & API AI\n82 model (GPT, Claude, Gemini, Kimi, Qwen, DeepSeek, MiniMax, Grok) + Buat Gambar AI + API OpenAI-compatible. Gratis 200rb token per hari, paket token mulai Rp3.000, bayar QRIS. Buka: https://arkaelai.us.ci/';
+const promoText=()=>'🎬 Arkael Clipper\nPotong video panjang jadi klip TikTok, Reels, dan Shorts otomatis (auto-pilih momen, caption, hook, AI Reframe, watermark). Gratis 3 klip/hari lewat bot ini.\n\n🛒 Paket:\n'+Object.values(PLANS).map(v=>'• '+v.n+' · '+rp(v.p)).join('\n')+'\n\n💳 Bayar QRIS lewat bot di chat pribadi, token dikirim otomatis ke sana. Jangan bagikan token di grup.\n\n🤖 Arkael AI — Chat AI & API AI\n82 model (GPT, Claude, Gemini, Kimi, Qwen, DeepSeek, MiniMax, Grok) + Buat Gambar AI + API OpenAI-compatible. Gratis 200rb token per hari, paket token mulai Rp3.000, bayar QRIS. Buka: https://arkaelai.us.ci/';
 const promoKb=()=>{const u=siteUrl(),r=[[{text:'🛒 Beli lewat bot',url:'https://t.me/'+botU()+'?start=grup'}]];if(u)r.push([{text:'🌐 Buka web',url:u}]);r.push([{text:'🤖 Arkael AI',url:'https://arkaelai.us.ci/'}]);return{inline_keyboard:r}};
 /* Promo grup maks 1x per 12 jam (PJ) di semua jalur: timer, /promo_now, dan
    balasan tag. promoLast() = promo terakhir di grup itu (timer atau tag);
@@ -484,7 +484,7 @@ const clipYtRe=/(https?:\/\/(?:www\.)?(?:youtube\.com\/(?:watch\?[^ \n]*|shorts\
 const tgFreeUsed=uid=>{const r=TC.free[String(uid)];return r&&r.d===wibDay()?(r.n||0):0};
 const tgFreeLeft=uid=>{const r=TC.free[String(uid)];
  if(!r||r.d!==wibDay()||typeof r!=='object')return true;
- if((r.n||0)<FREE_PER_DAY)return true;
+ if((r.n||0)<TG_FREE_PER_DAY)return true;
  if(r.job&&JOBS){const J=JOBS[r.job];if(!J||J.status==='error'||J.status==='cancelled'){tgUnFree(uid);return tgFreeLeft(uid)}}
  return false};
 const tgUseFree=(uid,job)=>{const k=String(uid);TC.free[k]={d:wibDay(),n:tgFreeUsed(uid)+1,job:job||null};saveTC()};
@@ -524,7 +524,7 @@ const clipTokenText=uid=>{
  }else{
   if(t){L.push('Token lama sudah tidak berlaku (habis/kadaluarsa). Tautkan token baru.');delete TC.tok[String(uid)];saveTC()}
   else L.push('Belum ada token tertaut.');
-  L.push('Gratis hari ini: '+(FREE_PER_DAY-tgFreeUsed(uid))+' dari '+FREE_PER_DAY+' klip tersisa');
+  L.push('Gratis hari ini: '+(TG_FREE_PER_DAY-tgFreeUsed(uid))+' dari '+TG_FREE_PER_DAY+' klip tersisa');
  }
  L.push('');
  L.push('Ketuk Tautkan Token lalu kirim token 12 karakter.');
@@ -1074,7 +1074,7 @@ app.locals.byTok=byTok; /* dibaca resolver token render (keyresolve.js, dipakai 
   if(o)q._order=o;
   if(!o){
    const id=devId(q,r);
-   if(!freeLive(q,id))return r.status(402).json({error:'Jatah gratis hari ini sudah habis (3 klip/hari). Pilih paket di menu Beli Paket, bayar QRIS, lalu masukkan token.'});
+   if(!freeLive(q,id))return r.status(402).json({error:'Jatah gratis hari ini sudah habis (1 klip/hari). Pilih paket di menu Beli Paket, bayar QRIS, lalu masukkan token.'});
    const h=useFree(q,id),oj=r.json.bind(r);
    r.json=b=>{if(r.statusCode>=400||!b||!b.id)unFree(id,h);else{FR.d[id]={d:wibDay(),n:devUse(id),job:b.id};saveF();let k=0;const iv=setInterval(()=>{const J=jobs[b.id];
      if(!J){unFree(id,h);PD.freeRefund++;return clearInterval(iv)}
