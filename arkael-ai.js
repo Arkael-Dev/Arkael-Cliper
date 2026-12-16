@@ -980,7 +980,18 @@ async function asmr18Atmo(prompt,msgs,maxTok,timeoutMs,tools,toolChoice){
   const miId=atmoModelFor('mistral-large-4');
   const orKey=openrouterKey();
   const mt=Math.min(maxTok||300,300); // MythoMax ctx cuma 4096: max_tokens 0 (=omit) bikin provider default ke sisa ctx (2593) lalu HTTP 400 karena prompt+max>4096. Batasi 300 (natural & pendek): prompt tes 1774+300=2074 aman; sesi panjang (prompt ~3000) masih <4096.
-  /* Yeta Uncensored dulu: tanpa sensor, rantai Yeta (rotasi key +
+  /* Malibu dulu (17 Des 2026): GLM 5.3 Flash Uncensored gratis
+     1jt token/hari, key MALIBU_API_KEY di env server. Gagal/menolak/
+     kosong -> lanjut Yeta lalu MythoMax. */
+  const malibuKey=String(process.env.MALIBU_API_KEY||'').trim();
+  if(malibuKey){
+    try{
+      const o=await aiOAFull('https://api.malibu.tech/v1',malibuKey,'glm-5.3-flash-uncensored',prompt,msgs,mt,Math.max(timeoutMs||0,120000),tools,toolChoice);
+      if(o&&o.text&&!isRefusal(o.text))return{model:'glm-5.3-flash-uncensored',atmoId:'glm-5.3-flash-uncensored',text:o.text,usage:o.usage,toolCalls:o.toolCalls||null};
+      console.log('[asmr18] malibu menolak/kosong, lanjut yeta');
+    }catch(e){console.log('[asmr18] malibu gagal, lanjut yeta: '+String(e.message||e).slice(0,200))}
+  }
+  /* Yeta Uncensored: tanpa sensor, rantai Yeta (rotasi key +
      fallback antar-model). Gagal/menolak/kosong -> lanjut MythoMax. */
   try{
     const y=await yetaFullChain(0,prompt,msgs,mt,timeoutMs,tools,toolChoice);
