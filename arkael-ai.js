@@ -82,7 +82,7 @@ let yetaKeyIdx=0;
   Kalau key belum dipasang, /v1 tetap jalan seperti biasa (fallback rantai lama). */
  ATMO_BASE=()=>String(process.env.ATMO_ROUTER_BASE||'https://atmorouter.dev/v1').replace(/\/+$/,''),
  atmoKey=()=>String(process.env.ATMO_ROUTER_API_KEY||process.env.ATMOROUTER_API_KEY||'').trim(),
- atmoDefaultModel=()=>String(process.env.ATMO_ROUTER_MODEL||'az/FW-GLM-5.3-Flash').trim(),
+ atmoDefaultModel=()=>String(process.env.ATMO_ROUTER_MODEL||'zai/glm-5.3-flash').trim(),
  /* Yeta (paket Unlimited): 4 model bahasa dilayani LANGSUNG dari
     https://platform.yeta.ai/v1 (OpenAI-compatible), BUKAN lewat AtmoRouter
     dan BUKAN rantai gratis — TAPI hanya bila pemanggil memegang token
@@ -118,8 +118,8 @@ let yetaKeyIdx=0;
  yetaFallbackOk=e=>{const m=String(e&&e.message||e);if(/client-gone/i.test(m))return false;const s=m.match(/HTTP\s+(\d{3})/);if(s){const c=+s[1];if(c===402||c===429||c>=500)return true;if(/insufficient|balance|credit|quota|rate.?limit|overloaded/i.test(m))return true;return false}return true},
  ATMO_MODELS={
   'arkael-ai':null, /* null = pakai atmoDefaultModel() */
-  'glm-5.3-flash':'az/FW-GLM-5.3-Flash', /* rute termurah 6 Des 2026: $0.00047/$0.00156 per 1jt (AZ) vs zai $0.000375 — ganti default Pro/dev ke rute AZ */
-  'deepseek-v4.1-flash':'cb/deepseek-v4.1-flash', /* Hemat 1x, $0.000375/$0.0015 per 1jt — ID dikonfirmasi GET /v1/models AtmoRouter 24 Des 2026; rute lama ds/deepseek-v4.1-flash TIDAK ada di upstream (penyebab error tool calling OpenCode pembeli) */
+  'glm-5.3-flash':'zai/glm-5.3-flash', /* rute lama az/FW-GLM-5.3-Flash sudah tidak ada di upstream (cek /v1/models 24 Des 2026 dua kali); zai ada di kedua cek */
+  'deepseek-v4.1-flash':'ali/deepseek-v4.1-flash', /* Hemat 1x, $0.003375/$0.0135 per 1jt stabil di dua cek /v1/models 24 Des 2026; rute ds/ tidak ada, rute cb/ cooling down/no_capacity dan harganya melonjak */
   'minimax-m3.1-flash':'mm/MiniMax-M3.1-Flash', /* Hemat 1x, $0.000375/$0.0015 per 1jt, konteks 1jt — ID dikonfirmasi GET /v1/models AtmoRouter 3 Des 2026 */
   'minimax-m2.5':'mm/MiniMax-M2.5', /* casing ID belum pasti (di pricing: mm/MiniMax-M2.5-highspeed) */
   'minimax-m2.7':'mm/MiniMax-M2.7', /* Hemat 2x, $0.00075/$0.003 per 1jt, konteks 205K — ID dikonfirmasi GET /v1/models AtmoRouter 3 Des 2026 */
@@ -160,7 +160,7 @@ let yetaKeyIdx=0;
  'gpt-6.1-terra':'apex/gpt-6.1-terra', /* Frontier 27x, $0.09/$0.45 per 1jt (rute apex; rute oai $0.7475/$3.7375) */
  'gpt-6-sol':'oai/gpt-6-sol', /* Frontier 56x, $1.495/$7.475 per 1jt */
  'gpt-6.1-sol':'oai/gpt-6.1-sol', /* Frontier 56x, $1.495/$7.475 per 1jt */
- 'claude-fable-5-1':'nebula/claude-fable-5-1', /* Frontier 56x, $1.5/$7.5 per 1jt */
+ 'claude-fable-5-1':'cc/claude-fable-5-1', /* Frontier 56x, $5.675/$28.375 per 1jt — rute nebula mati total (cek 24 Des 2026), cc satu-satunya pengganti */
  'claude-fable-5-2':'apex/claude-fable-5-2', /* Frontier 27x, $0.72/$3.6 per 1jt */
  'gpt-5.4':'oai/gpt-5.4', /* Frontier 76x, $1.74375/$10.4625 per 1jt */
  'gpt-5.5':'oai/gpt-5.5', /* Frontier 155x, $3.5375/$21.225 per 1jt */
@@ -188,11 +188,11 @@ let yetaKeyIdx=0;
  'grok-4.7-build-fast':'grok/grok-4.7-build-fast', /* Seimbang 13x, $0.5/$1.5 per 1jt, konteks 500K */
  'step-5':'cbcn/step-5', /* Seimbang 9x, $0.5/$1.35 per 1jt, konteks 1M, max output 64K */
  'step-5-preview':'cbcn/step-5-preview', /* Seimbang 9x, $0.5/$1.35 per 1jt, konteks 1M, max output 64K */
- 'k3':'kc/k3', /* Frontier 56x, $1.5225/$7.6125 per 1jt, konteks 1M, max output 131K */
- 'k3-256k':'kc/k3-256k', /* Frontier 56x, $1.5225/$7.6125 per 1jt, konteks 262K, max output 131K */
- 'k3.1-pro':'kc/k3.1-pro', /* Frontier 27x, $1.015/$5.075 per 1jt, konteks 1M, max output 131K — beda dari kimi-k3.1-pro (alicn) */
+ 'k3':'alicn/kimi-k3', /* Frontier 56x, $0.75/$3.75 per 1jt — rute kc mati total (cek 24 Des 2026) */
+ 'k3-256k':'alicn/kimi-k3', /* Frontier 56x, $0.75/$3.75 per 1jt — rute kc mati total, model sama dengan k3 */
+ 'k3.1-pro':'alicn/kimi-k3.1-pro', /* Frontier 27x, $0.05/$0.25 per 1jt — rute kc mati total (cek 24 Des 2026) */
  'claude-opus-4.5':'kiro/claude-opus-4.5', /* Frontier 27x, $0.8375/$4.1875 per 1jt, 83.2% off official — beda dari claude-opus-5.5 */
- 'k3.1-pro-highspeed':'kc/k3.1-pro-highspeed', /* Frontier 56x, $2.03/$10.15 per 1jt, 49.2% off official — varian highspeed KC, mahal */
+ 'k3.1-pro-highspeed':'alicn/kimi/kimi-k3.1-pro-highspeed', /* Frontier 56x, $1.49/$7.45 per 1jt — rute kc mati total (cek 24 Des 2026) */
  'claude-fable-5':'cc/claude-fable-5', /* Frontier 56x, $2.5/$12.5 per 1jt, 75% off official — Fable 5 polos, beda dari fable-5-1/5-2; rute cc/ lebih murah dari az/ $3.725/$18.625 */
  /* Model Muse (Meta, provider mai) — khusus paket Spesial ProMax (Rp50.000, 10 jt, 30 hari).
     Multiplier dihitung dari biaya (blended=(in+out)/2, M≈12,5×blended, acuan Sonnet 15x markup ~2,27x).
@@ -212,7 +212,7 @@ let yetaKeyIdx=0;
     rantai gratis yang tidak bisa tools). Urutan: rute utama, rute
     harga sama, lalu rute lebih mahal sebagai penangkap terakhir.
     Semua ID terkonfirmasi GET /v1/models AtmoRouter 24 Des 2026. */
- ATMO_ALT_ROUTES={'cb/deepseek-v4.1-flash':['cb/deepseek-v4.1-flash-sg','alicn/deepseek-v4.1-flash']},
+ ATMO_ALT_ROUTES={'ali/deepseek-v4.1-flash':['alicn/deepseek-v4.1-flash','cb/deepseek-v4.1-flash'],'zai/glm-5.3-flash':['cb/glm-5.3-flash']},
  atmoRoutesFor=id=>[id,...(ATMO_ALT_ROUTES[id]||[])],
  /*--- Smart routing hemat (ide FreeRouter, 3 Des 2026) ---*/
  /* Klasifikasi kompleksitas pesan user TANPA panggilan API tambahan — hanya
