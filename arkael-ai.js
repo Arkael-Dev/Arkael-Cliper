@@ -135,7 +135,7 @@ let yetaKeyIdx=0;
   'gpt-5.6-terra':'nebula/gpt-5.6-terra', /* Seimbang 3x, $0.03/$0.05 per 1jt, konteks 1jt — harga dari katalog AtmoRouter 3 Des 2026 */
   'gemini-4-hydrogen':'ag/gemini-4-hydrogen', /* Seimbang 4x, $0.01875/$0.09375 per 1jt (rute ag, lebih murah dari nebula $0.07/$0.095) — ganti rute 9 Des 2026 */
   'gpt-6.2-sol':'nebula/gpt-6.2-sol', /* Seimbang 13x, $0.06/$0.24 per 1jt, konteks 628K — harga dari katalog AtmoRouter 3 Des 2026 */
-  'claude-sonnet-5.5':'ag/claude-sonnet-5-5', /* Spesial Sonnet 15x; resmi $2/$10 per 1jt, AtmoRouter diskon 80% jadi $0,40/$2,00; hanya kunci paket Spesial Sonnet */
+  'claude-sonnet-5.5':'cc/claude-sonnet-5-5', /* Spesial Sonnet 15x; resmi $2/$10 per 1jt, AtmoRouter diskon 80% jadi $0,40/$2,00; hanya kunci paket Spesial Sonnet */
   'qwen3.8-flash':'alicn/qwen3.8-flash', /* Hemat 2x, $0.00375/$0.01175 per 1jt — ID dikonfirmasi GET /v1/models AtmoRouter 6 Des 2026 */
   'minimax-m3':'mm/MiniMax-M3', /* Hemat 1x, $0.00075/$0.003 per 1jt — ID dikonfirmasi GET /v1/models AtmoRouter 6 Des 2026 */
   'minimax-m4':'mm/MiniMax-M4', /* Hemat 2x, $0.002/$0.00775 per 1jt — ID dikonfirmasi GET /v1/models AtmoRouter 6 Des 2026 */
@@ -144,7 +144,7 @@ let yetaKeyIdx=0;
   'kimi-k2.7-code':'alicn/kimi-k2.7-code', /* Seimbang 9x, $0.02375/$0.1 per 1jt — ID dikonfirmasi GET /v1/models AtmoRouter 6 Des 2026 */
   'gemini-3.8-flash':'nebula/gemini-3.8-flash', /* Seimbang 9x, $0.055/$0.07 per 1jt — ID dikonfirmasi GET /v1/models AtmoRouter 6 Des 2026 */
   'kimi-k3.1-pro':'alicn/kimi-k3.1-pro', /* Seimbang 13x, $0.05/$0.25 per 1jt — ID dikonfirmasi GET /v1/models AtmoRouter 6 Des 2026 */
-  'kimi-k3':'cb/kimi-k3', /* Frontier 27x, $0.15/$0.75 per 1jt — ID dikonfirmasi GET /v1/models AtmoRouter 6 Des 2026 */
+  'kimi-k3':'kiro/kimi-k3', /* Frontier 27x, $0.15/$0.75 per 1jt — ID dikonfirmasi GET /v1/models AtmoRouter 6 Des 2026 */
   'claude-opus-5.5':'nebula/claude-opus-5-5', /* Frontier 27x, $0.75/$3.75 per 1jt — ID dikonfirmasi GET /v1/models AtmoRouter 6 Des 2026 */
  /* Model murah baru 9 Des 2026 (harga dari screenshot pricing AtmoRouter) */
  'glm-4.6v':'zai/glm-4.6v', /* Hemat 1x, $0.00075/$0.00225 per 1jt, vision, konteks 200K */
@@ -172,10 +172,10 @@ let yetaKeyIdx=0;
  'deepseek-v4.1-flash-sg':'cb/deepseek-v4.1-flash-sg', /* Hemat 1x, $0.00525/$0.021 per 1jt, konteks 1M, max output 393K — rute CodeBuddy termurah */
  'hy3':'cb/hy3', /* Hemat 1x, $0.0063/$0.0261 per 1jt, konteks 192K, max output 64K */
  'deepseek-flash':'ds/deepseek-flash', /* Hemat 1x, $0.0075/$0.03 per 1jt, konteks 1M, max output 393K */
- 'hy4-preview':'cb/hy4-preview', /* Seimbang 3x, $0.03753/$0.112545 per 1jt, konteks 1M, max output 64K */
- 'kimi-k2.5':'cb/kimi-k2.5', /* Seimbang 3x, $0.0285/$0.1425 per 1jt, konteks 164K, max output 32K */
- 'kimi-k2.7':'cb/kimi-k2.7', /* Seimbang 3x, $0.045125/$0.19 per 1jt, konteks 262K, max output 32K — beda dari kimi-k2.7-code */
- 'kimi-k2.8-preview':'cb/kimi-k2.8-preview', /* Seimbang 3x, $0.045125/$0.19 per 1jt, konteks 1M, max output 32K */
+ 'hy4-preview':'cbcn/hy4-preview', /* Seimbang 3x, $0.03753/$0.112545 per 1jt, konteks 1M, max output 64K */
+ 'kimi-k2.5':'cbcn/kimi-k2.5', /* Seimbang 3x, $0.0285/$0.1425 per 1jt, konteks 164K, max output 32K */
+ 'kimi-k2.7':'cbcn/kimi-k2.7', /* Seimbang 3x, $0.045125/$0.19 per 1jt, konteks 262K, max output 32K — beda dari kimi-k2.7-code */
+ 'kimi-k2.8-preview':'cbcn/kimi-k2.8-preview', /* Seimbang 3x, $0.045125/$0.19 per 1jt, konteks 1M, max output 32K */
  'kimi-k3.1-pro-highspeed':'alicn/kimi/kimi-k3.1-pro-highspeed', /* Seimbang 3x, $0.1/$0.5 per 1jt — varian highspeed Kimi K3.1 Pro, jauh lebih murah dari rute biasa */
  'gpt-5.3-codex':'cb/gpt-5.3-codex', /* Seimbang 3x, $0.07875/$0.63 per 1jt, khusus coding, konteks 1M, max output 128K */
  'deepseek-v4-flash':'cbcn/deepseek-v4-flash', /* Seimbang 3x, $0.11/$0.33 per 1jt, konteks 1M, max output 128K */
@@ -217,6 +217,8 @@ let yetaKeyIdx=0;
  'qwen4-max':'ali/qwen4-max', /* Seimbang 13x, $0.9375/$2.8125 per 1jt */
  'qwen3.8-2.4t-a95b':'ali/qwen3.8-2.4t-a95b', /* Frontier 27x, $1.945/$5.835 per 1jt */
  'gpt-6.3-astra':'cx/gpt-6.3-astra', /* Frontier 94x, $4/$20 per 1jt */
+ 'claude-sonnet-5.6':'cc/claude-sonnet-5-6', /* Seimbang 3x, $0.075/$0.375 per 1jt — baru 24 Des 2026 */
+ 'kimi-k3.2-flash':'cbcn/kimi-k3.2-flash', /* Seimbang 9x, $0.15075/$0.603 per 1jt — baru 24 Des 2026 */
  },
  atmoModelFor=m=>{if(!m||m==='auto')return atmoDefaultModel();const v=ATMO_MODELS[String(m).toLowerCase()];return v===undefined?null:(v||atmoDefaultModel())},
  /* Rute cadangan model yang sama bila rute utama upstream 503
