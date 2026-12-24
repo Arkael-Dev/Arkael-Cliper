@@ -1711,7 +1711,7 @@ function trendingPrompt(dateStr,data){
   if(data.film&&data.film.length)ctx+='\nFilm besar tahun ini (Box Office Mojo):\n- '+data.film.join('\n- ');
   return base+ctx+'\n\nJawablah HANYA berdasarkan daftar judul di atas (jangan menambahkan judul lain yang tidak ada di daftar). Untuk tiap judul, tambahkan dari pengetahuanmu: kenapa judul itu ramai dan di mana bisa menontonnya kalau kamu tahu. Susun jawaban sebagai daftar judul yang lagi ramai tahun ini sampai hari ini. Kalau pengguna bertanya tentang anime saja, jawab dari daftar anime; kalau film saja, jawab dari daftar film. Kalau ada judul di daftar yang kamu tidak kenal, jangan mengarang detailnya — sebutkan saja judulnya apa adanya.';
 }
-app.post('/v1/chat/completions',async(q,r)=>{try{
+const chatCompletionsHandler=async(q,r)=>{try{
  const body=q.body||{},msgs=Array.isArray(body.messages)?body.messages:[],model=String(body.model||'arkael-ai');
  const modelLc=String(model||'').toLowerCase();
  const isUncensored=modelLc===YETA_MODEL; /* satu-satunya model Yeta yang TIDAK ada di ATMO_MODELS */
@@ -2107,7 +2107,89 @@ app.post('/v1/chat/completions',async(q,r)=>{try{
     (objek atau null) supaya klien tahu kapan tombol harus hilang. */
  if(modeName==='manhua')resp.nextEpisode=manhuaNext;
  r.json(resp);
-}catch(e){const m=String(e.message||e);console.log('[arkaelrouter] gagal: '+m.slice(0,120));r.status(/habis|Kunci gratis/i.test(m)?429:500).json({error:{message:m.slice(0,300),type:'router_error'}})}});
+}catch(e){const m=String(e.message||e);console.log('[arkaelrouter] gagal: '+m.slice(0,120));r.status(/habis|Kunci gratis/i.test(m)?429:500).json({error:{message:m.slice(0,300),type:'router_error'}})}};
+app.post('/v1/chat/completions',chatCompletionsHandler);
+/* OpenAI Responses API (POST /v1/responses) — adapter ke handler chat
+   completions yang sama, supaya klien yang memakai Responses API
+   (mis. Locus, error pembeli 24 Des 2026: Cannot POST /v1/responses)
+   bisa memakai Arkael AI. Auth/kuota/tagihan tetap jalur chat biasa. */
+app.use('/v1/responses',express.json({limit:'5mb'}));
+app.post('/v1/responses',async(q,r)=>{
+ const b=q.body||{},model=String(b.model||'arkael-ai'),wantStream=!!b.stream;
+ const msgs=[];
+ if(b.instructions)msgs.push({role:'system',content:String(b.instructions)});
+ const inp=b.input;
+ if(typeof inp==='string')msgs.push({role:'user',content:inp});
+ else if(Array.isArray(inp))for(const it of inp){
+  if(!it||typeof it!=='object')continue;
+  if(it.type==='function_call_output'){msgs.push({role:'tool',tool_call_id:String(it.call_id||''),content:typeof it.output==='string'?it.output:JSON.stringify(it.output||'')});continue}
+  if(it.type==='function_call'){msgs.push({role:'assistant',content:null,tool_calls:[{id:String(it.call_id||it.id||''),type:'function',function:{name:String(it.name||''),arguments:String(it.arguments||'{}')}}]});continue}
+  const role=['system','developer','user','assistant'].includes(it.role)?(it.role==='developer'?'system':it.role):'user';
+  let content=it.content;
+  if(Array.isArray(content))content=content.map(c=>{
+   if(!c||typeof c!=='object')return{type:'text',text:String(c||'')};
+   if(c.type==='input_text'||c.type==='output_text'||c.type==='text')return{type:'text',text:String(c.text||'')};
+   if(c.type==='input_image')return{type:'image_url',image_url:{url:String(c.image_url||'')}};
+   return{type:'text',text:String(c.text||'')};
+  });
+  msgs.push({role,content});
+ }
+ if(!msgs.length)return r.status(400).json({error:{message:'input kosong',type:'invalid_request'}});
+ const tools=Array.isArray(b.tools)?b.tools.filter(t=>t&&t.type==='function').map(t=>({type:'function',function:{name:t.name,description:t.description||'',parameters:t.parameters||{type:'object',properties:{}}}})):undefined;
+ let toolChoice=b.tool_choice;
+ if(toolChoice&&typeof toolChoice==='object'&&toolChoice.type==='function')toolChoice={type:'function',function:{name:toolChoice.name}};
+ const chatBody={model,messages:msgs,stream:wantStream,...(tools&&tools.length?{tools}:{}),...(toolChoice!==undefined?{tool_choice:toolChoice}:{}),...(b.max_output_tokens?{max_tokens:b.max_output_tokens}:{}),...(b.temperature!==undefined?{temperature:b.temperature}:{})};
+ const respId='resp_'+id(),msgId='msg_'+id();
+ let status=200,jsonBody=null,buf='',textOut='',toolAcc={},usage=null,sentHead=false,seq=0;
+ const emit=(type,obj)=>{r.write('data: '+JSON.stringify({type,sequence_number:seq++,...obj})+'\n\n')};
+ const head=()=>{if(sentHead)return;sentHead=true;r.set('Content-Type','text/event-stream');r.set('Cache-Control','no-cache');
+  emit('response.created',{response:{id:respId,object:'response',status:'in_progress',model,output:[]}});
+  emit('response.output_item.added',{output_index:0,item:{id:msgId,type:'message',role:'assistant',status:'in_progress',content:[]}});
+  emit('response.content_part.added',{item_id:msgId,output_index:0,content_index:0,part:{type:'output_text',text:''}})};
+ const onSseLine=line=>{
+  if(!line.startsWith('data:'))return;const data=line.slice(5).trim();if(!data||data==='[DONE]')return;
+  let j;try{j=JSON.parse(data)}catch(e){return}
+  if(j.error){if(wantStream){head();emit('error',{message:String(j.error.message||'error')})}else jsonBody=j;return}
+  if(j.usage)usage=j.usage;
+  const d=j.choices&&j.choices[0]&&j.choices[0].delta;if(!d)return;
+  if(d.content){textOut+=d.content;if(wantStream){head();emit('response.output_text.delta',{item_id:msgId,output_index:0,content_index:0,delta:d.content})}}
+  if(Array.isArray(d.tool_calls))for(const tc of d.tool_calls){const i=tc.index||0;toolAcc[i]=toolAcc[i]||{id:'',name:'',arguments:''};if(tc.id)toolAcc[i].id=tc.id;if(tc.function){if(tc.function.name)toolAcc[i].name+=tc.function.name;if(tc.function.arguments)toolAcc[i].arguments+=tc.function.arguments}}
+ };
+ const fakeRes={
+  status(c){status=c;return this},
+  set(k,v){try{r.set(k,v)}catch(e){}return this},
+  setHeader(k,v){try{r.set(k,v)}catch(e){}return this},
+  on(ev,fn){try{r.on(ev,fn)}catch(e){}return this},
+  json(o){jsonBody=o;return this},
+  write(chunk){buf+=String(chunk);let i;while((i=buf.indexOf('\n'))>=0){const line=buf.slice(0,i);buf=buf.slice(i+1);onSseLine(line.trim())}return true},
+  end(){if(buf.trim())onSseLine(buf.trim());buf=''}
+ };
+ const fakeReq=Object.create(q);fakeReq.body=chatBody;
+ await chatCompletionsHandler(fakeReq,fakeRes);
+ if(jsonBody&&jsonBody.error)return r.status(status===200?500:status).json(jsonBody);
+ if(!wantStream){
+  const m=jsonBody&&jsonBody.choices&&jsonBody.choices[0]&&jsonBody.choices[0].message||{};
+  const output=[];
+  if(m.content)output.push({id:msgId,type:'message',role:'assistant',status:'completed',content:[{type:'output_text',text:String(m.content)}]});
+  for(const tc of(m.tool_calls||[]))output.push({id:'fc_'+id(),type:'function_call',call_id:tc.id,name:tc.function&&tc.function.name||'',arguments:tc.function&&tc.function.arguments||'{}',status:'completed'});
+  const u=jsonBody&&jsonBody.usage||{};
+  return r.json({id:respId,object:'response',created_at:Math.floor(Date.now()/1000),status:'completed',model,output,output_text:String(m.content||''),usage:{input_tokens:u.prompt_tokens||0,output_tokens:u.completion_tokens||0,total_tokens:u.total_tokens||0}});
+ }
+ head();
+ const output=[{id:msgId,type:'message',role:'assistant',status:'completed',content:[{type:'output_text',text:textOut}]}];
+ emit('response.output_text.done',{item_id:msgId,output_index:0,content_index:0,text:textOut});
+ emit('response.content_part.done',{item_id:msgId,output_index:0,content_index:0,part:{type:'output_text',text:textOut}});
+ emit('response.output_item.done',{output_index:0,item:output[0]});
+ let oi=1;
+ for(const k of Object.keys(toolAcc).sort()){const tc=toolAcc[k];const item={id:'fc_'+id(),type:'function_call',call_id:tc.id||('call_'+id()),name:tc.name,arguments:tc.arguments||'{}',status:'completed'};output.push(item);
+  emit('response.output_item.added',{output_index:oi,item:{...item,status:'in_progress',arguments:''}});
+  emit('response.function_call_arguments.delta',{item_id:item.id,output_index:oi,delta:item.arguments});
+  emit('response.function_call_arguments.done',{item_id:item.id,output_index:oi,arguments:item.arguments});
+  emit('response.output_item.done',{output_index:oi,item});oi++}
+ const u=usage||{};
+ emit('response.completed',{response:{id:respId,object:'response',status:'completed',model,output,usage:{input_tokens:u.prompt_tokens||0,output_tokens:u.completion_tokens||0,total_tokens:u.total_tokens||0}}});
+ r.end();
+});
 /* Suara AI (Microsoft Edge Neural, gratis, tanpa billing): POST /api/tts {text, voice?}
    Dipakai tombol speaker di Chat AI — membacakan jawaban AI. Bukan untuk render.
    Rate limit: 20/menit/IP. Teks maks 2000 karakter. Suara hanya id-ID (Ardi cowok / Gadis cewek). */
