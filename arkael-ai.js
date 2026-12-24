@@ -206,6 +206,14 @@ let yetaKeyIdx=0;
  'muse-wonder-1.0':'mai/muse-wonder-1.0', /* ProMax 94x, $2,5/$12,5 per 1jt — Muse paling mahal, multiplier tinggi */
  },
  atmoModelFor=m=>{if(!m||m==='auto')return atmoDefaultModel();const v=ATMO_MODELS[String(m).toLowerCase()];return v===undefined?null:(v||atmoDefaultModel())},
+ /* Rute cadangan model yang sama bila rute utama upstream 503
+    model_route_cooling_down/no_capacity (terbukti 24 Des 2026 pada
+    cb/deepseek-v4.1-flash: rute termurah penuh, request Pro jatuh ke
+    rantai gratis yang tidak bisa tools). Urutan: rute utama, rute
+    harga sama, lalu rute lebih mahal sebagai penangkap terakhir.
+    Semua ID terkonfirmasi GET /v1/models AtmoRouter 24 Des 2026. */
+ ATMO_ALT_ROUTES={'cb/deepseek-v4.1-flash':['cb/deepseek-v4.1-flash-sg','alicn/deepseek-v4.1-flash']},
+ atmoRoutesFor=id=>[id,...(ATMO_ALT_ROUTES[id]||[])],
  /*--- Smart routing hemat (ide FreeRouter, 3 Des 2026) ---*/
  /* Klasifikasi kompleksitas pesan user TANPA panggilan API tambahan — hanya
     heuristik (panjang teks, kata kunci kode/reasoning, lampiran gambar,
@@ -1993,7 +2001,7 @@ app.post('/v1/chat/completions',async(q,r)=>{try{
          const o=await yetaStreamChain(yetaStartIdx,prompt,callMsgs,(d,m)=>onDelta(d,'yeta',m),mTok,mTO,toolList,toolChoice,onToolDelta);
          streamUsage=o.usage;streamed=true;
        }
-       if(!streamed&&atmoKey()&&routeAtmoId){try{const o=await aiOAStream(ATMO_BASE(),atmoKey(),routeAtmoId,prompt,callMsgs,d=>onDelta(d,'atmo',routeAtmoId),mTok,mTO,toolList,toolChoice,onToolDelta);streamUsage=o.usage;streamed=true}catch(e){console.log('[arkaelrouter] atmo stream gagal, fallback rantai lama: '+String(e.message).slice(0,100));if(sentAny)throw e}}
+       if(!streamed&&atmoKey()&&routeAtmoId){for(const rid of atmoRoutesFor(routeAtmoId)){try{const o=await aiOAStream(ATMO_BASE(),atmoKey(),rid,prompt,callMsgs,d=>onDelta(d,'atmo',rid),mTok,mTO,toolList,toolChoice,onToolDelta);streamUsage=o.usage;streamed=true;break}catch(e){console.log('[arkaelrouter] atmo stream '+rid+' gagal: '+String(e.message).slice(0,100));if(sentAny)throw e}}if(!streamed)console.log('[arkaelrouter] atmo stream semua rute gagal, fallback rantai lama')}
        if(!streamed){const resS=await aiRouterStream(prompt,imgs.list.length?imgs.list:null,callMsgs,onDelta,mTok,mTO,toolList,toolChoice,onToolDelta);streamUsage=resS.usage}
      }
      await resolveHeld();
@@ -2060,7 +2068,7 @@ app.post('/v1/chat/completions',async(q,r)=>{try{
    if(!yetaKeys().length)return r.status(502).json({error:{message:'Kunci Yeta belum dipasang di server (YETA_API_KEY).',type:'router_error'}});
    try{const o=await yetaFullChain(yetaStartIdx,prompt,callMsgs,mTok,mTO,toolList,toolChoice);via='yeta';text=o.text;usage=o.usage;usedModel=o.model;toolCalls=o.toolCalls||null}catch(e){console.log('[yeta] gagal total: '+String(e.message).slice(0,120));return r.status(502).json({error:{message:'Yeta tidak dapat dihubungi. '+String(e.message||e).slice(0,200),type:'router_error'}})}
  }
- else if(atmoKey()&&routeAtmoId){try{const o=await aiOAFull(ATMO_BASE(),atmoKey(),routeAtmoId,prompt,callMsgs,mTok,mTO,toolList,toolChoice);via='atmo';text=o.text;usage=o.usage;usedModel=routeAtmoId;toolCalls=o.toolCalls||null}catch(e){console.log('[arkaelrouter] atmo '+routeAtmoId+' gagal, fallback rantai lama: '+String(e.message).slice(0,100))}}
+ else if(atmoKey()&&routeAtmoId){for(const rid of atmoRoutesFor(routeAtmoId)){try{const o=await aiOAFull(ATMO_BASE(),atmoKey(),rid,prompt,callMsgs,mTok,mTO,toolList,toolChoice);via='atmo';text=o.text;usage=o.usage;usedModel=rid;toolCalls=o.toolCalls||null;break}catch(e){console.log('[arkaelrouter] atmo '+rid+' gagal: '+String(e.message).slice(0,100))}}if(text===undefined)console.log('[arkaelrouter] atmo semua rute gagal, fallback rantai lama')}
  if(text===undefined){const res2=await aiRouter(prompt,false,imgs.list.length?imgs.list:null,callMsgs,mTok,mTO,toolList,toolChoice);via=res2.via;text=res2.text;usage=res2.usage;toolCalls=res2.toolCalls||null}
  /* Penolakan tools secara teks -> retry sekali tool_choice:'required'. */
  if(wantTools&&toolChoice!=='none'&&!toolCalls&&isToolRefusal(text)&&atmoKey()&&routeAtmoId&&!free&&!useYeta&&modeName!=='asmr18'){try{const o=await aiOAFull(ATMO_BASE(),atmoKey(),routeAtmoId,prompt,callMsgs,mTok,mTO,toolList,'required');if(o.toolCalls&&o.toolCalls.length){text=o.text||'';toolCalls=o.toolCalls;via='atmo';usedModel=routeAtmoId;if(o.usage)usage=o.usage;console.log('[toolcall] penolakan tools di-retry required -> tool_calls')}}catch(e){console.log('[toolcall] retry required gagal: '+String(e.message||e).slice(0,100))}}
