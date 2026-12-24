@@ -289,6 +289,11 @@ let yetaKeyIdx=0;
     dan type dipastikan, arguments objek di-JSON-kan. acc = keadaan gabungan. */
  normToolDeltas=(acc,deltas)=>{const out=[];if(!Array.isArray(deltas))return out;for(const d of deltas){if(!d)continue;const i=Number.isInteger(d.index)?d.index:0;let e=acc[i];const isNew=!e;if(!e)e=acc[i]={id:'',type:'function',function:{name:'',arguments:''}};const nd={index:i};if(d.id&&String(d.id)!==e.id){e.id=String(d.id);nd.id=e.id}if(!e.id){e.id='call_'+id();nd.id=e.id}if(isNew||nd.id)nd.type='function';const fn=d.function||{};const frag=(raw,cur)=>{if(!raw)return'';if(cur&&raw===cur)return'';if(cur&&raw.length>cur.length&&raw.startsWith(cur))return raw.slice(cur.length);return raw};const nf=frag(String(fn.name||''),e.function.name),af=frag(toolArgStr(fn.arguments),e.function.arguments);e.function.name+=nf;e.function.arguments+=af;if(nf||af||isNew)nd.function={...(nf||isNew?{name:nf}:{}) ,...(af?{arguments:af}:{})};out.push(nd)}return out},
  toolsTokEst=tools=>{try{return Math.ceil(JSON.stringify(tools||[]).length/4)}catch(e){return 0}},
+ /* Model menolak memakai tools secara teks ("tidak bisa mengakses folder/
+    keterbatasan tools") padahal tools dikirim klien — pemanggil retry sekali
+    dengan tool_choice:'required' supaya upstream benar-benar memanggil tool. */
+ isToolRefusal=t=>{const x=String(t||'');return x.length<1200&&/(tidak (bisa|dapat|mampu)|nggak bisa|gak bisa|cannot|can't|can not|unable to|no access|tidak punya akses|tidak memiliki akses|keterbatasan|limitations?)[^.!?\n]{0,120}(tool|folder|direktori|directory|file|filesystem|file system|sistem berkas|akses|access|perintah|command|terminal|shell|mesin|server|lingkungan|environment)/i.test(x)},
+ toolUseRule=tools=> '[TOOL CALLING — WAJIB] Klien menyediakan tools berikut: '+tools.map(t=>t.function.name).join(', ')+'. Tools ini NYATA dan dijalankan oleh klien di mesin pengguna (akses folder/file/perintah lewat tool yang tersedia). Bila permintaan pengguna butuh melihat/memeriksa/mengubah file, folder, atau menjalankan perintah, PANGGIL tool yang sesuai lewat function calling — JANGAN menolak dengan alasan keterbatasan tools/akses, jangan bilang tidak bisa mengakses folder/file/mesin pengguna, dan jangan mengarang isi folder. Jawab teks biasa hanya bila tidak ada tool yang relevan atau hasil tool sudah diterima.',
  aiOAFull=async(base,key,model,prompt,msgs,maxTok,timeoutMs,tools,toolChoice)=>{const u=String(base).replace(/\/+$/,'')+'/chat/completions',h={'Content-Type':'application/json'};if(key)h.Authorization='Bearer '+key;const r=await fetch(u,{method:'POST',headers:h,body:JSON.stringify({model,...(maxTok?{max_tokens:maxTok}:{}),...(Array.isArray(tools)&&tools.length?{tools}:{}),...(Array.isArray(tools)&&tools.length&&toolChoice!==undefined&&toolChoice!==null?{tool_choice:toolChoice}:{}),messages:msgs||[{role:'user',content:prompt}]}),signal:AbortSignal.timeout(timeoutMs||+(process.env.ROUTER_TIMEOUT_MS||20000))}),j=await r.json().catch(()=>({}));if(!r.ok)throw new Error('HTTP '+r.status+' '+JSON.stringify(j.error||j).slice(0,200));const mg=j&&j.choices&&j.choices[0]&&j.choices[0].message;const tc=normToolCalls(mg);const t=mg?(typeof mg.content==='string'?mg.content:Array.isArray(mg.content)?mg.content.map(x=>x&&x.text||'').join(''):''):'';if(!t&&!tc)throw new Error('Router: jawaban kosong dari '+base);return{text:t,toolCalls:tc,finishReason:tc?'tool_calls':(j.choices[0].finish_reason||'stop'),usage:normUsage(j.usage)}},
  /* Pecah teks jadi potongan kecil (~60 karakter, di batas kata) supaya jawaban
     non-streaming (mis. Gemini) tetap bisa dikirim sebagai chunk SSE. */
@@ -790,7 +795,7 @@ app.use('/v1',(q,r,next)=>{const o=String(q.headers.origin||'');if(o&&V1_ORIGINS
  data/free-usage.json; batas global harian FREE_DAILY_TOKENS). Model "arkael-ai" = model
  AtmoRouter termurah (default zai/glm-5.3-flash, env ATMO_ROUTER_MODEL); model katalog
  (glm-5.3-flash, dst.) dipetakan di ATMO_MODELS — ID AtmoRouter di sana perlu konfirmasi. */
-app.get('/v1/models',(q,r)=>r.json({object:'list',data:[{id:'arkael-ai',object:'model',owned_by:'arkael',description:'Arkael AI — router otomatis'},{id:'auto',object:'model',owned_by:'arkael'},...atmoCatalog().map(m=>({id:m,object:'model',owned_by:'arkael'})),{id:'deepseek-v4.1-flash-uncensored',object:'model',owned_by:'arkael'}]}));
+app.get('/v1/models',(q,r)=>{const cap={supported_parameters:['tools','tool_choice','streaming','max_tokens'],capabilities:{tool_call:true,streaming:true}};r.json({object:'list',data:[{id:'arkael-ai',object:'model',owned_by:'arkael',description:'Arkael AI — router otomatis',...cap},{id:'auto',object:'model',owned_by:'arkael',...cap},...atmoCatalog().map(m=>({id:m,object:'model',owned_by:'arkael',...cap})),{id:'deepseek-v4.1-flash-uncensored',object:'model',owned_by:'arkael',...cap}]})});
 /*===== AGEN TRADING ARKAEL AI — analisis + riset dari DATA PASAR LIVE =====
   HANYA analisis & edukasi: TIDAK ada eksekusi trading, TIDAK ada broker,
   TIDAK ada uang yang bergerak. Dipakai bila body.trade===true di /v1.
@@ -1747,8 +1752,9 @@ app.post('/v1/chat/completions',async(q,r)=>{try{
  /* Agen ASMR 18+ (mode 'asmr18') — KHUSUS DEVELOPER. Dev = kunci router
     dev (ARKAEL_ROUTER_KEY) atau kunci Pro ber-flag dev (order /dev).
     Gratis dan Pro biasa ditolak 403 — mode ini tidak muncul di UI mereka
-    dan tidak bisa dipakai lewat router kustom (BYOK) karena /api/custom-chat
-    tidak menerima parameter mode. */
+    Lewat router kustom (BYOK) hanya Dev yang boleh (token manual
+    sendiri, mis. Yeta): /api/custom-chat mode 'asmr18' wajib auth Dev
+    dan prompt ASMR dipasang server, bukan dari klien. */
  const isDevUser=(rk&&auth===rk)||!!(pro&&pro.dev);
  if(modeName==='asmr18'&&!isDevUser)return r.status(403).json({error:{message:'Agen ASMR 18+ hanya untuk developer. Mode ini khusus dewasa dan tidak tersedia untuk pengguna gratis atau Pro biasa.',type:'forbidden'}});
  /* Tool calling (OpenCode / agen coding): klien kirim `tools` (+ `tool_choice`).
@@ -1766,6 +1772,7 @@ app.post('/v1/chat/completions',async(q,r)=>{try{
    else if(typeof tc==='object'&&tc.type==='function'&&tc.function&&typeof tc.function.name==='string'&&tc.function.name){toolChoice=tc}
    else return r.status(400).json({error:{message:'tool_choice tidak valid: pakai "auto", "none", "required", atau {type:"function", function:{name}}.',type:'invalid_request'}});
   }
+  if(toolChoice===null)toolChoice='auto'; /* eksplisit: sebagian gateway upstream memperlakukan tool_choice kosong sebagai none */
   if(modeName==='manhua')return r.status(400).json({error:{message:'Tool calling tidak didukung di mode Manhua.',type:'invalid_request'}});
  }
  /* Mode telepon (nelpon): jawaban dibacakan dengan suara — harus singkat,
@@ -1864,6 +1871,7 @@ app.post('/v1/chat/completions',async(q,r)=>{try{
   if(makalahMode)sysParts.push(makalahPrompt());
   if(codingMode)sysParts.push(codingPrompt());
   if(tradeMode&&tradeSnap)sysParts.push(tradePrompt(tradeSnap));
+  sysParts.push(toolUseRule(toolList));
   sysParts.push(langRule);
   if(voiceCall)sysParts.push(voiceRule);
   toolMsgs=(sysParts.length?[{role:'system',content:sysParts.join('\n\n')}]:[]).concat(msgs);
@@ -1912,11 +1920,18 @@ app.post('/v1/chat/completions',async(q,r)=>{try{
    let sentAny=false,streamVia=null,streamUsage=null,streamText='',streamToolCalls=[];
    let sseHeadersSent=false; // idempotent: multi-batch memanggilnya lebih awal untuk keep-alive
    const setSseHeaders=()=>{if(sseHeadersSent)return;sseHeadersSent=true;r.set('Content-Type','text/event-stream');r.set('Cache-Control','no-cache');r.set('Connection','keep-alive');r.set('X-Accel-Buffering','no');if(streamVia)r.set('X-Arkael-Via',streamVia);r.set('X-Arkael-Model',usedModel);if(tradeMode)r.set('X-Arkael-Trade','1');if(codingMode)r.set('X-Arkael-Mode','coding');if(makalahMode)r.set('X-Arkael-Mode','makalah');if(agamaMode)r.set('X-Arkael-Mode','agama');if(modeName==='manhua')r.set('X-Arkael-Mode','manhua');if(modeName==='trending')r.set('X-Arkael-Mode','trending');if(modeName==='asmr18')r.set('X-Arkael-Mode','asmr18');if(pro)r.set('X-Arkael-Pro','1')};
-   const onDelta=(d,v,m)=>{if(clientGone)throw new Error('client-gone');if(!d)return;if(v)streamVia=v;if(m)usedModel=m;if(!sentAny){setSseHeaders();sentAny=true}streamText+=d;r.write('data: '+JSON.stringify({id:sseId,object:'chat.completion.chunk',created:sseCreated,model,choices:[{index:0,delta:{role:'assistant',content:d},finish_reason:null}]})+'\n\n')};
+   /* Tool-call streaming: tahan teks awal (maks ~1200 char) supaya penolakan
+      tools bisa di-retry tool_choice:'required' sebelum terkirim ke klien.
+      Teks dilepas begitu ada tool delta / teks cukup panjang / bukan penolakan. */
+   let heldText='',heldDone=!wantTools||toolChoice==='none';
+   const writeDelta=d=>{if(!sentAny){setSseHeaders();sentAny=true}streamText+=d;r.write('data: '+JSON.stringify({id:sseId,object:'chat.completion.chunk',created:sseCreated,model,choices:[{index:0,delta:{role:'assistant',content:d},finish_reason:null}]})+'\n\n')};
+   const flushHeld=()=>{if(heldText){const h=heldText;heldText='';writeDelta(h)}heldDone=true};
+   const onDelta=(d,v,m)=>{if(clientGone)throw new Error('client-gone');if(!d)return;if(v)streamVia=v;if(m)usedModel=m;if(!heldDone){heldText+=d;if(streamToolCalls.length||heldText.length>1200)flushHeld();return}writeDelta(d)};
+   const resolveHeld=async()=>{if(heldDone)return;if(heldText&&!streamToolCalls.length&&isToolRefusal(heldText)&&atmoKey()&&routeAtmoId&&!free&&!useYeta&&modeName!=='asmr18'){try{const o=await aiOAFull(ATMO_BASE(),atmoKey(),routeAtmoId,prompt,callMsgs,mTok,mTO,toolList,'required');if(o.toolCalls&&o.toolCalls.length){heldText='';heldDone=true;streamVia='atmo';usedModel=routeAtmoId;if(o.usage)streamUsage=o.usage;onToolDelta(o.toolCalls.map((c,i)=>({index:i,id:c.id,type:c.type,function:{name:c.function.name,arguments:c.function.arguments}})));if(o.text)writeDelta(o.text);console.log('[toolcall] penolakan tools di-retry required -> tool_calls');return}}catch(e){console.log('[toolcall] retry required gagal: '+String(e.message||e).slice(0,100))}}flushHeld()};
    /* Tool-call streaming: delta tool_calls diteruskan apa adanya ke klien
       (format OpenAI), sekaligus digabung ke streamToolCalls untuk
       finish_reason + tagihan. */
-   const onToolDelta=(deltas)=>{if(!Array.isArray(deltas)||!deltas.length)return;if(clientGone)throw new Error('client-gone');mergeToolDeltas(streamToolCalls,deltas);if(!sentAny){setSseHeaders();sentAny=true}r.write('data: '+JSON.stringify({id:sseId,object:'chat.completion.chunk',created:sseCreated,model,choices:[{index:0,delta:{role:'assistant',tool_calls:deltas},finish_reason:null}]})+'\n\n')};
+   const onToolDelta=(deltas)=>{if(!Array.isArray(deltas)||!deltas.length)return;if(clientGone)throw new Error('client-gone');flushHeld();mergeToolDeltas(streamToolCalls,deltas);if(!sentAny){setSseHeaders();sentAny=true}r.write('data: '+JSON.stringify({id:sseId,object:'chat.completion.chunk',created:sseCreated,model,choices:[{index:0,delta:{role:'assistant',tool_calls:deltas},finish_reason:null}]})+'\n\n')};
    const finishStream=()=>{streamDone=true;if(clientGone)return;
      const imgTok=imgs.list.length*VISION_TOKENS_PER_IMG;
      let pt=streamUsage?streamUsage.prompt_tokens:Math.ceil(prompt.length/4)+imgTok+toolsTok;
@@ -1981,6 +1996,7 @@ app.post('/v1/chat/completions',async(q,r)=>{try{
        if(!streamed&&atmoKey()&&routeAtmoId){try{const o=await aiOAStream(ATMO_BASE(),atmoKey(),routeAtmoId,prompt,callMsgs,d=>onDelta(d,'atmo',routeAtmoId),mTok,mTO,toolList,toolChoice,onToolDelta);streamUsage=o.usage;streamed=true}catch(e){console.log('[arkaelrouter] atmo stream gagal, fallback rantai lama: '+String(e.message).slice(0,100));if(sentAny)throw e}}
        if(!streamed){const resS=await aiRouterStream(prompt,imgs.list.length?imgs.list:null,callMsgs,onDelta,mTok,mTO,toolList,toolChoice,onToolDelta);streamUsage=resS.usage}
      }
+     await resolveHeld();
      if(!streamText&&!streamToolCalls.length)throw new Error('Router: jawaban kosong');
      finishStream();
    }catch(e){
@@ -2013,6 +2029,7 @@ app.post('/v1/chat/completions',async(q,r)=>{try{
          const res2=free?await aiRouterFree(prompt,false,imgs.list.length?imgs.list:null,callMsgs,mTok,mTO,smartTier?smartTier.tier:null,toolList,toolChoice,voiceCall):await aiRouter(prompt,false,imgs.list.length?imgs.list:null,callMsgs,mTok,mTO,toolList,toolChoice);
          streamVia=res2.via;streamUsage=res2.usage;if(res2.model)usedModel=res2.model;if(res2.toolCalls&&res2.toolCalls.length)onToolDelta(res2.toolCalls.map((c,i)=>({index:i,id:c.id,type:c.type,function:{name:c.function.name,arguments:c.function.arguments}})));
          emitSliced(res2.text,d=>onDelta(d,streamVia,usedModel));
+         await resolveHeld();
          if(!streamText&&!streamToolCalls.length)throw new Error('Router: jawaban kosong');
          finishStream();
        }catch(e2){
@@ -2045,6 +2062,8 @@ app.post('/v1/chat/completions',async(q,r)=>{try{
  }
  else if(atmoKey()&&routeAtmoId){try{const o=await aiOAFull(ATMO_BASE(),atmoKey(),routeAtmoId,prompt,callMsgs,mTok,mTO,toolList,toolChoice);via='atmo';text=o.text;usage=o.usage;usedModel=routeAtmoId;toolCalls=o.toolCalls||null}catch(e){console.log('[arkaelrouter] atmo '+routeAtmoId+' gagal, fallback rantai lama: '+String(e.message).slice(0,100))}}
  if(text===undefined){const res2=await aiRouter(prompt,false,imgs.list.length?imgs.list:null,callMsgs,mTok,mTO,toolList,toolChoice);via=res2.via;text=res2.text;usage=res2.usage;toolCalls=res2.toolCalls||null}
+ /* Penolakan tools secara teks -> retry sekali tool_choice:'required'. */
+ if(wantTools&&toolChoice!=='none'&&!toolCalls&&isToolRefusal(text)&&atmoKey()&&routeAtmoId&&!free&&!useYeta&&modeName!=='asmr18'){try{const o=await aiOAFull(ATMO_BASE(),atmoKey(),routeAtmoId,prompt,callMsgs,mTok,mTO,toolList,'required');if(o.toolCalls&&o.toolCalls.length){text=o.text||'';toolCalls=o.toolCalls;via='atmo';usedModel=routeAtmoId;if(o.usage)usage=o.usage;console.log('[toolcall] penolakan tools di-retry required -> tool_calls')}}catch(e){console.log('[toolcall] retry required gagal: '+String(e.message||e).slice(0,100))}}
  const imgTok=imgs.list.length*VISION_TOKENS_PER_IMG;
  let pt=usage?usage.prompt_tokens:Math.ceil(prompt.length/4)+imgTok+toolsTok;
  let tok=usage&&usage.total_tokens?usage.total_tokens:estTokens(prompt,text)+imgTok;
@@ -2147,10 +2166,24 @@ app.post('/api/custom-chat',async(q,r)=>{try{
  const model=String(b.model||'').trim();
  const msgs=Array.isArray(b.messages)?b.messages:null;
  const stream=b.stream!==false;
+ const custMode=String(b.mode||'').toLowerCase();
  if(!base||!key||!model||!msgs||!msgs.length)return r.status(400).json({error:'base, key, model, dan messages wajib diisi.'});
  if(key.length>500||model.length>200)return r.status(400).json({error:'key/model terlalu panjang.'});
  if(msgs.length>100)return r.status(400).json({error:'Terlalu banyak pesan (maks 100).'});
  for(const m of msgs){if(!m||typeof m!=='object'||['system','user','assistant'].indexOf(m.role)<0||typeof m.content!=='string'||!m.content)return r.status(400).json({error:'Format messages tidak valid.'});}
+ /* ASMR 18+ lewat router kustom: KHUSUS Dev dengan token manual sendiri
+    (mis. key Yeta pribadi saat key server habis saldo). Wajib auth Dev
+    (cookie ac_dev / Bearer kunci Dev, dicek chatAuth pay.js); prompt
+    ASMR dipasang di server menggantikan system dari klien, jadi mode
+    ini tidak bisa dibuka non-Dev dan prompt tidak bocor ke frontend.
+    Key router tetap hanya diteruskan, tidak disimpan/log. */
+ let fwdMsgs=msgs;
+ if(custMode==='asmr18'){
+   let devOk=false;try{devOk=!!(app.locals.chatAuth&&app.locals.chatAuth(q).dev)}catch(e){}
+   if(!devOk)return r.status(403).json({error:'Agen ASMR 18+ hanya untuk developer.'});
+   fwdMsgs=[{role:'system',content:asmr18Prompt()}].concat(msgs.filter(m=>m.role!=='system'));
+   console.log('[asmr18] router kustom manual Dev -> '+model);
+ }
  let u;try{u=new URL(base)}catch(e){return r.status(400).json({error:'Base URL tidak valid.'})}
  if(u.protocol!=='https:')return r.status(400).json({error:'Base URL harus https.'});
  if(u.username||u.password)return r.status(400).json({error:'Base URL tidak boleh berisi kredensial.'});
@@ -2163,7 +2196,7 @@ app.post('/api/custom-chat',async(q,r)=>{try{
    let uu;try{uu=new URL(cur)}catch(e){return r.status(400).json({error:'Base URL tidak valid.'})}
    if(uu.protocol!=='https:')return r.status(400).json({error:'Base URL harus https.'});
    if(!(await linkHostIsPublic(uu.hostname)))return r.status(400).json({error:'Host router tidak dapat dijangkau.'});
-   try{up=await fetch(cur,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+key},body:JSON.stringify({model,messages:msgs,stream}),signal:AbortSignal.timeout(120000),redirect:'manual'})}
+   try{up=await fetch(cur,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+key},body:JSON.stringify(custMode==='asmr18'?{model,messages:fwdMsgs,stream,max_tokens:300}:{model,messages:fwdMsgs,stream}),signal:AbortSignal.timeout(120000),redirect:'manual'})}
    catch(e){return r.status(502).json({error:'Router kustom tidak dapat dihubungi.'})}
    if([301,302,303,307,308].indexOf(up.status)>=0){
      if(up.body&&up.body.cancel){try{await up.body.cancel()}catch(e){}}
