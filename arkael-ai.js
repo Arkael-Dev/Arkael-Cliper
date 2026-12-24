@@ -227,7 +227,7 @@ let yetaKeyIdx=0;
     rantai gratis yang tidak bisa tools). Urutan: rute utama, rute
     harga sama, lalu rute lebih mahal sebagai penangkap terakhir.
     Semua ID terkonfirmasi GET /v1/models AtmoRouter 24 Des 2026. */
- ATMO_ALT_ROUTES={'ali/deepseek-v4.1-flash':['alicn/deepseek-v4.1-flash','cb/deepseek-v4.1-flash'],'zai/glm-5.3-flash':['cb/glm-5.3-flash']},
+ ATMO_ALT_ROUTES={'ali/deepseek-v4.1-flash':['alicn/deepseek-v4.1-flash','cb/deepseek-v4.1-flash'],'zai/glm-5.3-flash':['cb/glm-5.3-flash'],'alicn/qwen3.8-max':['ali/qwen3.8-max','ali/qwen3.8-max-0902','alicn/qwen3.8-max-0902'],'alicn/qwen3.8-flash':['ali/qwen3.8-flash'],'alicn/qwen3.8-omni-flash':['alicn/qwen3.8-flash','ali/qwen3.8-flash']},
  atmoRoutesFor=id=>[id,...(ATMO_ALT_ROUTES[id]||[])],
  /*--- Smart routing hemat (ide FreeRouter, 3 Des 2026) ---*/
  /* Klasifikasi kompleksitas pesan user TANPA panggilan API tambahan — hanya
