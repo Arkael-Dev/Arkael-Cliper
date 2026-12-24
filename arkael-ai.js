@@ -614,8 +614,9 @@ let yetaKeyIdx=0;
  aiRouter=async (prompt,json=true,imgs,msgs,maxTok,timeoutMs,tools,toolChoice,onToolDelta)=>{let last=null;const retryable=/429|403|401|quota|RESOURCE_EXHAUSTED|API key|UNAVAILABLE|503|500|502|504|timeout|kosong/i;const useTools=Array.isArray(tools)&&tools.length>0;const wrapTool=(tc)=>{if(onToolDelta)onToolDelta(tc)};
   /* OrcaRouter dulu (alias smart-route), lalu rantai lama. Gagal -> lanjut, tidak lempar. */
   try{const orca=await orcaTryFree(prompt,imgs,msgs,maxTok,timeoutMs,false,null,tools,toolChoice);if(orca)return{via:orca.via,text:orca.text,toolCalls:orca.toolCalls,usage:orca.usage}}catch(e){last=e;console.log('[router] orca gagal: '+String(e.message).slice(0,100))}
-  /* Tool calling: Gemini native API tidak menerima tools format OpenAI — dilewati (Orca/OpenRouter/OpenAI yang menangani tools). */
-  if(!useTools)for(let i=0;i<freeKeys().length;i++){try{const g=await aiGeminiFull(freeKeys()[i],freeModel(),prompt,json,imgs);return{via:'gemini',text:g.text,usage:g.usage}}catch(e){last=e;console.log('[router] gemini #'+(i+1)+' gagal: '+String(e.message).slice(0,100));if(!retryable.test(String(e.message)))break}}
+  /* Tool calling: Gemini native didukung lewat aiGeminiToolFull (penerjemah
+     OpenAI tools -> functionDeclarations). Tanpa tools tetap aiGeminiFull. */
+  for(let i=0;i<freeKeys().length;i++){try{const g=useTools?await aiGeminiToolFull(freeKeys()[i],freeModel(),prompt,msgs,tools,toolChoice,maxTok,timeoutMs):await aiGeminiFull(freeKeys()[i],freeModel(),prompt,json,imgs);return{via:'gemini',text:g.text,toolCalls:g.toolCalls||null,usage:g.usage}}catch(e){last=e;console.log('[router] gemini #'+(i+1)+' gagal: '+String(e.message).slice(0,100));if(!retryable.test(String(e.message)))break}}
   if(!imgs&&openrouterKey()){const orModels=[process.env.OPENROUTER_MODEL||'nvidia/nemotron-3-ultra-550b-a55b:free',process.env.OPENROUTER_MODEL_2||'baidu/ernie-5.5-flash-preview:free'].filter((m,i,a)=>m&&a.indexOf(m)===i);for(const m of orModels){try{const o=await aiOAFull('https://openrouter.ai/api/v1',openrouterKey(),m,prompt,useTools?msgs:undefined,maxTok,timeoutMs,tools,toolChoice);return{via:'openrouter',text:o.text,toolCalls:o.toolCalls,usage:o.usage}}catch(e){last=e;console.log('[router] openrouter '+m+' gagal: '+String(e.message).slice(0,100));if(!retryable.test(String(e.message)))break}}}
   if(!useTools&&pollKey()){try{const o=await aiOAFull('https://gen.pollinations.ai/v1',pollKey(),process.env.POLLINATIONS_MODEL||'z-ai/glm-5.3-flash',prompt,msgs,maxTok,timeoutMs);return{via:'pollinations',text:o.text,usage:o.usage}}catch(e){last=e;console.log('[router] pollinations gagal: '+String(e.message).slice(0,100))}}
   for(let i=0;i<openaiKeys().length;i++){try{const o=await aiOAFull('https://api.openai.com/v1',openaiKeys()[i],process.env.OPENAI_MODEL||'gpt-4o-mini',prompt,msgs,maxTok,timeoutMs,tools,toolChoice);return{via:'openai',text:o.text,toolCalls:o.toolCalls,usage:o.usage}}catch(e){last=e;console.log('[router] openai #'+(i+1)+' gagal: '+String(e.message).slice(0,100));if(!retryable.test(String(e.message)))break}}
@@ -633,7 +634,15 @@ let yetaKeyIdx=0;
    const wrap=(d,v,m)=>{sent=true;onChunk(d,v,m)};
    /* OrcaRouter dulu (streaming). Gagal sebelum chunk -> lanjut rantai lama; gagal sesudah chunk -> lempar. */
    try{const orca=await orcaTryFree(prompt,imgs,msgs,maxTok,timeoutMs,true,(d,v,m)=>wrap(d,v,m),tools,toolChoice,tc=>wrapTool(tc));if(orca)return{via:orca.via,text:orca.text,toolCalls:orca.toolCalls,usage:orca.usage}}catch(e){last=e;console.log('[router-stream] orca gagal: '+String(e.message).slice(0,100));if(sent)throw e}
-   if(!useTools)for(let i=0;i<freeKeys().length;i++){try{const g=await aiGeminiFull(freeKeys()[i],freeModel(),prompt,false,imgs);emitSliced(g.text,d=>wrap(d,'gemini',freeModel()));return{via:'gemini',text:g.text,usage:g.usage}}catch(e){last=e;console.log('[router-stream] gemini #'+(i+1)+' gagal: '+String(e.message).slice(0,100));if(sent)throw e;if(!retryable.test(String(e.message)))break}}
+   for(let i=0;i<freeKeys().length;i++){try{
+     if(useTools){
+       const g=await aiGeminiToolFull(freeKeys()[i],freeModel(),prompt,msgs,tools,toolChoice,maxTok,timeoutMs);
+       if(g.toolCalls&&g.toolCalls.length)wrapTool(g.toolCalls.map((c,j)=>({index:j,id:c.id,type:c.type,function:{name:c.function.name,arguments:c.function.arguments}})));
+       if(g.text)emitSliced(g.text,d=>wrap(d,'gemini',freeModel()));
+       return{via:'gemini',text:g.text,toolCalls:g.toolCalls||null,usage:g.usage};
+     }
+     const g=await aiGeminiFull(freeKeys()[i],freeModel(),prompt,false,imgs);emitSliced(g.text,d=>wrap(d,'gemini',freeModel()));return{via:'gemini',text:g.text,usage:g.usage};
+   }catch(e){last=e;console.log('[router-stream] gemini #'+(i+1)+' gagal: '+String(e.message).slice(0,100));if(sent)throw e;if(!retryable.test(String(e.message)))break}}
    if(!imgs&&openrouterKey()){const orModels=[process.env.OPENROUTER_MODEL||'nvidia/nemotron-3-ultra-550b-a55b:free',process.env.OPENROUTER_MODEL_2||'baidu/ernie-5.5-flash-preview:free'].filter((m,i,a)=>m&&a.indexOf(m)===i);for(const m of orModels){try{const o=await aiOAStream('https://openrouter.ai/api/v1',openrouterKey(),m,prompt,useTools?msgs:null,d=>wrap(d,'openrouter',m),maxTok,timeoutMs,tools,toolChoice,tc=>wrapTool(tc));return{via:'openrouter',text:o.text,toolCalls:o.toolCalls,usage:o.usage}}catch(e){last=e;console.log('[router-stream] openrouter '+m+' gagal: '+String(e.message).slice(0,100));if(sent)throw e;if(!retryable.test(String(e.message)))break}}}
    if(!useTools&&pollKey()){try{const o=await aiOAStream('https://gen.pollinations.ai/v1',pollKey(),process.env.POLLINATIONS_MODEL||'z-ai/glm-5.3-flash',prompt,msgs,d=>wrap(d,'pollinations',process.env.POLLINATIONS_MODEL||'z-ai/glm-5.3-flash'),maxTok,timeoutMs);return{via:'pollinations',text:o.text,usage:o.usage}}catch(e){last=e;console.log('[router-stream] pollinations gagal: '+String(e.message).slice(0,100));if(sent)throw e}}
    for(let i=0;i<openaiKeys().length;i++){try{const o=await aiOAStream('https://api.openai.com/v1',openaiKeys()[i],process.env.OPENAI_MODEL||'gpt-4o-mini',prompt,msgs,d=>wrap(d,'openai',process.env.OPENAI_MODEL||'gpt-4o-mini'),maxTok,timeoutMs,tools,toolChoice,tc=>wrapTool(tc));return{via:'openai',text:o.text,toolCalls:o.toolCalls,usage:o.usage}}catch(e){last=e;console.log('[router-stream] openai #'+(i+1)+' gagal: '+String(e.message).slice(0,100));if(sent)throw e;if(!retryable.test(String(e.message)))break}}
@@ -687,7 +696,7 @@ let yetaKeyIdx=0;
   gagal, lempar error yang jelas; JANGAN diam-diam memakai jalur berbayar.*/
  aiRouterFree=async (prompt,json=true,imgs,msgs,maxTok,timeoutMs,tier,tools,toolChoice,voiceFirst=false)=>{let last=null;const retryable=/429|403|401|quota|RESOURCE_EXHAUSTED|API key|UNAVAILABLE|503|500|502|504|timeout|kosong/i;const useTools=Array.isArray(tools)&&tools.length>0;
   /* Nelpon: Gemini dulu bila voiceFirst (provider gratis tercepat yang teruji) supaya chunk pertama cepat; gagal -> rantai normal. */
-  const tryGemini=async()=>{if(useTools)return null;for(let i=0;i<freeKeys().length;i++){try{const g=await aiGeminiFull(freeKeys()[i],freeModel(),prompt,json,imgs);return{via:'gemini',model:freeModel(),text:g.text,usage:g.usage}}catch(e){last=e;console.log('[router-free] gemini #'+(i+1)+' gagal: '+String(e.message).slice(0,100));if(!retryable.test(String(e.message)))break}}return null};
+  const tryGemini=async()=>{for(let i=0;i<freeKeys().length;i++){try{const g=useTools?await aiGeminiToolFull(freeKeys()[i],freeModel(),prompt,msgs,tools,toolChoice,maxTok,timeoutMs):await aiGeminiFull(freeKeys()[i],freeModel(),prompt,json,imgs);return{via:'gemini',model:freeModel(),text:g.text,toolCalls:g.toolCalls||null,usage:g.usage}}catch(e){last=e;console.log('[router-free] gemini #'+(i+1)+' gagal: '+String(e.message).slice(0,100));if(!retryable.test(String(e.message)))break}}return null};
   if(voiceFirst){const gv=await tryGemini();if(gv)return gv}
   /* OrcaRouter dulu (alias smart-route), lalu rantai lama. Gagal -> lanjut, tidak lempar. */
   try{const orca=await orcaTryFree(prompt,imgs,msgs,maxTok,timeoutMs,false,null,tools,toolChoice);if(orca)return{via:orca.via,model:orca.model,text:orca.text,toolCalls:orca.toolCalls,usage:orca.usage}}catch(e){last=e;console.log('[router-free] orca gagal: '+String(e.message).slice(0,100))}
@@ -717,7 +726,15 @@ let yetaKeyIdx=0;
    const retryable=/429|403|401|quota|RESOURCE_EXHAUSTED|API key|UNAVAILABLE|503|500|502|504|timeout|kosong/i;
    const wrap=(d,v,m)=>{sent=true;onChunk(d,v,m)};
    /* Nelpon: Gemini dulu bila voiceFirst (provider gratis tercepat yang teruji) supaya chunk pertama cepat; gagal -> rantai normal. */
-   const tryGemini=async()=>{if(useTools)return null;for(let i=0;i<freeKeys().length;i++){try{const g=await aiGeminiFull(freeKeys()[i],freeModel(),prompt,false,imgs);emitSliced(g.text,d=>wrap(d,'gemini',freeModel()));return{via:'gemini',model:freeModel(),text:g.text,usage:g.usage}}catch(e){last=e;console.log('[router-free-stream] gemini #'+(i+1)+' gagal: '+String(e.message).slice(0,100));if(sent)throw e;if(!retryable.test(String(e.message)))break}}return null};
+   const tryGemini=async()=>{for(let i=0;i<freeKeys().length;i++){try{
+     if(useTools){
+       const g=await aiGeminiToolFull(freeKeys()[i],freeModel(),prompt,msgs,tools,toolChoice,maxTok,timeoutMs);
+       if(g.toolCalls&&g.toolCalls.length)wrapTool(g.toolCalls.map((c,j)=>({index:j,id:c.id,type:c.type,function:{name:c.function.name,arguments:c.function.arguments}})));
+       if(g.text)emitSliced(g.text,d=>wrap(d,'gemini',freeModel()));
+       return{via:'gemini',model:freeModel(),text:g.text,toolCalls:g.toolCalls||null,usage:g.usage};
+     }
+     const g=await aiGeminiFull(freeKeys()[i],freeModel(),prompt,false,imgs);emitSliced(g.text,d=>wrap(d,'gemini',freeModel()));return{via:'gemini',model:freeModel(),text:g.text,usage:g.usage};
+   }catch(e){last=e;console.log('[router-free-stream] gemini #'+(i+1)+' gagal: '+String(e.message).slice(0,100));if(sent)throw e;if(!retryable.test(String(e.message)))break}}return null};
    if(voiceFirst){const gv=await tryGemini();if(gv)return gv}
    /* OrcaRouter dulu (streaming). Gagal sebelum chunk -> lanjut rantai lama; gagal sesudah chunk -> lempar. */
    try{const orca=await orcaTryFree(prompt,imgs,msgs,maxTok,timeoutMs,true,(d,v,m)=>wrap(d,v,m),tools,toolChoice,tc=>wrapTool(tc));if(orca)return{via:orca.via,model:orca.model,text:orca.text,toolCalls:orca.toolCalls,usage:orca.usage}}catch(e){last=e;console.log('[router-free-stream] orca gagal: '+String(e.message).slice(0,100));if(sent)throw e}
@@ -730,6 +747,155 @@ let yetaKeyIdx=0;
    if(!useTools&&pollKey()){try{const o=await aiOAStream('https://gen.pollinations.ai/v1',pollKey(),process.env.POLLINATIONS_MODEL||'z-ai/glm-5.3-flash',prompt,msgs,d=>wrap(d,'pollinations',process.env.POLLINATIONS_MODEL||'z-ai/glm-5.3-flash'),maxTok,timeoutMs);return{via:'pollinations',model:process.env.POLLINATIONS_MODEL||'z-ai/glm-5.3-flash',text:o.text,usage:o.usage}}catch(e){last=e;console.log('[router-free-stream] pollinations gagal: '+String(e.message).slice(0,100));if(sent)throw e}}
    throw new Error((useTools?'Tool calling gagal di semua provider gratis. Coba model lain atau pakai API key Pro.':'Semua provider gratis sedang sibuk. Coba lagi sebentar atau pakai API key Pro.')+(last?' (terakhir: '+String(last.message||last).slice(0,120)+')':''))},
  aiX=async(p,key,model,prompt,base,json=true)=>{if(!isFree(key))return ai(p==='arkael'?'custom':p,key,model,prompt,p==='arkael'?'https://arkaelcliper.us.ci/v1':base,json);try{return(await aiRouter(prompt,json)).text}catch(e){throw new Error('Kunci gratis sedang sibuk. Coba lagi sebentar atau pakai API key sendiri.')}};
+/*===== GEMINI TOOL CALLING NATIVE (OpenAI tools -> Gemini functionDeclarations) =====
+  VPS saat ini hanya punya kunci Gemini yang aktif; jalur tool calling OpenAI
+  (Orca/OpenRouter/OpenAI/Atmo) tidak punya kunci sehingga /v1 ber-tools gagal
+  500. Gemini native sebenarnya mendukung function calling, hanya formatnya
+  beda (functionDeclarations/functionCall/functionResponse). Blok ini
+  menerjemahkan request /v1 ber-tools ke Gemini:
+  - system -> systemInstruction; user/assistant/tool -> contents (user/model);
+  - assistant.tool_calls -> functionCall (args objek, bukan string JSON);
+  - role tool -> functionResponse (response wajib objek);
+  - tools[].function.parameters -> schema Gemini (field tak didukung dibuang);
+  - tool_choice auto/none/required/nama fungsi -> toolConfig.functionCallingConfig;
+  - thoughtSignature Gemini 3 di-cache per id tool_call (id dibuat gateway ini)
+    supaya giliran balasan tool tidak ditolak 400; bila cache hilang (restart),
+    riwayat tool_calls ditulis sebagai teks agar percakapan tetap jalan.
+  Hasil: {text, toolCalls (format OpenAI), usage} — dipakai aiRouter/aiRouterFree. */
+const GEMINI_BASE=()=>String(process.env.GEMINI_BASE||'https://generativelanguage.googleapis.com/v1beta').replace(/\/+$/,''),
+ geminiCallCache=new Map(),
+ geminiCallSet=(cid,meta)=>{if(!cid||!meta)return;if(!geminiCallCache.has(cid)&&geminiCallCache.size>=2000)geminiCallCache.delete(geminiCallCache.keys().next().value);const p=geminiCallCache.get(cid)||{};for(const k in meta)if(meta[k])p[k]=meta[k];geminiCallCache.set(cid,p)},
+ geminiCallGet=cid=>cid?(geminiCallCache.get(cid)||null):null,
+ geminiSchema=(s,depth=0)=>{if(!s||typeof s!=='object')return{};if(Array.isArray(s))return s.map(x=>geminiSchema(x,depth+1));if(depth>12)return{};
+  const o={},typeOk=['string','number','integer','boolean','array','object'];
+  if(typeof s.type==='string'){if(typeOk.includes(s.type))o.type=s.type;else if(s.type==='null')o.nullable=true}
+  else if(Array.isArray(s.type)){const nn=s.type.filter(x=>x&&typeOk.includes(x));if(nn.length)o.type=nn[0];if(nn.length!==s.type.length||s.type.includes('null'))o.nullable=true}
+  for(const k of ['description','format','minimum','maximum','minItems','maxItems','minLength','maxLength','pattern'])if(s[k]!==undefined)o[k]=s[k];
+  if(Array.isArray(s.enum)){const vals=s.enum.filter(x=>x!==null);if(s.enum.includes(null))o.nullable=true;if(vals.length&&vals.every(x=>typeof x==='string'))o.enum=vals}
+  if(s.const!==undefined){if(s.const===null)o.nullable=true;else if(typeof s.const==='string'&&o.enum===undefined)o.enum=[s.const]}
+  if(s.nullable!==undefined)o.nullable=!!s.nullable;
+  if(s.properties&&typeof s.properties==='object'){o.properties={};for(const k in s.properties)o.properties[k]=geminiSchema(s.properties[k],depth+1)}
+  if(s.items)o.items=geminiSchema(s.items,depth+1);
+  if(Array.isArray(s.required)&&o.properties){const req=s.required.filter(x=>typeof x==='string'&&x in o.properties);if(req.length)o.required=req}
+  const alt=Array.isArray(s.anyOf)?s.anyOf:Array.isArray(s.oneOf)?s.oneOf:null;
+  if(alt){const nn=alt.filter(x=>x&&x.type!=='null'&&!(Array.isArray(x.type)&&x.type.length===1&&x.type[0]==='null'));if(nn.length===1){const one=geminiSchema(nn[0],depth+1);for(const k in one)if(o[k]===undefined)o[k]=one[k]}else if(nn.length>1){const ts=[...new Set(nn.map(x=>x&&typeof x.type==='string'?x.type:'').filter(t=>typeOk.includes(t)))];if(ts.length===1&&o.type===undefined)o.type=ts[0]}if(nn.length<alt.length)o.nullable=true}
+  if(!o.type&&o.properties)o.type='object';
+  if(o.type!=='object'&&o.required)delete o.required;
+  return o},
+ geminiMsgText=c=>typeof c==='string'?c:Array.isArray(c)?c.map(x=>x&&typeof x.text==='string'?x.text:(x&&typeof x.content==='string'?x.content:'')).filter(Boolean).join('\n'):(c===undefined||c===null?'':String(c)),
+ geminiDataUrl=u=>{const m=String(u||'').match(/^data:([^;,]+);base64,(.+)$/);return m?{mimeType:m[1],data:m[2]}:null},
+ aiGeminiToolFull=async(key,model,prompt,msgs,tools,toolChoice,maxTok,timeoutMs)=>{
+  const nameToG=new Map(),gToName=new Map();
+  const gName=n=>{const orig=String(n||'');if(nameToG.has(orig))return nameToG.get(orig);let s=orig.replace(/[^A-Za-z0-9_.:-]/g,'_');if(!/^[A-Za-z_]/.test(s))s='_'+s;if(s.length>64)s=s.slice(0,64);if(gToName.has(s)&&gToName.get(s)!==orig){const base=s.slice(0,58);let i=2;while(gToName.has(s)){s=(base+'_'+i).slice(0,64);i++}}nameToG.set(orig,s);gToName.set(s,orig);return s};
+  /* Deklarasi disusun DULU (urutan tools) supaya pemetaan nama fungsi
+     (sanitasi + tabrakan nama) konsisten dengan riwayat tool_calls/tool. */
+  const decls=[];
+  for(const t of (Array.isArray(tools)?tools:[])){
+    if(!t||t.type!=='function'||!t.function||!t.function.name)continue;
+    const f=t.function,d={name:gName(f.name)};
+    if(f.description)d.description=String(f.description);
+    let params=(f.parameters&&typeof f.parameters==='object')?geminiSchema(f.parameters):{type:'object',properties:{}};
+    if(!params||typeof params!=='object'||Array.isArray(params))params={};
+    if(params.type!=='object'){if(params.properties)params.type='object';else params={type:'object',properties:{}}}
+    if(!params.properties||typeof params.properties!=='object'||Array.isArray(params.properties))params.properties={};
+    d.parameters=params;
+    decls.push(d);
+  }
+  const sys=[],contents=[];
+  const pushContent=(role,parts)=>{if(!parts||!parts.length)return;const last=contents[contents.length-1];if(last&&last.role===role)last.parts=last.parts.concat(parts);else contents.push({role,parts})};
+  const allMsgs=(Array.isArray(msgs)&&msgs.length?msgs:[{role:'user',content:prompt||''}]).filter(m=>m&&typeof m==='object');
+  const callMeta=new Map(); /* tool_call_id -> {name, textMode} */
+  for(const m of allMsgs){
+    const role=String(m.role||'user');
+    if(role==='system'||role==='developer'){const tx=geminiMsgText(m.content);if(tx)sys.push(tx);continue}
+    if(role==='assistant'||role==='model'){
+      const parts=[],tx=geminiMsgText(m.content);if(tx)parts.push({text:tx});
+      const tcs=Array.isArray(m.tool_calls)?m.tool_calls:[];
+      if(tcs.length){
+        const items=tcs.map(tc=>{const fn=(tc&&tc.function)||{};const cid=String(tc&&tc.id||'');let args={};const raw=fn.arguments;
+          if(raw&&typeof raw==='object')args=raw;else if(typeof raw==='string'&&raw.trim()){try{const p=JSON.parse(raw);args=p&&typeof p==='object'&&!Array.isArray(p)?p:{value:p}}catch(e){args={}}}
+          return{id:cid,orig:String(fn.name||''),args}});
+        const metas=items.map(it=>geminiCallGet(it.id));
+        const allCached=items.length>0&&metas.every(Boolean);
+        const firstSig=(metas.find(m=>m&&m.sig)||{}).sig||'';
+        /* Gemini 3/4 wajib thoughtSignature di functionCall pertama tiap step;
+           model lain (mis. Gemini 2.5) boleh tanpa signature. Cache miss
+           (restart/eviksi) -> seluruh step riwayat tool ditulis sebagai teks. */
+        const needSig=/(?:^|\/)gemini-(?:[3-9]|\d{2,})/i.test(String(model||''));
+        if(allCached&&(firstSig||!needSig)){
+          items.forEach((it,idx)=>{const meta=metas[idx]||{},sig=meta.sig||(idx===0?firstSig:'');const fc={name:gName(it.orig),args:it.args};if(meta.gid)fc.id=meta.gid;const part={functionCall:fc};if(sig)part.thoughtSignature=sig;parts.push(part);callMeta.set(it.id||('g_'+idx),{name:it.orig,gid:meta.gid||'',textMode:false})});
+        }else{
+          items.forEach((it,idx)=>{parts.push({text:'[Memanggil tool '+it.orig+' dengan argumen '+JSON.stringify(it.args)+']'});callMeta.set(it.id||('g_'+idx),{name:it.orig,gid:'',textMode:true})});
+        }
+      }
+      pushContent('model',parts);continue;
+    }
+    if(role==='tool'||role==='function'){
+      const cid=String(m.tool_call_id||m.id||'');const meta=callMeta.get(cid)||{name:String(m.name||'tool'),gid:'',textMode:true};
+      const resText=geminiMsgText(m.content);
+      if(meta.textMode){pushContent('user',[{text:'[Hasil tool '+meta.name+']: '+resText}]);}
+      else{
+        let resp;try{const p=JSON.parse(resText);resp=p&&typeof p==='object'&&!Array.isArray(p)?p:{result:resText}}catch(e){resp={result:resText}}
+        if(!resp||typeof resp!=='object'||Array.isArray(resp))resp={result:resp};
+        const fr={name:gName(meta.name),response:resp};if(meta.gid)fr.id=meta.gid;
+        pushContent('user',[{functionResponse:fr}]);
+      }
+      continue;
+    }
+    const parts=[];
+    if(Array.isArray(m.content)){
+      for(const x of m.content){
+        if(!x)continue;
+        if(typeof x==='string'){if(x)parts.push({text:x});continue}
+        if(x.type==='text'||x.type==='input_text'){if(typeof x.text==='string'&&x.text)parts.push({text:x.text});continue}
+        if(x.type==='image_url'&&x.image_url){const u=typeof x.image_url==='string'?x.image_url:String(x.image_url.url||'');const d=geminiDataUrl(u);if(d)parts.push({inlineData:d});else if(/^https?:\/\//i.test(u))parts.push({fileData:{mimeType:'image/jpeg',fileUri:u}});continue}
+        if(typeof x.text==='string'&&x.text)parts.push({text:x.text});
+      }
+    }else{const tx=geminiMsgText(m.content);if(tx)parts.push({text:tx})}
+    pushContent('user',parts);
+  }
+  if(!contents.length)contents.push({role:'user',parts:[{text:String(prompt||'')}]});
+  const body={contents};
+  if(sys.length)body.systemInstruction={parts:sys.map(t=>({text:t}))};
+  if(decls.length){
+    body.tools=[{functionDeclarations:decls}];
+    const cfg={};
+    if(toolChoice==='none')cfg.mode='NONE';
+    else if(toolChoice==='required')cfg.mode='ANY';
+    else if(toolChoice&&typeof toolChoice==='object'&&toolChoice.function&&toolChoice.function.name){cfg.mode='ANY';cfg.allowedFunctionNames=[gName(toolChoice.function.name)]}
+    else cfg.mode='AUTO';
+    body.toolConfig={functionCallingConfig:cfg};
+  }
+  if(maxTok)body.generationConfig={maxOutputTokens:maxTok};
+  const u=`${GEMINI_BASE()}/models/${encodeURIComponent(model)}:generateContent`;
+  const r=await fetch(u,{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':key},body:JSON.stringify(body),signal:AbortSignal.timeout(timeoutMs||+(process.env.ROUTER_TIMEOUT_MS||120000))});
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok)throw new Error('HTTP '+r.status+' '+JSON.stringify(j.error||j).slice(0,300));
+  const cand=(j.candidates&&j.candidates[0])||{},cparts=(cand.content&&cand.content.parts)||[];
+  let text='',toolCalls=[],anySig='',fcHadSig=false;
+  for(const p of cparts){
+    if(!p)continue;
+    const sig=p.thoughtSignature||p.thought_signature||'';
+    if(sig)anySig=sig;
+    const fc=p.functionCall||p.function_call;
+    if(fc&&typeof fc==='object'&&fc.name){
+      const cid='call_'+id(),orig=gToName.get(String(fc.name))||String(fc.name),gid=(fc.id!==undefined&&fc.id!==null)?String(fc.id):'';
+      const args=(fc.args&&typeof fc.args==='object'&&!Array.isArray(fc.args))?fc.args:(fc.args===undefined||fc.args===null?{}:{value:fc.args});
+      toolCalls.push({id:cid,type:'function',function:{name:orig,arguments:JSON.stringify(args)}});
+      geminiCallSet(cid,{...(sig?{sig}:{}),...(gid?{gid}:{})});
+      if(sig)fcHadSig=true;
+      continue;
+    }
+    if(typeof p.text==='string'&&!p.thought)text+=p.text;
+  }
+  if(toolCalls.length&&anySig&&!fcHadSig)geminiCallSet(toolCalls[0].id,{sig:anySig});
+  if(!text&&!toolCalls.length){
+    const why=cand.finishReason||(j.promptFeedback&&j.promptFeedback.blockReason)||'';
+    throw new Error('Router: jawaban kosong dari gemini'+(why?' ('+why+')':''));
+  }
+  const um=j.usageMetadata||{};
+  return{text,toolCalls:toolCalls.length?toolCalls:null,finishReason:toolCalls.length?'tool_calls':'stop',usage:normUsage({prompt_tokens:um.promptTokenCount,completion_tokens:um.candidatesTokenCount,total_tokens:um.totalTokenCount})};
+ };
 /*jatah gratis Arkael AI — KHUSUS /v1 (web Arkael AI): 200rb token PER HARI
   kalender WIB (reset 00:00 WIB; jatah baru tiap hari, tidak menumpuk).
   SENGAJA dipisah dari freeGate lama (3x/hari/IP) yang dipakai chat Clipper (/api/chat)
