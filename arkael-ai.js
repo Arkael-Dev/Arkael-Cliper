@@ -119,7 +119,7 @@ let yetaKeyIdx=0;
  ATMO_MODELS={
   'arkael-ai':null, /* null = pakai atmoDefaultModel() */
   'glm-5.3-flash':'az/FW-GLM-5.3-Flash', /* rute termurah 6 Des 2026: $0.00047/$0.00156 per 1jt (AZ) vs zai $0.000375 — ganti default Pro/dev ke rute AZ */
-  'deepseek-v4.1-flash':'ds/deepseek-v4.1-flash', /* termurah sebenarnya via CodeBuddy $0.000375/1jt — prefix CodeBuddy belum diketahui, cek /v1/models AtmoRouter */
+  'deepseek-v4.1-flash':'cb/deepseek-v4.1-flash', /* Hemat 1x, $0.000375/$0.0015 per 1jt — ID dikonfirmasi GET /v1/models AtmoRouter 24 Des 2026; rute lama ds/deepseek-v4.1-flash TIDAK ada di upstream (penyebab error tool calling OpenCode pembeli) */
   'minimax-m3.1-flash':'mm/MiniMax-M3.1-Flash', /* Hemat 1x, $0.000375/$0.0015 per 1jt, konteks 1jt — ID dikonfirmasi GET /v1/models AtmoRouter 3 Des 2026 */
   'minimax-m2.5':'mm/MiniMax-M2.5', /* casing ID belum pasti (di pricing: mm/MiniMax-M2.5-highspeed) */
   'minimax-m2.7':'mm/MiniMax-M2.7', /* Hemat 2x, $0.00075/$0.003 per 1jt, konteks 205K — ID dikonfirmasi GET /v1/models AtmoRouter 3 Des 2026 */
