@@ -952,6 +952,21 @@ module.exports=function(app,jobs){
   Paket 1 klip: maks 20 panggilan API. Paket lain: tanpa batas jumlah selama masa aktif, maks 30/menit per key.*/
  app.locals.proKey=k=>{const o=byApiKey(k);if(!o)return null;if(!lim('pro:'+k,30))return{limited:'rate'};if(!AIPLANS[o.plan]){if(PLANS[o.plan].clips&&(o.apiUsed||0)>=20)return{limited:'quota'};o.apiUsed=(o.apiUsed||0)+1;save()}return{order:o}};
 app.locals.byTok=byTok; /* dibaca resolver token render (keyresolve.js, dipakai server.js) — lookup saja, auth /v1 tidak berubah */
+ /* Validasi token compile-so (server-ke-server, localhost saja lewat Caddy
+  respond /api/internal/* 403): kunci bersama COMPILE_VALIDATE_KEY di env,
+  token Clipper berbayar aktif = paid, dev = dev, campaign gratis ditolak.
+  Token tidak pernah di-log. Fail-closed bila kunci belum diisi. */
+ app.post('/api/internal/compile-token-validate',(q,r)=>{r.setHeader('Cache-Control','no-store');
+  const key=E.COMPILE_VALIDATE_KEY||'';
+  if(!key||!same(q.headers['x-arkael-validate-key']||'',key))return r.status(403).json({ok:false,reason:'bad_key'});
+  const t=String((q.body&&q.body.token)||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+  if(!t)return r.status(401).json({ok:false,reason:'invalid'});
+  const o=byTok(t);
+  if(!o)return r.status(401).json({ok:false,reason:'invalid'});
+  if(o.exp<=Date.now())return r.status(403).json({ok:false,reason:'expired'});
+  if(o.dev)return r.json({ok:true,kind:'dev'});
+  if(o.campaign)return r.status(403).json({ok:false,reason:'not_paid'});
+  return r.json({ok:true,kind:'paid'})});
  /*Kuota token Arkael AI: multiplier per model (token asli x multiplier).
   Kunci token AI (order ai=1) dipotong dari o.aiLeft sesudah panggilan /v1
   berhasil; panggilan gagal tidak dipotong. Kunci Clipper (waktu) tidak kena. */
