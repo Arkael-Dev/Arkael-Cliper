@@ -204,6 +204,19 @@ let yetaKeyIdx=0;
  'muse-spark-1.1':'mai/muse-spark-1.1', /* ProMax 21x, $0,78125/$2,65625 per 1jt */
  'muse-spark-1.2':'mai/muse-spark-1.2', /* ProMax 21x, $0,78125/$2,65625 per 1jt */
  'muse-wonder-1.0':'mai/muse-wonder-1.0', /* ProMax 94x, $2,5/$12,5 per 1jt — Muse paling mahal, multiplier tinggi */
+ /* Model baru 24 Des 2026 (cek /v1/models upstream): yang murah + yang pro. */
+ 'mistral-5.0-nano':'mv/mistral-5-0-nano', /* Hemat 1x, $0.004725/$0.0135 per 1jt */
+ 'mistral-5.0-flash':'mv/mistral-5-0-flash', /* Hemat 2x, $0.00945/$0.027 per 1jt */
+ 'minimax-m2.5-highspeed':'mm/MiniMax-M2.5-highspeed', /* Hemat 1x, $0.0015/$0.006 per 1jt */
+ 'minimax-m2.7-highspeed':'mm/MiniMax-M2.7-highspeed', /* Hemat 1x, $0.0015/$0.006 per 1jt */
+ 'deepseek-v4.1-flash-1214':'ali/deepseek-v4.1-flash-1214', /* Hemat 2x, $0.018375/$0.0735 per 1jt */
+ 'deepseek-v4-pro-0813':'ali/deepseek-v4-pro-0813', /* Hemat 2x, $0.01485/$0.04455 per 1jt */
+ 'claude-sonnet-5':'az/claude-sonnet-5', /* Frontier 27x, $1.13/$5.65 per 1jt */
+ 'claude-opus-5':'kiro/claude-opus-5', /* Frontier 27x, $1.2375/$6.1875 per 1jt */
+ 'claude-opus-4.8':'kiro/claude-opus-4.8', /* Frontier 27x, $0.9375/$4.6875 per 1jt */
+ 'qwen4-max':'ali/qwen4-max', /* Seimbang 13x, $0.9375/$2.8125 per 1jt */
+ 'qwen3.8-2.4t-a95b':'ali/qwen3.8-2.4t-a95b', /* Frontier 27x, $1.945/$5.835 per 1jt */
+ 'gpt-6.3-astra':'cx/gpt-6.3-astra', /* Frontier 94x, $4/$20 per 1jt */
  },
  atmoModelFor=m=>{if(!m||m==='auto')return atmoDefaultModel();const v=ATMO_MODELS[String(m).toLowerCase()];return v===undefined?null:(v||atmoDefaultModel())},
  /* Rute cadangan model yang sama bila rute utama upstream 503
