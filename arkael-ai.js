@@ -276,10 +276,20 @@ let yetaKeyIdx=0;
    function.name, function.arguments disambung).
    toolsTokEst: perkiraan token definisi tools (chars/4) untuk tagihan bila
    upstream tidak mengembalikan usage. */
- normToolCalls=msg=>{const tc=msg&&msg.tool_calls;if(!Array.isArray(tc)||!tc.length)return null;const out=[];for(const t of tc){if(!t||!t.function)continue;out.push({id:String(t.id||''),type:'function',function:{name:String(t.function.name||''),arguments:String(t.function.arguments||'')}})}return out.length?out:null},
- mergeToolDeltas=(acc,deltas)=>{if(!Array.isArray(deltas))return acc;for(const d of deltas){if(!d)continue;const i=+(d.index||0);let e=acc[i];if(!e){e=acc[i]={id:'',type:'function',function:{name:'',arguments:''}}}if(d.id)e.id=String(d.id);if(d.type)e.type=String(d.type);if(d.function){if(d.function.name)e.function.name+=String(d.function.name);if(d.function.arguments)e.function.arguments+=String(d.function.arguments)}}return acc},
+ toolArgStr=v=>v===undefined||v===null?'':typeof v==='string'?v:JSON.stringify(v),
+ /* arguments upstream kadang objek (bukan string JSON) dan id kadang kosong:
+    OpenCode/AI SDK menolak keduanya, jadi dinormalkan di sini. */
+ normToolCalls=msg=>{const tc=msg&&msg.tool_calls;if(!Array.isArray(tc)||!tc.length)return null;const out=[];for(const t of tc){if(!t||!t.function)continue;out.push({id:String(t.id||('call_'+id())),type:'function',function:{name:String(t.function.name||''),arguments:toolArgStr(t.function.arguments)}})}return out.length?out:null},
+ mergeToolDeltas=(acc,deltas)=>{if(!Array.isArray(deltas))return acc;for(const d of deltas){if(!d)continue;const i=+(d.index||0);let e=acc[i];if(!e){e=acc[i]={id:'',type:'function',function:{name:'',arguments:''}}}if(d.id)e.id=String(d.id);if(d.type)e.type=String(d.type);if(d.function){if(d.function.name)e.function.name+=String(d.function.name);if(d.function.arguments)e.function.arguments+=toolArgStr(d.function.arguments)}}return acc},
+ /* Normalkan delta tool_calls streaming sebelum diteruskan ke klien.
+    Sebagian gateway mengirim name/arguments KUMULATIF (isi penuh tiap chunk)
+    atau mengulang nama penuh — klien yang menyambung delta akan dapat nama
+    dobel ("readread") dan JSON rusak. Di sini delta diubah jadi fragmen
+    murni: bagian yang sudah terkirim dipotong. Id kosong dibuatkan, index
+    dan type dipastikan, arguments objek di-JSON-kan. acc = keadaan gabungan. */
+ normToolDeltas=(acc,deltas)=>{const out=[];if(!Array.isArray(deltas))return out;for(const d of deltas){if(!d)continue;const i=Number.isInteger(d.index)?d.index:0;let e=acc[i];const isNew=!e;if(!e)e=acc[i]={id:'',type:'function',function:{name:'',arguments:''}};const nd={index:i};if(d.id&&String(d.id)!==e.id){e.id=String(d.id);nd.id=e.id}if(!e.id){e.id='call_'+id();nd.id=e.id}if(isNew||nd.id)nd.type='function';const fn=d.function||{};const frag=(raw,cur)=>{if(!raw)return'';if(cur&&raw===cur)return'';if(cur&&raw.length>cur.length&&raw.startsWith(cur))return raw.slice(cur.length);return raw};const nf=frag(String(fn.name||''),e.function.name),af=frag(toolArgStr(fn.arguments),e.function.arguments);e.function.name+=nf;e.function.arguments+=af;if(nf||af||isNew)nd.function={...(nf||isNew?{name:nf}:{}) ,...(af?{arguments:af}:{})};out.push(nd)}return out},
  toolsTokEst=tools=>{try{return Math.ceil(JSON.stringify(tools||[]).length/4)}catch(e){return 0}},
- aiOAFull=async(base,key,model,prompt,msgs,maxTok,timeoutMs,tools,toolChoice)=>{const u=String(base).replace(/\/+$/,'')+'/chat/completions',h={'Content-Type':'application/json'};if(key)h.Authorization='Bearer '+key;const r=await fetch(u,{method:'POST',headers:h,body:JSON.stringify({model,...(maxTok?{max_tokens:maxTok}:{}),...(Array.isArray(tools)&&tools.length?{tools}:{}),...(Array.isArray(tools)&&tools.length&&toolChoice!==undefined&&toolChoice!==null?{tool_choice:toolChoice}:{}),messages:msgs||[{role:'user',content:prompt}]}),signal:AbortSignal.timeout(timeoutMs||+(process.env.ROUTER_TIMEOUT_MS||20000))}),j=await r.json().catch(()=>({}));if(!r.ok)throw new Error('HTTP '+r.status+' '+JSON.stringify(j.error||j).slice(0,200));const mg=j&&j.choices&&j.choices[0]&&j.choices[0].message;const tc=normToolCalls(mg);const t=mg&&mg.content?mg.content:'';if(!t&&!tc)throw new Error('Router: jawaban kosong dari '+base);return{text:t,toolCalls:tc,finishReason:tc?'tool_calls':(j.choices[0].finish_reason||'stop'),usage:normUsage(j.usage)}},
+ aiOAFull=async(base,key,model,prompt,msgs,maxTok,timeoutMs,tools,toolChoice)=>{const u=String(base).replace(/\/+$/,'')+'/chat/completions',h={'Content-Type':'application/json'};if(key)h.Authorization='Bearer '+key;const r=await fetch(u,{method:'POST',headers:h,body:JSON.stringify({model,...(maxTok?{max_tokens:maxTok}:{}),...(Array.isArray(tools)&&tools.length?{tools}:{}),...(Array.isArray(tools)&&tools.length&&toolChoice!==undefined&&toolChoice!==null?{tool_choice:toolChoice}:{}),messages:msgs||[{role:'user',content:prompt}]}),signal:AbortSignal.timeout(timeoutMs||+(process.env.ROUTER_TIMEOUT_MS||20000))}),j=await r.json().catch(()=>({}));if(!r.ok)throw new Error('HTTP '+r.status+' '+JSON.stringify(j.error||j).slice(0,200));const mg=j&&j.choices&&j.choices[0]&&j.choices[0].message;const tc=normToolCalls(mg);const t=mg?(typeof mg.content==='string'?mg.content:Array.isArray(mg.content)?mg.content.map(x=>x&&x.text||'').join(''):''):'';if(!t&&!tc)throw new Error('Router: jawaban kosong dari '+base);return{text:t,toolCalls:tc,finishReason:tc?'tool_calls':(j.choices[0].finish_reason||'stop'),usage:normUsage(j.usage)}},
  /* Pecah teks jadi potongan kecil (~60 karakter, di batas kata) supaya jawaban
     non-streaming (mis. Gemini) tetap bisa dikirim sebagai chunk SSE. */
  emitSliced=(text,onChunk)=>{const s=String(text||'');let i=0;while(i<s.length){let j=Math.min(i+60,s.length);if(j<s.length){const sp=s.lastIndexOf(' ',j);if(sp>i+20)j=sp+1}onChunk(s.slice(i,j));i=j}},
@@ -292,52 +302,68 @@ let yetaKeyIdx=0;
    const u=String(base).replace(/\/+$/,'')+'/chat/completions',h={'Content-Type':'application/json','Accept':'text/event-stream'};
    if(key)h.Authorization='Bearer '+key;
    const useTools=Array.isArray(tools)&&tools.length>0;
-   const r=await fetch(u,{method:'POST',headers:h,body:JSON.stringify({model,stream:true,...(maxTok?{max_tokens:maxTok}:{}),...(useTools?{tools}:{}),...(useTools&&toolChoice!==undefined&&toolChoice!==null?{tool_choice:toolChoice}:{}),messages:msgs||[{role:'user',content:prompt}]}),signal:AbortSignal.timeout(timeoutMs||120000)});
+   const mkBody=withUsage=>JSON.stringify({model,stream:true,...(useTools&&withUsage?{stream_options:{include_usage:true}}:{}),...(maxTok?{max_tokens:maxTok}:{}),...(useTools?{tools}:{}),...(useTools&&toolChoice!==undefined&&toolChoice!==null?{tool_choice:toolChoice}:{}),messages:msgs||[{role:'user',content:prompt}]});
+   let r=await fetch(u,{method:'POST',headers:h,body:mkBody(true),signal:AbortSignal.timeout(timeoutMs||120000)});
+   /* Gateway yang menolak stream_options (400) dicoba sekali lagi tanpa
+      field itu — usage lalu diestimasi, tool-call tetap jalan. */
+   if(!r.ok&&r.status===400&&useTools){await r.text().catch(()=> '');r=await fetch(u,{method:'POST',headers:h,body:mkBody(false),signal:AbortSignal.timeout(timeoutMs||120000)})}
    const ct=String(r.headers.get('content-type')||'');
    if(!r.ok){const t=await r.text().catch(()=> '');throw new Error('HTTP '+r.status+' '+t.slice(0,200))}
    if(!ct.includes('text/event-stream')){
      const j=await r.json().catch(()=>({}));
      const mg=j&&j.choices&&j.choices[0]&&j.choices[0].message;
      const tc=normToolCalls(mg);
-     const t=mg&&mg.content?mg.content:'';
+     const t=mg?(typeof mg.content==='string'?mg.content:Array.isArray(mg.content)?mg.content.map(x=>x&&x.text||'').join(''):''):'';
      if(!t&&!tc)throw new Error('Router: jawaban kosong dari '+base);
      if(tc&&onToolDelta)onToolDelta(tc.map((c,i)=>({index:i,id:c.id,type:c.type,function:{name:c.function.name,arguments:c.function.arguments}})));
      emitSliced(t,onChunk);return{text:t,toolCalls:tc,usage:normUsage(j.usage)};
    }
    const reader=r.body.getReader(),dec=new TextDecoder();
    let buf='',full='',usage=null,done=false,accTool=[];
+   /* Satu event SSE: content dan tool_calls bisa datang BERSAMAAN dalam satu
+      delta — keduanya harus diteruskan (dulu content dibuang bila ada
+      tool_calls). Delta tool dinormalkan (fragmen murni) sebelum ke klien. */
+   const handleEvent=raw=>{
+     for(const line of raw.split(/\r?\n/)){
+       const s=line.trim();
+       if(s.indexOf('data:')!==0)continue;
+       const data=s.slice(5).trim();
+       if(data==='[DONE]'){done=true;return}
+       let j;try{j=JSON.parse(data)}catch(e){continue}
+       if(j&&j.usage)usage=normUsage(j.usage);
+       const ch=j&&j.choices&&j.choices[0];
+       if(!ch)continue;
+       const delta=ch.delta&&ch.delta.content;
+       const dtext=typeof delta==='string'?delta:Array.isArray(delta)?delta.map(x=>x&&x.text||'').join(''):'';
+       if(dtext){full+=dtext;onChunk(dtext)}
+       const tcd=ch.delta&&ch.delta.tool_calls;
+       if(tcd&&tcd.length){const nd=normToolDeltas(accTool,tcd);if(nd.length&&onToolDelta)onToolDelta(nd);continue}
+       const mtc=ch.message&&ch.message.tool_calls;
+       if(mtc&&mtc.length){const n=normToolCalls(ch.message);if(n){const d=n.map((c,i)=>({index:i,id:c.id,type:c.type,function:{name:c.function.name,arguments:c.function.arguments}}));const nd=normToolDeltas(accTool,d);if(nd.length&&onToolDelta)onToolDelta(nd)}continue}
+       const mc=ch.message&&ch.message.content;
+       const mtext=typeof mc==='string'?mc:Array.isArray(mc)?mc.map(x=>x&&x.text||'').join(''):'';
+       if(mtext&&!dtext){full+=mtext;onChunk(mtext)}
+     }
+   };
    try{
      for(;;){
        const rd=await reader.read();
        if(rd.done)break;
        buf+=dec.decode(rd.value,{stream:true});
-       let idx;
-       while((idx=buf.indexOf('\n\n'))>=0){
-         const raw=buf.slice(0,idx);buf=buf.slice(idx+2);
-         const lines=raw.split('\n');
-         for(const line of lines){
-           const s=line.trim();
-           if(s.indexOf('data:')!==0)continue;
-           const data=s.slice(5).trim();
-           if(data==='[DONE]'){done=true;break}
-           let j;try{j=JSON.parse(data)}catch(e){continue}
-           if(j&&j.usage)usage=normUsage(j.usage);
-           const ch=j&&j.choices&&j.choices[0];
-           const tcd=ch&&ch.delta&&ch.delta.tool_calls;
-           if(tcd&&tcd.length){accTool=mergeToolDeltas(accTool,tcd);if(onToolDelta)onToolDelta(tcd);continue}
-           const mtc=ch&&ch.message&&ch.message.tool_calls;
-           if(mtc&&mtc.length){const n=normToolCalls(ch.message);if(n){const d=n.map((c,i)=>({index:i,id:c.id,type:c.type,function:{name:c.function.name,arguments:c.function.arguments}}));accTool=mergeToolDeltas(accTool,d);if(onToolDelta)onToolDelta(d)}continue}
-           const delta=ch&&ch.delta&&ch.delta.content;
-           if(delta){full+=delta;onChunk(delta);continue}
-           const mc=ch&&ch.message&&ch.message.content;
-           if(mc){full+=mc;onChunk(mc)}
-         }
+       /* Pemisah event bisa LF atau CRLF — gateway CRLF dulu tidak pernah
+          terparse (buf utuh dibuang di akhir, jawaban/tool hilang). */
+       let m;
+       while((m=/\r?\n\r?\n/.exec(buf))!==null){
+         const raw=buf.slice(0,m.index);buf=buf.slice(m.index+m[0].length);
+         handleEvent(raw);
          if(done)break;
        }
        if(done)break;
      }
+     buf+=dec.decode();
+     if(!done&&buf.trim())handleEvent(buf); /* sisa event terakhir tanpa pemisah */
    } finally { try{reader.cancel()}catch(e){} }
-   const finTool=accTool.filter(Boolean).map(e=>({id:e.id||'',type:'function',function:{name:e.function.name||'',arguments:e.function.arguments||''}}));
+   const finTool=accTool.filter(Boolean).map(e=>({id:e.id||('call_'+id()),type:'function',function:{name:e.function.name||'',arguments:e.function.arguments||''}}));
    if(!full&&!finTool.length)throw new Error('Router: jawaban kosong dari '+base);
    return{text:full,toolCalls:finTool.length?finTool:null,usage};
  },
@@ -1731,7 +1757,7 @@ app.post('/v1/chat/completions',async(q,r)=>{try{
  const wantTools=Array.isArray(body.tools)&&body.tools.length>0;
  let toolList=null,toolChoice=null;
  if(wantTools){
-  if(body.tools.length>64)return r.status(400).json({error:{message:'Terlalu banyak tools (maks 64).',type:'invalid_request'}});
+  if(body.tools.length>128)return r.status(400).json({error:{message:'Terlalu banyak tools (maks 128).',type:'invalid_request'}});
   for(const t of body.tools){if(!t||t.type!=='function'||!t.function||typeof t.function.name!=='string'||!t.function.name)return r.status(400).json({error:{message:'Field tools tidak valid: tiap tool harus {type:"function", function:{name, description?, parameters?}}.',type:'invalid_request'}})}
   toolList=body.tools;
   if(body.tool_choice!==undefined&&body.tool_choice!==null){
@@ -1748,7 +1774,8 @@ app.post('/v1/chat/completions',async(q,r)=>{try{
     TDZ — mTok memakai voiceCall. */
  const voiceCall=body.voiceCall===true;
  const voiceRule='[PERCAKAPAN SUARA] Pengguna sedang menelepon (percakapan suara). Jawab SINGKAT dan natural seperti sedang mengobrol di telepon: langsung ke intinya, pakai bahasa lisan sehari-hari, MAKSIMAL 2-3 kalimat pendek. Jangan pakai tabel, heading, daftar panjang, blok kode, atau format markdown berat — jawaban akan dibacakan dengan suara.';
- const mTok=modeName==='manhua'?MANHUA_MAX_TOKENS:(voiceCall?300:0),mTO=modeName==='manhua'?MANHUA_TIMEOUT_MS:0; // Manhua: jawaban panjang (8000 token) + timeout 240 dtk supaya cerita selesai; mode telepon: maks 300 token supaya jawaban singkat & cepat selesai (2-3 kalimat, langsung bisa ngobrol lagi); mode lain 0 = perilaku lama
+ const clientMaxTok=Math.min(free?8192:32768,Math.max(0,Math.floor(+body.max_completion_tokens||+body.max_tokens||0)));
+ const mTok=modeName==='manhua'?MANHUA_MAX_TOKENS:(voiceCall?300:clientMaxTok),mTO=modeName==='manhua'?MANHUA_TIMEOUT_MS:(wantTools?120000:0); // Manhua: jawaban panjang (8000 token) + timeout 240 dtk supaya cerita selesai; mode telepon: maks 300 token supaya jawaban singkat & cepat selesai (2-3 kalimat, langsung bisa ngobrol lagi); mode lain 0 = perilaku lama
  const imgs=msgImgs(msgs);
  const userImgCount=imgs.list.length; // lampiran gambar user (maks 4) — panel Manhua punya batas sendiri (COMIC_BATCH_IMG per request, multi-batch bila lebih)
  /* Browsing: bila pesan user terakhir berisi tautan, ambil isi halamannya
@@ -1907,7 +1934,7 @@ app.post('/v1/chat/completions',async(q,r)=>{try{
      /* Episode berikutnya (tombol Lanjut): event SSE sendiri, selalu dikirim
         di mode Manhua (objek atau null) supaya klien tahu kapan tombol hilang. */
      if(modeName==='manhua')r.write('data: '+JSON.stringify({nextEpisode:manhuaNext})+'\n\n');
-     if(streamToolCalls.length)r.write('data: '+JSON.stringify({id:sseId,object:'chat.completion.chunk',created:sseCreated,model,choices:[{index:0,delta:{},finish_reason:'tool_calls'}]})+'\n\n');
+     r.write('data: '+JSON.stringify({id:sseId,object:'chat.completion.chunk',created:sseCreated,model,choices:[{index:0,delta:{},finish_reason:streamToolCalls.length?'tool_calls':'stop'}]})+'\n\n');
      r.write('data: '+JSON.stringify({id:sseId,object:'chat.completion.chunk',created:sseCreated,model,choices:[],usage:{prompt_tokens:pt,completion_tokens:ct,total_tokens:tok}})+'\n\n');
      r.write('data: [DONE]\n\n');r.end();
    };
