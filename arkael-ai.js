@@ -2495,7 +2495,7 @@ app.post('/api/image',async(q,r)=>{try{
 /*===== ZIP: buka lampiran .zip dari chat — ambil .txt/.md + maks 2 gambar =====
   Aman: isi zip TIDAK PERNAH ditulis ke disk; dibaca per file ke stdout
   (python3 zipfile dulu, fallback `unzip -p`). Nama file divalidasi (tolak
-  path absolut / ..). Batas: zip maks 500 MB, total isi maks 500 MB, maks 50 file. */
+  path absolut / ..). Batas: zip maks 500 MB, total isi maks 500 MB, maks 5000 file. */
 const zipRun=(cmd,args)=>new Promise((ok,no)=>{execFile(cmd,args,{maxBuffer:510*1024*1024,encoding:'buffer',timeout:15000},(e,so,se)=>{if(e)return no(new Error(String((se&&se.toString())||e.message).slice(0,200)));ok(so)})});
 const ZIP_LIST_PY="import sys,zipfile,json;z=zipfile.ZipFile(sys.argv[1]);print(json.dumps([{'name':i.filename,'size':i.file_size} for i in z.infolist()]))";
 const ZIP_READ_PY="import sys,zipfile;z=zipfile.ZipFile(sys.argv[1]);sys.stdout.buffer.write(z.read(sys.argv[2]))";
@@ -2508,7 +2508,7 @@ async function zipExtract(buf){
   fs.writeFileSync(zf,buf);
   const list=await zipList(zf);
   if(!list.length)throw new Error('ZIP kosong.');
-  if(list.length>50)throw new Error('ZIP berisi terlalu banyak file (maks 50).');
+  if(list.length>5000)throw new Error('ZIP berisi terlalu banyak file (maks 5000).');
   for(const f of list){if(String(f.name).startsWith('/')||String(f.name).split('/').includes('..'))throw new Error('ZIP berisi nama file yang tidak aman.')}
   const total=list.reduce((a,b)=>a+(+b.size||0),0);
   if(total>500*1024*1024)throw new Error('Total isi ZIP melebihi 500 MB.');
