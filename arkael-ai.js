@@ -26,7 +26,7 @@ module.exports=function registerAI(app,deps){
   const AI_HOST=String(process.env.ARKAEL_AI_HOST||'arkaelai.us.ci').trim().toLowerCase(),AI_DIR=String(process.env.ARKAEL_AI_DIR||'/home/clip/arkael-ai');
   const aiStatic=express.static(AI_DIR,{index:'index.html',setHeaders:(res,p)=>{if(/\.html?$/i.test(p))res.setHeader('Cache-Control','no-cache')}});
   app.use((q,r,next)=>{if(String(q.hostname||'').toLowerCase()!==AI_HOST)return next();aiStatic(q,r,()=>next())});
-  app.use('/api/zip',express.raw({type:'application/zip',limit:'102mb'}));
+  app.use('/api/zip',express.raw({type:'application/zip',limit:'502mb'}));
   app.use('/v1/chat/completions',express.json({limit:'5mb'}));
   app.use(express.json({limit:'1mb'}));
 
@@ -2495,8 +2495,8 @@ app.post('/api/image',async(q,r)=>{try{
 /*===== ZIP: buka lampiran .zip dari chat — ambil .txt/.md + maks 2 gambar =====
   Aman: isi zip TIDAK PERNAH ditulis ke disk; dibaca per file ke stdout
   (python3 zipfile dulu, fallback `unzip -p`). Nama file divalidasi (tolak
-  path absolut / ..). Batas: zip maks 100 MB, total isi maks 100 MB, maks 50 file. */
-const zipRun=(cmd,args)=>new Promise((ok,no)=>{execFile(cmd,args,{maxBuffer:110*1024*1024,encoding:'buffer',timeout:15000},(e,so,se)=>{if(e)return no(new Error(String((se&&se.toString())||e.message).slice(0,200)));ok(so)})});
+  path absolut / ..). Batas: zip maks 500 MB, total isi maks 500 MB, maks 50 file. */
+const zipRun=(cmd,args)=>new Promise((ok,no)=>{execFile(cmd,args,{maxBuffer:510*1024*1024,encoding:'buffer',timeout:15000},(e,so,se)=>{if(e)return no(new Error(String((se&&se.toString())||e.message).slice(0,200)));ok(so)})});
 const ZIP_LIST_PY="import sys,zipfile,json;z=zipfile.ZipFile(sys.argv[1]);print(json.dumps([{'name':i.filename,'size':i.file_size} for i in z.infolist()]))";
 const ZIP_READ_PY="import sys,zipfile;z=zipfile.ZipFile(sys.argv[1]);sys.stdout.buffer.write(z.read(sys.argv[2]))";
 async function zipList(zf){try{const out=await zipRun('python3',['-c',ZIP_LIST_PY,zf]);return JSON.parse(out.toString('utf8'))}catch(e){if(/BadZipFile|not a zip/i.test(String(e.message)))throw new Error('File ZIP rusak atau tidak valid.');const out=await zipRun('unzip',['-l',zf]);const list=[];for(const ln of out.toString('utf8').split('\n')){const m=ln.match(/^\s*(\d+)\s+\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}\s+(.+)$/)||ln.match(/^\s*(\d+)\s+\d{2}-\d{2}-\d{2}\s+\d{2}:\d{2}\s+(.+)$/);if(m)list.push({name:m[2].trim(),size:+m[1]})}if(!list.length)throw new Error('ZIP tidak bisa dibaca (python3/unzip tidak tersedia di server).');return list}}
@@ -2511,7 +2511,7 @@ async function zipExtract(buf){
   if(list.length>50)throw new Error('ZIP berisi terlalu banyak file (maks 50).');
   for(const f of list){if(String(f.name).startsWith('/')||String(f.name).split('/').includes('..'))throw new Error('ZIP berisi nama file yang tidak aman.')}
   const total=list.reduce((a,b)=>a+(+b.size||0),0);
-  if(total>100*1024*1024)throw new Error('Total isi ZIP melebihi 100 MB.');
+  if(total>500*1024*1024)throw new Error('Total isi ZIP melebihi 500 MB.');
   const texts=[],images=[],files=[],skipped=[];
   for(const f of list){
    const name=String(f.name);files.push(name);
@@ -2534,7 +2534,7 @@ async function zipExtract(buf){
 app.post('/api/zip',async(q,r)=>{try{
  const buf=q.body;
  if(!Buffer.isBuffer(buf)||!buf.length)return r.status(400).json({error:'File ZIP tidak ditemukan.'});
- if(buf.length>100*1024*1024)return r.status(413).json({error:'ZIP terlalu besar (maks 100 MB).'});
+ if(buf.length>500*1024*1024)return r.status(413).json({error:'ZIP terlalu besar (maks 500 MB).'});
  if(buf.slice(0,2).toString()!=='PK')return r.status(400).json({error:'File bukan ZIP yang valid.'});
  const out=await zipExtract(buf);
  if(!out.texts.length&&!out.images.length)return r.status(422).json({error:'ZIP tidak berisi file teks/kode (.txt/.md/.js/.py/.html/.json/dll.) atau gambar (JPG/PNG/WebP) yang bisa dibaca.',files:out.files,skipped:out.skipped});
