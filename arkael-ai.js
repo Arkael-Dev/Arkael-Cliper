@@ -1037,6 +1037,8 @@ async function asmr18Atmo(prompt,msgs,maxTok,timeoutMs,tools,toolChoice){
   /* Malibu dulu (17 Des 2026): GLM 5.3 Flash Uncensored gratis
      1jt token/hari, key MALIBU_API_KEY di env server. Gagal/menolak/
      kosong -> lanjut Yeta lalu MythoMax. */
+  const uncKey=String(process.env.UNCENSOREDLABS_API_KEY||'').trim();
+  if(uncKey){try{const o=await aiOAFull('https://uncensoredlabs.dev/v1',uncKey,'qwen4-35b-a3b-abliterated:free',prompt,msgs,mt,Math.max(timeoutMs||0,120000),tools,toolChoice);if(o&&o.text&&!isRefusal(o.text))return{model:'qwen-abliterated-dev',atmoId:'qwen4-35b-a3b-abliterated:free',text:o.text,usage:o.usage,toolCalls:o.toolCalls||null};console.log('[asmr18] unclabs menolak/kosong, lanjut malibu')}catch(e){console.log('[asmr18] unclabs gagal, lanjut malibu: '+String(e.message||e).slice(0,200))}}
   const malibuKey=String(process.env.MALIBU_API_KEY||'').trim();
   if(malibuKey){
     try{
@@ -1919,7 +1921,8 @@ const chatCompletionsHandler=async(q,r)=>{try{
     dilayani langsung Yeta + fallback antar-model Yeta; pemanggil lain
     yang minta 3 model lama tetap lewat Atmo/rantai gratis. */
  const useYeta=isYetaModel&&((pro&&pro.aiYeta)||isDevUser);
- const useInferway=modelLc==='qwen-uncensored-dev'&&isDevUser; /* Inferway khusus developer (29 Des 2026): Qwen uncensored gratis, kunci INFERWAY_API_KEY di env, tidak ditagih token pembeli */
+ const useInferway=modelLc==='qwen-uncensored-dev'&&isDevUser;
+ const useUncLabs=modelLc==='qwen-abliterated-dev'&&isDevUser; /* UncensoredLabs khusus developer (29 Des 2026): Qwen abliterated gratis, kunci UNCENSOREDLABS_API_KEY, tidak ditagih */ /* Inferway khusus developer (29 Des 2026): Qwen uncensored gratis, kunci INFERWAY_API_KEY di env, tidak ditagih token pembeli */
  const yetaStartIdx=useYeta?YETA_MODELS.indexOf(modelLc):-1;
  /* 18+ HANYA untuk Pro/dev yang bayar (user 5 Des: "Gratis untuk pro yg bayar"):
     permintaan dewasa di model auto -> Grok 4.7 (terkonfirmasi bisa jawab 18+),
@@ -1965,7 +1968,7 @@ const chatCompletionsHandler=async(q,r)=>{try{
      if(manhuaExtraUsage){pt+=(manhuaExtraUsage.prompt_tokens||0);ct+=(manhuaExtraUsage.completion_tokens||0);tok+=(manhuaExtraUsage.total_tokens||0)}
      if(free){freeTokCharge(free.ip,free.did,tok)}
      /* S5: multiplier penuh hanya bila AtmoRouter yang melayani; bila rantai fallback (gratis) yang melayani, tagih 1x. Unlimited (via yeta) tidak ditagih sama sekali. */
-     if(pro&&pro.ai&&app.locals.aiCharge&&streamVia!=='yeta'&&streamVia!=='inferway'){app.locals.aiCharge(auth,streamVia==='atmo'?chargeModel:'arkael-ai',tok)}
+     if(pro&&pro.ai&&app.locals.aiCharge&&streamVia!=='yeta'&&streamVia!=='inferway'&&streamVia!=='unclabs'){app.locals.aiCharge(auth,streamVia==='atmo'?chargeModel:'arkael-ai',tok)}
      if(!sentAny)setSseHeaders();
      /* Panel Manhua (bila ada) dikirim sebagai event SSE sendiri sebelum [DONE],
         supaya klien streaming tetap menampilkannya di chat. */
@@ -2007,7 +2010,9 @@ const chatCompletionsHandler=async(q,r)=>{try{
        if(resA.toolCalls&&resA.toolCalls.length)onToolDelta(resA.toolCalls.map((c,i)=>({index:i,id:c.id,type:c.type,function:{name:c.function.name,arguments:c.function.arguments}})));
        emitSliced(resA.text,d=>onDelta(d,'atmo',resA.atmoId));
      }
-     else if(useInferway){const ik=String(process.env.INFERWAY_API_KEY||'').trim();if(!ik)throw new Error('Kunci Inferway belum dipasang di server (INFERWAY_API_KEY).');const o=await aiOAFull('https://api.inferway.ai/v1',ik,'qwen/qwen4-35b-a3b-uncensored',prompt,callMsgs,mTok,Math.max(mTO||0,180000),toolList,toolChoice);streamUsage=o.usage;streamVia='inferway';usedModel='qwen/qwen4-35b-a3b-uncensored';if(o.toolCalls&&o.toolCalls.length)onToolDelta(o.toolCalls.map((c,i)=>({index:i,id:c.id,type:c.type,function:{name:c.function.name,arguments:c.function.arguments}})));emitSliced(o.text,d=>onDelta(d,'inferway',usedModel))}
+     else if(useUncLabs){const uk=String(process.env.UNCENSOREDLABS_API_KEY||'').trim();if(!uk)throw new Error('Kunci UncensoredLabs belum dipasang di server (UNCENSOREDLABS_API_KEY).');const o=await aiOAFull('https://uncensoredlabs.dev/v1',uk,'qwen4-35b-a3b-abliterated:free',prompt,callMsgs,mTok,Math.max(mTO||0,180000),toolList,toolChoice);streamUsage=o.usage;streamVia='unclabs';usedModel='qwen4-35b-a3b-abliterated:free';if(o.toolCalls&&o.toolCalls.length)onToolDelta(o.toolCalls.map((c,i)=>({index:i,id:c.id,type:c.type,function:{name:c.function.name,arguments:c.function.arguments}})));emitSliced(o.text,d=>onDelta(d,'unclabs',usedModel))}
+     else if(useUncLabs){const uk=String(process.env.UNCENSOREDLABS_API_KEY||'').trim();if(!uk)return r.status(502).json({error:{message:'Kunci UncensoredLabs belum dipasang di server (UNCENSOREDLABS_API_KEY).',type:'router_error'}});try{const o=await aiOAFull('https://uncensoredlabs.dev/v1',uk,'qwen4-35b-a3b-abliterated:free',prompt,callMsgs,mTok,Math.max(mTO||0,180000),toolList,toolChoice);via='unclabs';text=o.text;usage=o.usage;usedModel='qwen4-35b-a3b-abliterated:free';toolCalls=o.toolCalls||null}catch(e){return r.status(502).json({error:{message:'UncensoredLabs tidak dapat dihubungi. '+String(e.message||e).slice(0,200),type:'router_error'}})}}
+ else if(useInferway){const ik=String(process.env.INFERWAY_API_KEY||'').trim();if(!ik)throw new Error('Kunci Inferway belum dipasang di server (INFERWAY_API_KEY).');const o=await aiOAFull('https://api.inferway.ai/v1',ik,'qwen/qwen4-35b-a3b-uncensored',prompt,callMsgs,mTok,Math.max(mTO||0,180000),toolList,toolChoice);streamUsage=o.usage;streamVia='inferway';usedModel='qwen/qwen4-35b-a3b-uncensored';if(o.toolCalls&&o.toolCalls.length)onToolDelta(o.toolCalls.map((c,i)=>({index:i,id:c.id,type:c.type,function:{name:c.function.name,arguments:c.function.arguments}})));emitSliced(o.text,d=>onDelta(d,'inferway',usedModel))}
      else{
        let streamed=false;
        if(useYeta){
@@ -2107,7 +2112,7 @@ const chatCompletionsHandler=async(q,r)=>{try{
  if(clientGone)return;
  if(free){freeTokCharge(free.ip,free.did,tok);r.set('X-Arkael-Free-Left',String(Math.max(0,free.left-tok)))}
  /* S5: multiplier penuh hanya bila AtmoRouter yang melayani; bila rantai fallback (gratis) yang melayani, tagih 1x. Unlimited (via yeta) tidak ditagih sama sekali. */
- if(pro&&pro.ai&&app.locals.aiCharge&&via!=='yeta'&&via!=='inferway'){const left=app.locals.aiCharge(auth,via==='atmo'?chargeModel:'arkael-ai',tok);r.set('X-Arkael-Tokens-Left',String(left))}
+ if(pro&&pro.ai&&app.locals.aiCharge&&via!=='yeta'&&via!=='inferway'&&via!=='unclabs'){const left=app.locals.aiCharge(auth,via==='atmo'?chargeModel:'arkael-ai',tok);r.set('X-Arkael-Tokens-Left',String(left))}
  r.set('X-Arkael-Via',via);r.set('X-Arkael-Model',usedModel);if(tradeMode)r.set('X-Arkael-Trade','1');if(codingMode)r.set('X-Arkael-Mode','coding');if(makalahMode)r.set('X-Arkael-Mode','makalah');if(agamaMode)r.set('X-Arkael-Mode','agama');if(modeName==='manhua')r.set('X-Arkael-Mode','manhua');if(modeName==='trending')r.set('X-Arkael-Mode','trending');if(modeName==='asmr18')r.set('X-Arkael-Mode','asmr18');if(pro)r.set('X-Arkael-Pro','1');
  /* Panel manhua dikirim balik sebagai field `panels` (data URL) supaya klien
     web menampilkannya di chat. Narasi di choices tetap murni teks; klien API
