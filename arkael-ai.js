@@ -2537,11 +2537,29 @@ async function zipExtract(buf){
   for(const f of list){if(String(f.name).startsWith('/')||String(f.name).split('/').includes('..'))throw new Error('ZIP berisi nama file yang tidak aman.')}
   const total=list.reduce((a,b)=>a+(+b.size||0),0);
   if(total>500*1024*1024)throw new Error('Total isi ZIP melebihi 500 MB.');
-  const texts=[],images=[],files=[],skipped=[];
-  for(const f of list){
-   const name=String(f.name);files.push(name);
-   if(/\/$/.test(name))continue;
-   if(/\.(txt|md|js|ts|jsx|tsx|py|html|css|json|xml|log)$/i.test(name)){
+  const texts=[],images=[],files=[],skipped=[],binaries=[];
+  /* File teks/kode: termasuk source mod GTA (.cpp/.h/.smali/.ini/.cfg/.lua/.cs,
+     Android.mk, module.prop) — sebelumnya ZIP source mod ditolak karena
+     daftar ekstensinya sempit (30 Des 2026). Urutan baca diprioritaskan:
+     file build/README/main dulu, supaya 10 file pertama yang terbaca adalah
+     yang paling penting. */
+  const ZIP_TXT=/\.(txt|md|js|ts|jsx|tsx|py|html|htm|css|scss|less|json|xml|log|c|h|cpp|hpp|cc|cxx|hh|hxx|java|kt|php|cs|go|rb|rs|sh|sql|yml|yaml|toml|vue|svelte|swift|pl|r|lua|dart|ini|cfg|conf|smali|mk|prop|gradle|properties|s|asm|inc|def|meta|plist|pro)$/i;
+  const ZIP_BIN=/\.(so|asi|dll|oiv|rpf|ytd|ydd|yft|ydr|ybn|ymap|ytyp|awc|dat|bin|dex|arsc)$/i;
+  const zipPrio=name=>{
+   const base=name.split('/').pop().toLowerCase();
+   if(/^(android\.mk|application\.mk|cmakelists\.txt|makefile|module\.prop|readme(\..*)?)$/.test(base))return 0;
+   if(/^(main|plugin|mod|entry|jni|native)\./.test(base))return 1;
+   if(/\.(cpp|cc|cxx|c|java|kt|smali|cs|lua|js|ts|py|php)$/i.test(base))return 2;
+   if(/\.(h|hpp|hh|hxx)$/i.test(base))return 3;
+   if(ZIP_TXT.test(base))return 4;
+   if(/\.(jpe?g|png|webp)$/i.test(base))return 5;
+   return 6;
+  };
+  for(const f of list)files.push(String(f.name));
+  const entries=list.filter(f=>!/\/$/.test(String(f.name))).slice().sort((a,b)=>zipPrio(String(a.name))-zipPrio(String(b.name)));
+  for(const f of entries){
+   const name=String(f.name);
+   if(ZIP_TXT.test(name)||/(^|\/)makefile$/i.test(name)){
     if(texts.length>=10){skipped.push({name,reason:'maks 10 file teks per ZIP'});continue}
     const data=await zipRead(zf,name);
     texts.push({name,text:data.toString('utf8').slice(0,20000),truncated:data.length>20000});
@@ -2551,7 +2569,31 @@ async function zipExtract(buf){
     const data=await zipRead(zf,name);
     const ext=name.split('.').pop().toLowerCase().replace('jpg','jpeg');
     images.push({name,dataUrl:'data:image/'+ext+';base64,'+data.toString('base64')});
+   }else if(ZIP_BIN.test(name)){
+    let note='';
+    if(/\.(so|asi|dll)$/i.test(name)&&(+f.size||0)<=32*1024*1024){
+     try{
+      const head=await zipRead(zf,name);
+      if(head.length>=20&&head[0]===0x7f&&head.toString('latin1',1,4)==='ELF'){
+       const mach=head[5]===2?head.readUInt16BE(18):head.readUInt16LE(18);
+       const arch={183:'arm64 (AArch64)',40:'ARM 32-bit',62:'x86-64',3:'x86 32-bit'}[mach]||('mesin ELF '+mach);
+       note=' — ELF '+(head[4]===2?'64-bit':'32-bit')+', '+arch;
+      }else if(head.length>=2&&head.toString('latin1',0,2)==='MZ')note=' — file PE Windows (.dll/.asi)';
+     }catch(e){}
+    }
+    binaries.push({name,size:+f.size||0,note});
    }
+  }
+  /* ZIP hanya berisi file biner mod (.so/.asi/.rpf/dll.): jangan ditolak —
+     kirim daftar isinya sebagai teks supaya agen bisa membahasnya dan
+     meminta source bila perlu dibuat ulang (30 Des 2026). */
+  if(!texts.length&&!images.length&&entries.length){
+   const lines=entries.slice(0,200).map(f=>{
+    const b=binaries.find(x=>x.name===String(f.name));
+    return '- '+f.name+' ('+Math.max(1,Math.round((+f.size||0)/1024))+' KB)'+(b?b.note:'');
+   });
+   if(entries.length>200)lines.push('- ... dan '+(entries.length-200)+' file lainnya');
+   texts.push({name:'isi-zip.txt',text:'[Isi ZIP — '+entries.length+' file]\n'+lines.join('\n')+'\n\nCatatan: file biner mod (.so/.asi/.dll/.rpf dan sejenisnya) tidak dibaca sebagai teks dan isinya tidak bisa diubah langsung dari daftar ini. Bila pengguna mau plugin/mod dibuat atau diubah, minta source-nya (.cpp/.h/Android.mk dan sejenisnya) atau jelaskan fitur yang diinginkan supaya dibuatkan source baru.',truncated:false});
   }
   return{ok:true,files,texts,images,skipped};
  }finally{try{fs.rmSync(dir,{recursive:true,force:true})}catch(e){}}
@@ -2562,7 +2604,7 @@ app.post('/api/zip',async(q,r)=>{try{
  if(buf.length>500*1024*1024)return r.status(413).json({error:'ZIP terlalu besar (maks 500 MB).'});
  if(buf.slice(0,2).toString()!=='PK')return r.status(400).json({error:'File bukan ZIP yang valid.'});
  const out=await zipExtract(buf);
- if(!out.texts.length&&!out.images.length)return r.status(422).json({error:'ZIP tidak berisi file teks/kode (.txt/.md/.js/.py/.html/.json/dll.) atau gambar (JPG/PNG/WebP) yang bisa dibaca.',files:out.files,skipped:out.skipped});
+ if(!out.texts.length&&!out.images.length)return r.status(422).json({error:'ZIP kosong atau hanya berisi folder, tidak ada file yang bisa dibaca.',files:out.files,skipped:out.skipped});
  r.json(out);
 }catch(e){const m=String(e.message||e);console.log('[zip] gagal: '+m.slice(0,120));r.status(/tidak tersedia|tidak bisa dibaca/i.test(m)?501:500).json({error:m.slice(0,300)})}});
   /*--- API publik untuk Clipper (server.js) ---*/
