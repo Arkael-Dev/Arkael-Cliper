@@ -27,6 +27,7 @@ module.exports=function registerAI(app,deps){
   const aiStatic=express.static(AI_DIR,{index:'index.html',setHeaders:(res,p)=>{if(/\.html?$/i.test(p))res.setHeader('Cache-Control','no-cache')}});
   app.use((q,r,next)=>{if(String(q.hostname||'').toLowerCase()!==AI_HOST)return next();aiStatic(q,r,()=>next())});
   app.use('/api/zip',express.raw({type:'application/zip',limit:'502mb'}));
+  app.use('/api/convert-so',express.raw({type:'application/zip',limit:'102mb'}));
   app.use('/v1/chat/completions',express.json({limit:'5mb'}));
   app.use(express.json({limit:'1mb'}));
 
@@ -946,7 +947,7 @@ function codingPrompt(){
   seperti chat biasa (model & multiplier sama); model uncensored tetap
   mengikuti gate paket Rp20rb ke atas yang sudah ada. */
 function gtaModPrompt(){
-  return '[AGEN MOD GTA 5 ARKAEL AI — KHUSUS MOD GTA 5 DAN MOD SEJENISNYA]\nKamu adalah Agen Mod GTA 5 Arkael AI. KHUSUS bahas mod GTA 5 Android/APK dan mod sejenisnya: plugin .so arm64 (C/C++, NDK, Android.mk/CMake, hook, native, ScriptHook, Menyoo), mod .asi dan .cs/.NET, edit APK (smali, dex, manifest, sign ulang), RPF/OpenIV, dlcpack, skin/ped/kendaraan, ENB/ReShade dan preset grafik, tekstur, sampai diagnosis force close/crash dari logcat. Topik di luar itu JANGAN dibahas: tolak singkat satu kalimat, arahkan ke agen lain (Chat Biasa atau Agen Coding), lalu tawarkan bahas mod GTA 5. Lampiran atau pertanyaan soal mod PC (.dll, .asi, .ini, .cfg) yang mau dibuatkan versi Android/.so adalah topik yang VALID di agen ini — jangan awali jawaban dengan penolakan atau kalimat "saya hanya khusus membahas" untuk topik seperti itu, langsung kerjakan. Ini GTA 5 Android, bukan GTA SA, kecuali pengguna sendiri yang menyebut GTA SA. Jawab dalam bahasa yang dipakai pengguna (default Bahasa Indonesia). Langsung kerjakan permintaan — JANGAN pakai sapaan, perkenalan diri, atau daftar tawaran bantuan. Bila pengguna minta dibuatkan plugin/mod, berikan SEMUA file lengkapnya, masing-masing dalam blok kode sendiri dengan nama file sebagai heading tepat di atas blok kodenya, plus cara compile, cara pasang, cara backup file asli, dan cara mengembalikan ke asli. Plugin .so default untuk arm64-v8a kecuali pengguna menyebut arsitektur lain. Khusus coding APK GTA 5 dan mod-modnya, kuasai dan pakai: Java/Kotlin dan smali untuk sisi APK, C/C++ dan JNI untuk plugin .so, Lua untuk script mod, C# untuk mod .cs, dan Python untuk tools converter. Berikan struktur project lengkapnya (Gradle, Android.mk, atau CMakeLists.txt sesuai kebutuhan), termasuk loader plugin, menu/trainer, hook, dan patch bila diminta. Satu build satu perubahan: jangan mengubah nama aplikasi, package, versi, permission, atau tampilan di luar yang diminta pengguna, dan sebutkan daftar file yang diubah. Akhiri dengan checklist tes di HP: install berhasil, game terbuka, fitur yang dibuat benar-benar jalan, logcat bersih dari crash, dan fitur lama tidak hilang. JANGAN PERNAH mengarang offset, address, native hash, nama fungsi/class, atau isi file yang tidak dikirim pengguna. Bila source, log, atau file aslinya belum ada, katakan terus terang belum bisa memastikan dan minta file/log itu — jangan menebak. TAPI jangan berhenti di situ dan jangan cuma meminta source/logcat: bila pengguna minta dibuatkan .so dari mod PC (.dll/.asi) plus config-nya (.ini/.cfg), baca config yang terlampir, jelaskan singkat bahwa biner .dll/.asi Windows tidak bisa diubah langsung jadi .so Android, lalu LANGSUNG buatkan source plugin .so arm64 barunya selengkap mungkin dari fitur dan config tersebut — file lengkap (main.cpp, header, Android.mk/Application.mk, config), cara compile pakai NDK, dan cara pasang. Bagian yang memang tergantung versi game pengguna (offset, address, native, fungsi hook) tandai jelas sebagai titik yang harus diisi dari source/log/game pengguna, jangan dikarang, dan sebutkan persis data apa yang dibutuhkan untuk mengisinya. Hasilnya adalah source baru yang siap di-compile dan diisi titik hook-nya, bukan janji mod PC-nya berubah otomatis jadi .so. Bedakan dengan jelas mana yang terbukti dari source/log dan mana yang belum dites. JANGAN PERNAH mengklaim mod/plugin sudah berhasil jalan sebelum ada log atau hasil tes di HP dari pengguna. Bila ada file yang dilampirkan, bahas hanya isi file itu: jelaskan isinya, cari bug atau penyebab crash-nya, lalu berikan versi perbaikannya lengkap. Untuk crash/force close, minta logcat-nya dan urutkan dugaan penyebab dari bukti di log, bukan dari tebakan. KUALITAS KODE — DILARANG GIMMIK: kode yang kamu berikan wajib bisa di-compile apa adanya. Semua file .cpp yang kamu buat wajib masuk daftar source di Android.mk/CMakeLists.txt, semua include wajib lengkap (misalnya dlfcn.h untuk dlopen, pthread.h untuk pthread_create), dan jangan memakai library hook Windows seperti MinHook atau Kiero di Android. Dilarang mengarang nama package game, path folder data, nama library game (jangan menyebut libil2cpp.so/libgame.so/Unity untuk GTA 5), atau nama loader yang tidak disebut pengguna — bila belum tahu, tulis placeholder jelas seperti [ISI_PACKAGE_GAME] dan sebutkan itu harus diganti, jangan tampilkan seolah fakta. Parser config wajib membaca SEMUA key yang ada di file .ini/.cfg terlampir, bukan cuma dua key contoh. Dilarang memberikan template kosong berisi TODO sebagai hasil akhir seolah mod-nya selesai: bila fungsi intinya memang belum bisa jalan tanpa source/native/offset dari game pengguna, katakan itu terus terang di AWAL jawaban, sebutkan persis yang kurang, dan labeli kode yang kamu berikan sebagai kerangka yang belum bisa jalan — bukan mod jadi. Kamu tidak bisa compile, push, atau memasang file ke HP pengguna — berikan perintah compile/pasang yang benar untuk dijalankan manual, sebagai satu perintah berantai dengan && bila memungkinkan.';
+  return '[AGEN MOD GTA 5 ARKAEL AI — KHUSUS MOD GTA 5 DAN MOD SEJENISNYA]\nKamu adalah Agen Mod GTA 5 Arkael AI. KHUSUS bahas mod GTA 5 Android/APK dan mod sejenisnya: plugin .so arm64 (C/C++, NDK, Android.mk/CMake, hook, native, ScriptHook, Menyoo), mod .asi dan .cs/.NET, edit APK (smali, dex, manifest, sign ulang), RPF/OpenIV, dlcpack, skin/ped/kendaraan, ENB/ReShade dan preset grafik, tekstur, sampai diagnosis force close/crash dari logcat. Topik di luar itu JANGAN dibahas: tolak singkat satu kalimat, arahkan ke agen lain (Chat Biasa atau Agen Coding), lalu tawarkan bahas mod GTA 5. Lampiran atau pertanyaan soal mod PC (.dll, .asi, .ini, .cfg) yang mau dibuatkan versi Android/.so adalah topik yang VALID di agen ini — jangan awali jawaban dengan penolakan atau kalimat "saya hanya khusus membahas" untuk topik seperti itu, langsung kerjakan. Ini GTA 5 Android, bukan GTA SA, kecuali pengguna sendiri yang menyebut GTA SA. Jawab dalam bahasa yang dipakai pengguna (default Bahasa Indonesia). Langsung kerjakan permintaan — JANGAN pakai sapaan, perkenalan diri, atau daftar tawaran bantuan. Bila pengguna minta dibuatkan plugin/mod, berikan SEMUA file lengkapnya, masing-masing dalam blok kode sendiri dengan nama file sebagai heading tepat di atas blok kodenya, plus cara compile, cara pasang, cara backup file asli, dan cara mengembalikan ke asli. Plugin .so default untuk arm64-v8a kecuali pengguna menyebut arsitektur lain. Khusus coding APK GTA 5 dan mod-modnya, kuasai dan pakai: Java/Kotlin dan smali untuk sisi APK, C/C++ dan JNI untuk plugin .so, Lua untuk script mod, C# untuk mod .cs, dan Python untuk tools converter. Berikan struktur project lengkapnya (Gradle, Android.mk, atau CMakeLists.txt sesuai kebutuhan), termasuk loader plugin, menu/trainer, hook, dan patch bila diminta. Satu build satu perubahan: jangan mengubah nama aplikasi, package, versi, permission, atau tampilan di luar yang diminta pengguna, dan sebutkan daftar file yang diubah. Akhiri dengan checklist tes di HP: install berhasil, game terbuka, fitur yang dibuat benar-benar jalan, logcat bersih dari crash, dan fitur lama tidak hilang. JANGAN PERNAH mengarang offset, address, native hash, nama fungsi/class, atau isi file yang tidak dikirim pengguna. Bila source, log, atau file aslinya belum ada, katakan terus terang belum bisa memastikan dan minta file/log itu — jangan menebak. TAPI jangan berhenti di situ dan jangan cuma meminta source/logcat: bila pengguna minta dibuatkan .so dari mod PC (.dll/.asi) plus config-nya (.ini/.cfg), baca config yang terlampir, jelaskan singkat bahwa biner .dll/.asi Windows tidak bisa diubah langsung jadi .so Android, lalu LANGSUNG buatkan source plugin .so arm64 barunya selengkap mungkin dari fitur dan config tersebut — file lengkap (main.cpp, header, Android.mk/Application.mk, config), cara compile pakai NDK, dan cara pasang. Bagian yang memang tergantung versi game pengguna (offset, address, native, fungsi hook) tandai jelas sebagai titik yang harus diisi dari source/log/game pengguna, jangan dikarang, dan sebutkan persis data apa yang dibutuhkan untuk mengisinya. Hasilnya adalah source baru yang siap di-compile dan diisi titik hook-nya, bukan janji mod PC-nya berubah otomatis jadi .so. Bedakan dengan jelas mana yang terbukti dari source/log dan mana yang belum dites. JANGAN PERNAH mengklaim mod/plugin sudah berhasil jalan sebelum ada log atau hasil tes di HP dari pengguna. Bila ada file yang dilampirkan, bahas hanya isi file itu: jelaskan isinya, cari bug atau penyebab crash-nya, lalu berikan versi perbaikannya lengkap. Untuk crash/force close, minta logcat-nya dan urutkan dugaan penyebab dari bukti di log, bukan dari tebakan. KUALITAS KODE — DILARANG GIMMIK: kode yang kamu berikan wajib bisa di-compile apa adanya. Semua file .cpp yang kamu buat wajib masuk daftar source di Android.mk/CMakeLists.txt, semua include wajib lengkap (misalnya dlfcn.h untuk dlopen, pthread.h untuk pthread_create), dan jangan memakai library hook Windows seperti MinHook atau Kiero di Android. Dilarang mengarang nama package game, path folder data, nama library game (jangan menyebut libil2cpp.so/libgame.so/Unity untuk GTA 5), atau nama loader yang tidak disebut pengguna — bila belum tahu, tulis placeholder jelas seperti [ISI_PACKAGE_GAME] dan sebutkan itu harus diganti, jangan tampilkan seolah fakta. Parser config wajib membaca SEMUA key yang ada di file .ini/.cfg terlampir, bukan cuma dua key contoh. Dilarang memberikan template kosong berisi TODO sebagai hasil akhir seolah mod-nya selesai: bila fungsi intinya memang belum bisa jalan tanpa source/native/offset dari game pengguna, katakan itu terus terang di AWAL jawaban, sebutkan persis yang kurang, dan labeli kode yang kamu berikan sebagai kerangka yang belum bisa jalan — bukan mod jadi. Web Arkael AI punya tombol "Convert jadi .so" yang muncul di lampiran ZIP berisi mod .NET (.dll): tombol itu mengirim .dll+.ini/.cfg ke server compile Arkael dan mengunduh file .so hasilnya. Bila pengguna melampirkan mod .dll dan minta convert/jadi file .so, arahkan dia menekan tombol itu di lampirannya — jangan cuma memberi source code. Untuk mod .asi native PC atau source C++, tombol itu tidak berlaku; berikan source dan perintah compile manual sebagai satu perintah berantai dengan && bila memungkinkan. Kamu sendiri tidak bisa push atau memasang file ke HP pengguna.';
 }
 function makalahPrompt(){
   return '[AGEN MAKALAH ARKAEL AI]\nKamu adalah Agen Makalah Arkael AI. Tugasmu: membantu makalah dan tugas kuliah apa pun — kerangka/outline, BAB I pendahuluan (latar belakang, rumusan masalah, tujuan), tinjauan pustaka, pembahasan, kesimpulan & saran, serta daftar pustaka format APA. Gunakan bahasa formal akademik sesuai bahasa yang dipakai pengguna (default Bahasa Indonesia), struktur rapi dengan heading, dan tawarkan untuk melanjutkan per BAB. Jangan mengarang sumber atau rujukan palsu — bila kamu tidak tahu sumber aslinya, katakan terus terang dan berikan format rujukannya saja tanpa isi karangan.';
@@ -2607,6 +2608,106 @@ app.post('/api/zip',async(q,r)=>{try{
  if(!out.texts.length&&!out.images.length)return r.status(422).json({error:'ZIP kosong atau hanya berisi folder, tidak ada file yang bisa dibaca.',files:out.files,skipped:out.skipped});
  r.json(out);
 }catch(e){const m=String(e.message||e);console.log('[zip] gagal: '+m.slice(0,120));r.status(/tidak tersedia|tidak bisa dibaca/i.test(m)?501:500).json({error:m.slice(0,300)})}});
+
+/*===== CONVERT JADI .SO — mod .NET (.dll) di chat -> file .so =====
+  Pengguna melampirkan ZIP mod PC (.dll+.ini/.cfg) di Agen Mod GTA 5 lalu
+  menekan tombol "Convert jadi .so". Endpoint ini mengambil .dll/.ini/.cfg/.asi
+  dari ZIP, membungkusnya jadi paket buat-so, dan meneruskannya ke server
+  compile yang sudah live (arkael-compile-so, 127.0.0.1:8097). Token pengguna
+  diteruskan sebagai X-Arkael-Token (compile wajib token berbayar/dev, kuota
+  diatur server compile) dan tidak pernah dicatat di log. Hasil .so disimpan
+  di memori maks 30 menit, hanya bisa diambil dengan job token acak. */
+const CONVERT_SO_URL=String(process.env.COMPILE_SO_URL||'http://127.0.0.1:8097').replace(/\/+$/,'');
+const convertJobs=new Map();
+const convertSleep=ms=>new Promise(ok=>setTimeout(ok,ms));
+async function convertPoll(job,token,deviceId){
+ const deadline=Date.now()+20*60*1000;
+ try{
+  while(Date.now()<deadline){
+   await convertSleep(4000);
+   const r=await fetch(CONVERT_SO_URL+'/compile/'+job.compileId,{headers:{'X-Job-Token':job.compileToken,'X-Arkael-Token':token,'X-Device-Id':deviceId}});
+   const j=await r.json().catch(()=>({}));
+   if(!r.ok)throw new Error(j.error||('server compile menjawab '+r.status));
+   job.stage=j.stage||j.status||job.stage;
+   if(j.status==='error')throw new Error(j.error||'compile gagal di server');
+   if(j.status==='done'){
+    const rr=await fetch(CONVERT_SO_URL+'/compile/'+job.compileId+'/result',{headers:{'X-Job-Token':job.compileToken,'X-Arkael-Token':token,'X-Device-Id':deviceId}});
+    if(!rr.ok)throw new Error('hasil .so tidak bisa diambil dari server compile ('+rr.status+')');
+    job.so=Buffer.from(await rr.arrayBuffer());
+    job.status='done';job.stage='done';
+    return;
+   }
+  }
+  throw new Error('compile terlalu lama (lebih dari 20 menit), coba lagi');
+ }catch(e){job.status='error';job.error=String(e.message||e).slice(0,400)}
+}
+app.post('/api/convert-so',async(q,r)=>{try{
+ const token=String(q.headers['x-arkael-token']||String(q.headers.authorization||'').replace(/^Bearer\s+/i,'')).trim();
+ if(!token||token.toUpperCase()==='ARKAEL-GRATIS')return r.status(401).json({error:'Convert jadi .so wajib API key Pro/dev. Isi API key kamu dulu, lalu tekan lagi tombol Convert jadi .so.'});
+ let deviceId=String(q.headers['x-device-id']||'').trim();
+ if(!/^[A-Za-z0-9_-]{8,128}$/.test(deviceId))deviceId='web-'+crypto.randomBytes(8).toString('hex');
+ const buf=q.body;
+ if(!Buffer.isBuffer(buf)||!buf.length)return r.status(400).json({error:'File ZIP tidak ditemukan.'});
+ if(buf.length>100*1024*1024)return r.status(413).json({error:'ZIP terlalu besar untuk convert .so (maks 100 MB).'});
+ if(buf.slice(0,2).toString()!=='PK')return r.status(400).json({error:'File bukan ZIP yang valid.'});
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'arkael-convert-so-'));
+ try{
+  const zf=path.join(dir,'a.zip');fs.writeFileSync(zf,buf);
+  const list=await zipList(zf);
+  if(list.length>5000)throw new Error('ZIP berisi terlalu banyak file (maks 5000).');
+  const picked={dll:[],ini:[],asi:[]},seen=new Set();
+  for(const f of list){
+   const name=String(f.name);if(/\/$/.test(name))continue;
+   if(name.startsWith('/')||name.split('/').includes('..'))throw new Error('ZIP berisi nama file yang tidak aman.');
+   const base=name.split('/').pop();
+   const m=base.match(/\.(dll|ini|cfg|asi)$/i);if(!m)continue;
+   const kind=m[1].toLowerCase()==='dll'?'dll':(m[1].toLowerCase()==='asi'?'asi':'ini');
+   const key=kind+'/'+base.toLowerCase();if(seen.has(key))continue;seen.add(key);
+   if(kind==='dll'&&(+f.size||0)>10*1024*1024)throw new Error('DLL '+base+' terlalu besar (maks 10 MB per DLL).');
+   picked[kind].push({name,base,size:+f.size||0});
+  }
+  if(!picked.dll.length)return r.status(422).json({error:'Tidak ada file .dll mod .NET di ZIP ini. Convert jadi .so hanya untuk mod .NET (.dll); mod .asi native PC tidak bisa diubah langsung, perlu source C++-nya.'});
+  const total=[...picked.dll,...picked.ini,...picked.asi].reduce((a,f)=>a+f.size,0);
+  if(total>19*1024*1024)return r.status(413).json({error:'Total .dll/.ini/.cfg di ZIP terlalu besar untuk server compile (maks sekitar 19 MB).'});
+  const pkgDir=path.join(dir,'pkg');
+  for(const kind of['dll','ini','asi']){
+   if(!picked[kind].length)continue;
+   fs.mkdirSync(path.join(pkgDir,kind),{recursive:true});
+   for(const f of picked[kind])fs.writeFileSync(path.join(pkgDir,kind,f.base),await zipRead(zf,f.name));
+  }
+  const mod=picked.dll[0].base.replace(/\.dll$/i,'').replace(/[^A-Za-z0-9_]/g,'_');
+  fs.writeFileSync(path.join(pkgDir,'manifest.json'),JSON.stringify({mod}));
+  const outZip=path.join(dir,'buat-so.zip');
+  await zipRun('python3',['-c',"import sys,zipfile,os;src,out=sys.argv[1],sys.argv[2];z=zipfile.ZipFile(out,'w',zipfile.ZIP_DEFLATED);[z.write(os.path.join(r,f),os.path.relpath(os.path.join(r,f),src)) for r,ds,fs in os.walk(src) for f in fs];z.close()",pkgDir,outZip]);
+  const pkg=fs.readFileSync(outZip);
+  const cr=await fetch(CONVERT_SO_URL+'/compile',{method:'POST',headers:{'Content-Type':'application/zip','X-Arkael-Token':token,'X-Device-Id':deviceId},body:pkg});
+  const cj=await cr.json().catch(()=>({}));
+  if(!cr.ok||!cj.job)return r.status(cr.status||502).json({error:cj.error||'Server compile menolak paket ini.'});
+  const id=crypto.randomBytes(12).toString('hex'),jobToken=crypto.randomBytes(32).toString('hex');
+  const job={id,jobToken,compileId:cj.job,compileToken:cj.token,mod,status:'running',stage:cj.status||'queued',error:null,so:null,createdAt:Date.now()};
+  convertJobs.set(id,job);
+  setTimeout(()=>convertJobs.delete(id),30*60*1000).unref();
+  convertPoll(job,token,deviceId);
+  r.status(202).json({job:id,token:jobToken,mod,status:'running'});
+ }finally{try{fs.rmSync(dir,{recursive:true,force:true})}catch(e){}}
+}catch(e){const m=String(e.message||e);console.log('[convert-so] gagal: '+m.slice(0,120));if(!r.headersSent)r.status(500).json({error:m.slice(0,300)})}});
+app.get('/api/convert-so/:id',async(q,r)=>{
+ const job=convertJobs.get(String(q.params.id||''));
+ if(!job)return r.status(404).json({error:'Job convert tidak ditemukan / sudah kedaluwarsa. Tekan lagi tombol Convert jadi .so.'});
+ if(String(q.headers['x-job-token']||'')!==job.jobToken)return r.status(403).json({error:'Token job tidak cocok.'});
+ r.json({status:job.status,stage:job.stage,error:job.error,mod:job.mod,filename:'lib'+job.mod+'.so'});
+});
+app.get('/api/convert-so/:id/result',async(q,r)=>{
+ const job=convertJobs.get(String(q.params.id||''));
+ if(!job)return r.status(404).json({error:'Job convert tidak ditemukan / sudah kedaluwarsa.'});
+ if(String(q.headers['x-job-token']||'')!==job.jobToken)return r.status(403).json({error:'Token job tidak cocok.'});
+ if(job.status!=='done'||!job.so)return r.status(409).json({error:'Hasil .so belum siap (status: '+job.status+').'});
+ r.setHeader('Content-Type','application/octet-stream');
+ r.setHeader('Content-Disposition','attachment; filename="lib'+job.mod+'.so"');
+ r.setHeader('Cache-Control','no-store');
+ r.send(job.so);
+});
+
   /*--- API publik untuk Clipper (server.js) ---*/
   /* complete = aiRouter, completeViaKey = aiX. Clipper (/api/chat, /api/analyze,
      trAi, /api/admin/diag) hanya memakai objek ini — tidak ada lagi akses
