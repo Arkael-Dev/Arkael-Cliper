@@ -2644,6 +2644,9 @@ async function convertPoll(job,token,deviceId){
 app.post('/api/convert-so',async(q,r)=>{try{
  const token=String(q.headers['x-arkael-token']||String(q.headers.authorization||'').replace(/^Bearer\s+/i,'')).trim();
  if(!token||token.toUpperCase()==='ARKAEL-GRATIS')return r.status(401).json({error:'Convert jadi .so wajib API key Pro/dev. Isi API key kamu dulu, lalu tekan lagi tombol Convert jadi .so.'});
+ /* Server compile memvalidasi token Clipper; API key Arkael AI/Dev diterjemahkan dulu ke token Clipper order-nya supaya kunci valid di /v1 tidak ditolak. */
+ let compileToken=token;
+ if(token.startsWith('arkael-')&&app.locals.byApiKey){const o=app.locals.byApiKey(token);if(o&&o.tok)compileToken=o.tok}
  let deviceId=String(q.headers['x-device-id']||'').trim();
  if(!/^[A-Za-z0-9_-]{8,128}$/.test(deviceId))deviceId='web-'+crypto.randomBytes(8).toString('hex');
  const buf=q.body;
@@ -2680,14 +2683,14 @@ app.post('/api/convert-so',async(q,r)=>{try{
   const outZip=path.join(dir,'buat-so.zip');
   await zipRun('python3',['-c',"import sys,zipfile,os;src,out=sys.argv[1],sys.argv[2];z=zipfile.ZipFile(out,'w',zipfile.ZIP_DEFLATED);[z.write(os.path.join(r,f),os.path.relpath(os.path.join(r,f),src)) for r,ds,fs in os.walk(src) for f in fs];z.close()",pkgDir,outZip]);
   const pkg=fs.readFileSync(outZip);
-  const cr=await fetch(CONVERT_SO_URL+'/compile',{method:'POST',headers:{'Content-Type':'application/zip','X-Arkael-Token':token,'X-Device-Id':deviceId},body:pkg});
+  const cr=await fetch(CONVERT_SO_URL+'/compile',{method:'POST',headers:{'Content-Type':'application/zip','X-Arkael-Token':compileToken,'X-Device-Id':deviceId},body:pkg});
   const cj=await cr.json().catch(()=>({}));
   if(!cr.ok||!cj.job)return r.status(cr.status||502).json({error:cj.error||'Server compile menolak paket ini.'});
   const id=crypto.randomBytes(12).toString('hex'),jobToken=crypto.randomBytes(32).toString('hex');
   const job={id,jobToken,compileId:cj.job,compileToken:cj.token,mod,status:'running',stage:cj.status||'queued',error:null,so:null,createdAt:Date.now()};
   convertJobs.set(id,job);
   setTimeout(()=>convertJobs.delete(id),30*60*1000).unref();
-  convertPoll(job,token,deviceId);
+  convertPoll(job,compileToken,deviceId);
   r.status(202).json({job:id,token:jobToken,mod,status:'running'});
  }finally{try{fs.rmSync(dir,{recursive:true,force:true})}catch(e){}}
 }catch(e){const m=String(e.message||e);console.log('[convert-so] gagal: '+m.slice(0,120));if(!r.headersSent)r.status(500).json({error:m.slice(0,300)})}});
