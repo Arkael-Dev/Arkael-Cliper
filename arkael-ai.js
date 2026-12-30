@@ -1923,8 +1923,8 @@ const chatCompletionsHandler=async(q,r)=>{try{
     dilayani langsung Yeta + fallback antar-model Yeta; pemanggil lain
     yang minta 3 model lama tetap lewat Atmo/rantai gratis. */
  const useYeta=isYetaModel&&((pro&&pro.aiYeta)||isDevUser);
- const useInferway=modelLc==='qwen-uncensored-dev'&&(pro||isDevUser); /* uncensored untuk pembeli+dev (30 Des 2026), ditagih 1x */
- const useUncLabs=modelLc==='qwen-abliterated-dev'&&(pro||isDevUser);
+ const useInferway=modelLc==='qwen-uncensored-dev'&&(isDevUser||(pro&&(pro.amt||0)>=20000)); /* uncensored minimal paket Rp20rb ke atas (30 Des 2026) */ /* uncensored untuk pembeli+dev (30 Des 2026), ditagih 1x */
+ const useUncLabs=modelLc==='qwen-abliterated-dev'&&(isDevUser||(pro&&(pro.amt||0)>=20000));
  const useFlm=modelLc==='flm-auto'&&(pro||isDevUser);
  const useKilo=modelLc==='kilo-auto'&&(pro||isDevUser);
  const useFreeAi=modelLc==='freeai-auto'&&(pro||isDevUser); /* Free.ai gratis tanpa key (30 Des 2026): berbayar+dev, ditagih 1x */ /* Kilo gratis tanpa key (30 Des 2026): berbayar+dev, ditagih 1x */ /* FLM gratis tanpa key (30 Des 2026): untuk berbayar+dev, ditagih 1x */ /* UncensoredLabs khusus developer (29 Des 2026): Qwen abliterated gratis, kunci UNCENSOREDLABS_API_KEY, tidak ditagih */ /* Inferway khusus developer (29 Des 2026): Qwen uncensored gratis, kunci INFERWAY_API_KEY di env, tidak ditagih token pembeli */
