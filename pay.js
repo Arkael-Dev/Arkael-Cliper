@@ -959,9 +959,14 @@ app.locals.byTok=byTok; /* dibaca resolver token render (keyresolve.js, dipakai 
  app.post('/api/internal/compile-token-validate',(q,r)=>{r.setHeader('Cache-Control','no-store');
   const key=E.COMPILE_VALIDATE_KEY||'';
   if(!key||!same(q.headers['x-arkael-validate-key']||'',key))return r.status(403).json({ok:false,reason:'bad_key'});
-  const t=String((q.body&&q.body.token)||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+  const raw=String((q.body&&q.body.token)||'').trim();
+  const t=raw.toUpperCase().replace(/[^A-Z0-9]/g,'');
   if(!t)return r.status(401).json({ok:false,reason:'invalid'});
-  const o=byTok(t);
+  /* Token Clipper (byTok) ATAU API key Arkael AI/Dev (arkael-.../arkael-dev-...):
+     web Arkael AI mengirim API key yang terisi di kolom kunci, bukan token
+     Clipper — sebelumnya kunci Dev yang valid ditolak "token tidak valid"
+     (30 Des 2026). */
+  const o=byTok(t)||byApiKey(raw);
   if(!o)return r.status(401).json({ok:false,reason:'invalid'});
   if(o.exp<=Date.now())return r.status(403).json({ok:false,reason:'expired'});
   if(o.dev)return r.json({ok:true,kind:'dev'});
