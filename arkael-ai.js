@@ -1923,8 +1923,8 @@ const chatCompletionsHandler=async(q,r)=>{try{
     dilayani langsung Yeta + fallback antar-model Yeta; pemanggil lain
     yang minta 3 model lama tetap lewat Atmo/rantai gratis. */
  const useYeta=isYetaModel&&((pro&&pro.aiYeta)||isDevUser);
- const useInferway=modelLc==='qwen-uncensored-dev'&&isDevUser;
- const useUncLabs=modelLc==='qwen-abliterated-dev'&&isDevUser;
+ const useInferway=modelLc==='qwen-uncensored-dev'&&(pro||isDevUser); /* uncensored untuk pembeli+dev (30 Des 2026), ditagih 1x */
+ const useUncLabs=modelLc==='qwen-abliterated-dev'&&(pro||isDevUser);
  const useFlm=modelLc==='flm-auto'&&(pro||isDevUser);
  const useKilo=modelLc==='kilo-auto'&&(pro||isDevUser);
  const useFreeAi=modelLc==='freeai-auto'&&(pro||isDevUser); /* Free.ai gratis tanpa key (30 Des 2026): berbayar+dev, ditagih 1x */ /* Kilo gratis tanpa key (30 Des 2026): berbayar+dev, ditagih 1x */ /* FLM gratis tanpa key (30 Des 2026): untuk berbayar+dev, ditagih 1x */ /* UncensoredLabs khusus developer (29 Des 2026): Qwen abliterated gratis, kunci UNCENSOREDLABS_API_KEY, tidak ditagih */ /* Inferway khusus developer (29 Des 2026): Qwen uncensored gratis, kunci INFERWAY_API_KEY di env, tidak ditagih token pembeli */
@@ -1973,7 +1973,7 @@ const chatCompletionsHandler=async(q,r)=>{try{
      if(manhuaExtraUsage){pt+=(manhuaExtraUsage.prompt_tokens||0);ct+=(manhuaExtraUsage.completion_tokens||0);tok+=(manhuaExtraUsage.total_tokens||0)}
      if(free){freeTokCharge(free.ip,free.did,tok)}
      /* S5: multiplier penuh hanya bila AtmoRouter yang melayani; bila rantai fallback (gratis) yang melayani, tagih 1x. Unlimited (via yeta) tidak ditagih sama sekali. */
-     if(pro&&pro.ai&&app.locals.aiCharge&&streamVia!=='yeta'&&streamVia!=='inferway'&&streamVia!=='unclabs'){app.locals.aiCharge(auth,streamVia==='atmo'?chargeModel:'arkael-ai',tok)}
+     if(pro&&pro.ai&&app.locals.aiCharge&&streamVia!=='yeta'){app.locals.aiCharge(auth,streamVia==='atmo'?chargeModel:'arkael-ai',tok)}
      if(!sentAny)setSseHeaders();
      /* Panel Manhua (bila ada) dikirim sebagai event SSE sendiri sebelum [DONE],
         supaya klien streaming tetap menampilkannya di chat. */
@@ -2123,7 +2123,7 @@ const chatCompletionsHandler=async(q,r)=>{try{
  if(clientGone)return;
  if(free){freeTokCharge(free.ip,free.did,tok);r.set('X-Arkael-Free-Left',String(Math.max(0,free.left-tok)))}
  /* S5: multiplier penuh hanya bila AtmoRouter yang melayani; bila rantai fallback (gratis) yang melayani, tagih 1x. Unlimited (via yeta) tidak ditagih sama sekali. */
- if(pro&&pro.ai&&app.locals.aiCharge&&via!=='yeta'&&via!=='inferway'&&via!=='unclabs'){const left=app.locals.aiCharge(auth,via==='atmo'?chargeModel:'arkael-ai',tok);r.set('X-Arkael-Tokens-Left',String(left))}
+ if(pro&&pro.ai&&app.locals.aiCharge&&via!=='yeta'){const left=app.locals.aiCharge(auth,via==='atmo'?chargeModel:'arkael-ai',tok);r.set('X-Arkael-Tokens-Left',String(left))}
  r.set('X-Arkael-Via',via);r.set('X-Arkael-Model',usedModel);if(tradeMode)r.set('X-Arkael-Trade','1');if(codingMode)r.set('X-Arkael-Mode','coding');if(makalahMode)r.set('X-Arkael-Mode','makalah');if(agamaMode)r.set('X-Arkael-Mode','agama');if(modeName==='manhua')r.set('X-Arkael-Mode','manhua');if(modeName==='trending')r.set('X-Arkael-Mode','trending');if(modeName==='asmr18')r.set('X-Arkael-Mode','asmr18');if(pro)r.set('X-Arkael-Pro','1');
  /* Panel manhua dikirim balik sebagai field `panels` (data URL) supaya klien
     web menampilkannya di chat. Narasi di choices tetap murni teks; klien API
