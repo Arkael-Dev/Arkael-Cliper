@@ -951,7 +951,7 @@ module.exports=function(app,jobs){
  /*Akses Pro: API key berbayar untuk ArkaelRouter (/v1). Key dibuat di settle(), masa berlaku = paket.
   Paket 1 klip: maks 20 panggilan API. Paket lain: tanpa batas jumlah selama masa aktif, maks 30/menit per key.*/
  app.locals.proKey=k=>{const o=byApiKey(k);if(!o)return null;if(!lim('pro:'+k,30))return{limited:'rate'};if(!AIPLANS[o.plan]){if(PLANS[o.plan].clips&&(o.apiUsed||0)>=20)return{limited:'quota'};o.apiUsed=(o.apiUsed||0)+1;save()}return{order:o}};
-app.locals.byTok=byTok; /* dibaca resolver token render (keyresolve.js, dipakai server.js) — lookup saja, auth /v1 tidak berubah */
+app.locals.byTok=byTok;app.locals.byApiKey=byApiKey; /* convert-so: API key -> order (token Clipper-nya diteruskan ke server compile) */ /* dibaca resolver token render (keyresolve.js, dipakai server.js) — lookup saja, auth /v1 tidak berubah */
  /* Validasi token compile-so (server-ke-server, localhost saja lewat Caddy
   respond /api/internal/* 403): kunci bersama COMPILE_VALIDATE_KEY di env,
   token Clipper berbayar aktif = paid, dev = dev, campaign gratis ditolak.
