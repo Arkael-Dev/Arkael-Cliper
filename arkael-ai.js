@@ -1051,7 +1051,9 @@ async function asmr18Atmo(prompt,msgs,maxTok,timeoutMs,tools,toolChoice){
      bareng, yang jawab duluan dipakai, batas 60 dtk per provider. */
   const infKey=String(process.env.INFERWAY_API_KEY||'').trim();
   const uncKey=String(process.env.UNCENSOREDLABS_API_KEY||'').trim();
-  const asmrTry=async(nama,base,key,model,atmoId)=>{const t0=Date.now();try{const o=await aiOAFull(base,key,atmoId,prompt,msgs,mt,45000,tools,toolChoice);if(!o||!o.text||isRefusal(o.text))throw new Error(nama+' menolak/kosong');console.log('[asmr18] '+nama+' ok '+Math.round((Date.now()-t0)/1000)+'dtk');return{model,atmoId,text:o.text,usage:o.usage,toolCalls:o.toolCalls||null}}catch(e){console.log('[asmr18] '+nama+' gagal '+Math.round((Date.now()-t0)/1000)+'dtk: '+String(e.message||e).slice(0,200));throw e}};
+  /* max_tokens 1500 khusus balapan ini: model Qwen uncensored mikir dulu,
+     300 token habis buat mikir, jawaban kosong (log 31 Des 2026). */
+  const asmrTry=async(nama,base,key,model,atmoId)=>{const t0=Date.now();try{const o=await aiOAFull(base,key,atmoId,prompt,msgs,1500,45000,tools,toolChoice);if(!o||!o.text||isRefusal(o.text))throw new Error(nama+' menolak/kosong');console.log('[asmr18] '+nama+' ok '+Math.round((Date.now()-t0)/1000)+'dtk');return{model,atmoId,text:o.text,usage:o.usage,toolCalls:o.toolCalls||null}}catch(e){console.log('[asmr18] '+nama+' gagal '+Math.round((Date.now()-t0)/1000)+'dtk: '+String(e.message||e).slice(0,200));throw e}};
   const asmrRace=[];
   if(infKey)asmrRace.push(asmrTry('inferway','https://api.inferway.ai/v1',infKey,'qwen-uncensored-dev','qwen/qwen4-35b-a3b-uncensored'));
   if(uncKey)asmrRace.push(asmrTry('unclabs','https://uncensoredlabs.dev/v1',uncKey,'qwen-abliterated-dev','qwen4-35b-a3b-abliterated'));
