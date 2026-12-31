@@ -343,7 +343,7 @@ async function minimaxCreateVoice({ title, filePath }) {
   const txt = await r.text().catch(() => '');
   let j = null; try { j = JSON.parse(txt); } catch (e) {}
   const code = j && j.base_resp && j.base_resp.status_code;
-  if (!r.ok || (code && code !== 0)) { const e = new Error('MiniMax menolak cloning (HTTP ' + r.status + '): ' + txt.slice(0, 200)); e.provider = 'minimax'; throw e; }
+  if (!r.ok || (code && code !== 0)) { const msg = (j && j.base_resp && j.base_resp.status_msg) || txt.slice(0, 200); const e = new Error('MiniMax menolak cloning (kode ' + code + '): ' + msg); e.provider = 'minimax'; throw e; }
   return { minimaxVoiceId: voiceId, state: 'ready' };
 }
 async function minimaxSpeak(text, voiceId) {
@@ -361,7 +361,7 @@ async function minimaxSpeak(text, voiceId) {
     const txt = await r.text().catch(() => '');
     let j = null; try { j = JSON.parse(txt); } catch (e) {}
     const hex = j && j.data && j.data.audio;
-    if (!r.ok || !hex) { const e = new Error('MiniMax TTS gagal (HTTP ' + r.status + '): ' + txt.slice(0, 200)); e.provider = 'minimax'; throw e; }
+    if (!r.ok || !hex) { const msg = (j && j.base_resp && j.base_resp.status_msg) || txt.slice(0, 200); const code = j && j.base_resp && j.base_resp.status_code; const e = new Error('MiniMax TTS gagal (kode ' + code + '): ' + msg); e.provider = 'minimax'; throw e; }
     const buf = Buffer.from(hex, 'hex');
     if (!buf.length) { const e = new Error('MiniMax mengembalikan audio kosong.'); e.provider = 'minimax'; throw e; }
     return buf;
