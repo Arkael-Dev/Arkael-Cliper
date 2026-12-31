@@ -83,7 +83,10 @@ const fishModel = () => String(process.env.FISH_AUDIO_MODEL || 's3-pro-free').tr
 const REPLICA_BASE = () => String(process.env.REPLICAVOX_BASE || 'https://api.replicavox.com/v1').replace(/\/+$/, '');
 const replicaKey = () => String(process.env.REPLICAVOX_API_KEY || '').trim();
 const replicaModel = () => String(process.env.REPLICAVOX_MODEL || 'replicavox-expressive-v2').trim();
-const PROVIDERS = ['fish', 'replicavox'];
+const MINIMAX_BASE = () => String(process.env.MINIMAX_BASE || 'https://api.minimax.io/v1').replace(/\/+$/, '');
+const minimaxKey = () => String(process.env.MINIMAX_API_KEY || '').trim();
+const minimaxModel = () => String(process.env.MINIMAX_MODEL || 'speech-2.8-turbo').trim();
+const PROVIDERS = ['fish', 'replicavox', 'minimax'];
 const YT_HOSTS = new Set(['youtube.com', 'www.youtube.com', 'm.youtube.com', 'music.youtube.com', 'youtu.be', 'www.youtu.be']);
 
 /*--- store (data/voices/meta.json): {voices:[{id,name,file,duration,created,source,sourceUrl,fishVoiceId,fishState,replicaCloneId,replicaState}], activeId, provider} ---*/
@@ -101,7 +104,7 @@ function loadMeta() {
 function getProvider() { const m = loadMeta(); return m.provider || 'fish'; }
 function setProvider(p) {
   const provider = String(p || '').trim().toLowerCase();
-  if (!PROVIDERS.includes(provider)) throw new Error('Provider tidak dikenal (pakai fish atau replicavox).');
+  if (!PROVIDERS.includes(provider)) throw new Error('Provider tidak dikenal (pakai fish, replicavox, atau minimax).');
   const m = loadMeta(); m.provider = provider; saveMeta(m);
   return provider;
 }
@@ -308,11 +311,78 @@ async function replicaSpeak(text, cloneId, apiKey) {
   if (!bufs.length) { const e = new Error('Replicavox mengembalikan audio kosong.'); e.provider = 'replicavox'; e.fallbackNote = 'replica-error'; throw e; }
   return Buffer.concat(bufs);
 }
+/*--- MiniMax Audio API (31 Des 2026, user punya key gratisnya) ---
+   Clone: upload POST /v1/files/upload purpose=voice_clone -> file_id,
+   lalu POST /v1/voice_clone {file_id, voice_id}. TTS: POST /v1/t2a_v2
+   {model, text, voice_setting:{voice_id}, output_format:'hex'} ->
+   data.audio hex. Catatan: docs MiniMax bilang clone kena $1,50 saat
+   pertama dipakai bunyi; user bilang akunnya free, jadi error saldo
+   dari MiniMax diteruskan apa adanya, tidak ditutupi. */
+async function minimaxCreateVoice({ title, filePath }) {
+  const key = minimaxKey();
+  if (!key) { const e = new Error('MINIMAX_API_KEY belum diisi di server.'); e.needKey = true; e.provider = 'minimax'; throw e; }
+  const buf = fs.readFileSync(filePath);
+  const fd = new FormData();
+  fd.append('purpose', 'voice_clone');
+  fd.append('file', new Blob([buf], { type: 'audio/mpeg' }), path.basename(filePath));
+  const up = await fetch(MINIMAX_BASE() + '/files/upload', {
+    method: 'POST', headers: { Authorization: 'Bearer ' + key }, body: fd,
+    signal: AbortSignal.timeout(120000)
+  });
+  const upTxt = await up.text().catch(() => '');
+  let upJ = null; try { upJ = JSON.parse(upTxt); } catch (e) {}
+  const fileId = upJ && upJ.file && upJ.file.file_id;
+  if (!up.ok || !fileId) { const e = new Error('MiniMax menolak upload suara (HTTP ' + up.status + '): ' + upTxt.slice(0, 200)); e.provider = 'minimax'; throw e; }
+  const voiceId = 'arkael' + Date.now().toString(36);
+  const r = await fetch(MINIMAX_BASE() + '/voice_clone', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ file_id: fileId, voice_id: voiceId, model: minimaxModel() }),
+    signal: AbortSignal.timeout(120000)
+  });
+  const txt = await r.text().catch(() => '');
+  let j = null; try { j = JSON.parse(txt); } catch (e) {}
+  const code = j && j.base_resp && j.base_resp.status_code;
+  if (!r.ok || (code && code !== 0)) { const e = new Error('MiniMax menolak cloning (HTTP ' + r.status + '): ' + txt.slice(0, 200)); e.provider = 'minimax'; throw e; }
+  return { minimaxVoiceId: voiceId, state: 'ready' };
+}
+async function minimaxSpeak(text, voiceId) {
+  const key = minimaxKey();
+  if (!key) { const e = new Error('MINIMAX_API_KEY belum diisi di server.'); e.needKey = true; e.provider = 'minimax'; throw e; }
+  const chunks = splitSpeakText(text, 900);
+  if (!chunks.length) { const e = new Error('MiniMax mengembalikan audio kosong.'); e.provider = 'minimax'; throw e; }
+  const bufs = await Promise.all(chunks.map(async (ch) => {
+    const r = await fetch(MINIMAX_BASE() + '/t2a_v2', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model: minimaxModel(), text: ch, stream: false, output_format: 'hex', voice_setting: { voice_id: voiceId, speed: 1, vol: 1, pitch: 0 }, audio_setting: { sample_rate: 32000, bitrate: 128000, format: 'mp3', channel: 1 } }),
+      signal: AbortSignal.timeout(120000)
+    });
+    const txt = await r.text().catch(() => '');
+    let j = null; try { j = JSON.parse(txt); } catch (e) {}
+    const hex = j && j.data && j.data.audio;
+    if (!r.ok || !hex) { const e = new Error('MiniMax TTS gagal (HTTP ' + r.status + '): ' + txt.slice(0, 200)); e.provider = 'minimax'; throw e; }
+    const buf = Buffer.from(hex, 'hex');
+    if (!buf.length) { const e = new Error('MiniMax mengembalikan audio kosong.'); e.provider = 'minimax'; throw e; }
+    return buf;
+  }));
+  return Buffer.concat(bufs);
+}
 /* Bicara lewat satu provider: daftarkan dulu ke provider itu bila belum
    (lazy — jadi upload tanpa key tetap bisa dipakai setelah key diisi).
    apiKey opsional: kunci Fish manual Dev (browser) — diutamakan atas
    kunci env bila diisi; hanya dipakai jalur Fish. */
 async function speakVia(provider, text, voice, apiKey) {
+  if (provider === 'minimax') {
+    if (!voice.minimaxVoiceId) {
+      const made = await minimaxCreateVoice({ title: voice.name, filePath: path.join(VOICES_DIR(), voice.file) });
+      voice.minimaxVoiceId = made.minimaxVoiceId; voice.minimaxState = made.state || 'ready';
+      const m = loadMeta();
+      const v = m.voices.find(x => x.id === voice.id);
+      if (v) { v.minimaxVoiceId = voice.minimaxVoiceId; v.minimaxState = voice.minimaxState; saveMeta(m); }
+    }
+    return minimaxSpeak(text, voice.minimaxVoiceId);
+  }
   if (provider === 'replicavox') {
     if (!voice.replicaCloneId) {
       const made = await replicaCreateVoice({ title: voice.name, filePath: path.join(VOICES_DIR(), voice.file) });
@@ -343,7 +413,7 @@ async function speakCustom(text, voice, apiKey) {
   if (!voice) throw new Error('Suara kustom tidak ditemukan.');
   const manualFish = String(apiKey || '').trim();
   const active = getProvider();
-  const other = active === 'replicavox' ? 'fish' : 'replicavox';
+  const other = active === 'fish' ? 'replicavox' : 'fish';
   const otherConfigured = other === 'replicavox' ? !!replicaKey() : !!(manualFish || fishKey());
   try {
     return await speakVia(active, text, voice, manualFish || undefined);
@@ -436,7 +506,7 @@ function registerDevVoice(app, opts) {
     if (!isDevReq(app, q)) { r.status(403).json({ error: 'Hanya developer.' }); return false; }
     return true;
   };
-  const pub = v => ({ id: v.id, name: v.name, duration: v.duration, created: v.created, source: v.source, fishVoiceId: v.fishVoiceId || null, fishState: v.fishState || 'no-key', replicaCloneId: v.replicaCloneId || null, replicaState: v.replicaState || 'no-key', trimmed: !!v.trimmed });
+  const pub = v => ({ id: v.id, name: v.name, duration: v.duration, created: v.created, source: v.source, fishVoiceId: v.fishVoiceId || null, fishState: v.fishState || 'no-key', replicaCloneId: v.replicaCloneId || null, replicaState: v.replicaState || 'no-key', minimaxVoiceId: v.minimaxVoiceId || null, minimaxState: v.minimaxState || 'no-key', trimmed: !!v.trimmed });
   /* Kunci Fish manual developer: header X-Fish-Key (mode raw audio) atau
      body.fishKey (mode JSON). Sama seperti kunci Pro: TIDAK pernah
      disimpan/log — hanya diteruskan ke Fish Audio. Kosong = pakai kunci
@@ -448,14 +518,14 @@ function registerDevVoice(app, opts) {
   app.get('/api/dev/voices', (q, r) => {
     if (!needDev(q, r)) return;
     const m = loadMeta();
-    r.json({ fishConfigured: !!fishKey(), fishModel: fishModel(), replicaConfigured: !!replicaKey(), replicaModel: replicaModel(), provider: m.provider || 'fish', activeId: m.activeId, voices: m.voices.map(pub) });
+    r.json({ fishConfigured: !!fishKey(), fishModel: fishModel(), replicaConfigured: !!replicaKey(), replicaModel: replicaModel(), minimaxConfigured: !!minimaxKey(), minimaxModel: minimaxModel(), provider: m.provider || 'fish', activeId: m.activeId, voices: m.voices.map(pub) });
   });
 
   /* Lihat / ganti provider suara kustom aktif ('fish' default, 'replicavox' cadangan). */
   app.get('/api/dev/voice/provider', (q, r) => {
     if (!needDev(q, r)) return;
     const m = loadMeta();
-    r.json({ ok: true, provider: m.provider || 'fish', fishConfigured: !!fishKey(), replicaConfigured: !!replicaKey() });
+    r.json({ ok: true, provider: m.provider || 'fish', fishConfigured: !!fishKey(), replicaConfigured: !!replicaKey(), minimaxConfigured: !!minimaxKey() });
   });
   app.post('/api/dev/voice/provider', (q, r) => {
     if (!needDev(q, r)) return;
@@ -807,4 +877,4 @@ function registerAiAvatar(app, opts) {
   });
 }
 
-module.exports = { registerDevVoice, registerProVoice, registerAiAvatar, resolveCustom, speakCustom, fishSpeak, fishCreateVoice, fishKey, replicaSpeak, replicaCreateVoice, replicaKey, getProvider, setProvider, loadMeta, saveMeta, _internals: { sniffAudio, sniffImage, findAvatar, cleanName, probeDuration, splitSpeakText, YT_HOSTS } };
+module.exports = { registerDevVoice, registerProVoice, registerAiAvatar, resolveCustom, speakCustom, fishSpeak, fishCreateVoice, fishKey, replicaSpeak, replicaCreateVoice, replicaKey, minimaxSpeak, minimaxCreateVoice, minimaxKey, getProvider, setProvider, loadMeta, saveMeta, _internals: { sniffAudio, sniffImage, findAvatar, cleanName, probeDuration, splitSpeakText, YT_HOSTS } };
