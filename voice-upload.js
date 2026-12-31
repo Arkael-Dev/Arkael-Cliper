@@ -233,7 +233,7 @@ async function fishSpeak(text, referenceId, apiKey) {
     const r = await fetch(FISH_BASE() + '/v1/tts', {
       method: 'POST',
       headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json', model: fishModel() },
-      body: JSON.stringify({ text: ch, reference_id: referenceId, format: 'mp3', latency: 'balanced' }),
+      body: JSON.stringify({ text: ch, reference_id: referenceId, format: 'mp3', ...(fishModel().endsWith('-free') ? {} : { latency: 'balanced' }) }), /* s3-pro-free: latency wajib dikosongkan (docs Fish), kalau diisi request bisa menggantung sampai timeout (31 Des 2026) */
       signal: AbortSignal.timeout(60000)
     });
     if (!r.ok) {
