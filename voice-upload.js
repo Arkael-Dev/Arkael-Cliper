@@ -234,7 +234,7 @@ async function fishSpeak(text, referenceId, apiKey) {
       method: 'POST',
       headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json', model: fishModel() },
       body: JSON.stringify({ text: ch, reference_id: referenceId, format: 'mp3', ...(fishModel().endsWith('-free') ? {} : { latency: 'balanced' }) }), /* s3-pro-free: latency wajib dikosongkan (docs Fish), kalau diisi request bisa menggantung sampai timeout (31 Des 2026) */
-      signal: AbortSignal.timeout(60000)
+      signal: AbortSignal.timeout(180000) /* s3-pro-free lambat: tes langsung di Adi 31 Des 2026 teks pendek 62,8 dtk HTTP 200, timeout 60 dtk membunuhnya sebelum selesai */
     });
     if (!r.ok) {
       const t = await r.text().catch(() => '');
