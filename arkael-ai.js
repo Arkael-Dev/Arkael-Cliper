@@ -1051,7 +1051,7 @@ async function asmr18Atmo(prompt,msgs,maxTok,timeoutMs,tools,toolChoice){
      bareng, yang jawab duluan dipakai, batas 60 dtk per provider. */
   const infKey=String(process.env.INFERWAY_API_KEY||'').trim();
   const uncKey=String(process.env.UNCENSOREDLABS_API_KEY||'').trim();
-  const asmrTry=async(nama,base,key,model,atmoId)=>{const o=await aiOAFull(base,key,atmoId,prompt,msgs,mt,60000,tools,toolChoice);if(!o||!o.text||isRefusal(o.text))throw new Error(nama+' menolak/kosong');return{model,atmoId,text:o.text,usage:o.usage,toolCalls:o.toolCalls||null}};
+  const asmrTry=async(nama,base,key,model,atmoId)=>{const t0=Date.now();try{const o=await aiOAFull(base,key,atmoId,prompt,msgs,mt,45000,tools,toolChoice);if(!o||!o.text||isRefusal(o.text))throw new Error(nama+' menolak/kosong');console.log('[asmr18] '+nama+' ok '+Math.round((Date.now()-t0)/1000)+'dtk');return{model,atmoId,text:o.text,usage:o.usage,toolCalls:o.toolCalls||null}}catch(e){console.log('[asmr18] '+nama+' gagal '+Math.round((Date.now()-t0)/1000)+'dtk: '+String(e.message||e).slice(0,200));throw e}};
   const asmrRace=[];
   if(infKey)asmrRace.push(asmrTry('inferway','https://api.inferway.ai/v1',infKey,'qwen-uncensored-dev','qwen/qwen4-35b-a3b-uncensored'));
   if(uncKey)asmrRace.push(asmrTry('unclabs','https://uncensoredlabs.dev/v1',uncKey,'qwen-abliterated-dev','qwen4-35b-a3b-abliterated'));
@@ -1059,28 +1059,15 @@ async function asmr18Atmo(prompt,msgs,maxTok,timeoutMs,tools,toolChoice){
   const malibuKey=String(process.env.MALIBU_API_KEY||'').trim();
   if(malibuKey){
     try{
-      const o=await aiOAFull('https://api.malibu.tech/v1',malibuKey,'glm-5.3-flash-uncensored',prompt,msgs,mt,45000,tools,toolChoice);
+      const o=await aiOAFull('https://api.malibu.tech/v1',malibuKey,'glm-5.3-flash-uncensored',prompt,msgs,mt,20000,tools,toolChoice);
       if(o&&o.text&&!isRefusal(o.text))return{model:'glm-5.3-flash-uncensored',atmoId:'glm-5.3-flash-uncensored',text:o.text,usage:o.usage,toolCalls:o.toolCalls||null};
       console.log('[asmr18] malibu menolak/kosong, lanjut yeta');
     }catch(e){console.log('[asmr18] malibu gagal, lanjut yeta: '+String(e.message||e).slice(0,200))}
   }
-  /* Yeta Uncensored: tanpa sensor, rantai Yeta (rotasi key +
-     fallback antar-model). Gagal/menolak/kosong -> lanjut MythoMax. */
-  try{
-    const y=await yetaFullChain(0,prompt,msgs,mt,timeoutMs,tools,toolChoice);
-    if(y&&y.text&&!isRefusal(y.text))return{model:y.model,atmoId:y.model,text:y.text,usage:y.usage,toolCalls:y.toolCalls||null};
-    console.log('[asmr18] yeta uncensored menolak/kosong, lanjut mythomax');
-  }catch(e){console.log('[asmr18] yeta gagal, lanjut mythomax: '+String(e.message||e).slice(0,200))}
-  let mmWhy='';
-  if(orKey){
-    try{
-      const o=await aiOAFull('https://openrouter.ai/api/v1',orKey,'gryphe/mythomax-l2-13b',prompt,msgs,mt,timeoutMs,tools,toolChoice);
-      if(!isRefusal(o.text))return{model:'mythomax',atmoId:'gryphe/mythomax-l2-13b',text:o.text,usage:o.usage,toolCalls:o.toolCalls||null};
-      mmWhy='menolak adegan';console.log('[asmr18] mythomax menolak adegan, retry mistral-large-4');
-    }catch(e){mmWhy=String(e.message||e);console.log('[asmr18] mythomax gagal, retry mistral-large-4: '+mmWhy.slice(0,500))}
-  }else{mmWhy='tanpa kunci OpenRouter';console.log('[asmr18] tidak ada kunci OpenRouter, langsung mistral-large-4')}
+  /* Yeta kuota $0 + MythoMax tanpa kunci OpenRouter (log 31 Des 2026):
+     dua langkah mati itu dibuang, langsung Mistral. */
   const o2=await aiOAFull(ATMO_BASE(),atmoKey(),miId,prompt,msgs,mt,timeoutMs,tools,toolChoice);
-  if(isRefusal(o2.text))throw new Error('ASMR: Yeta + MythoMax + Mistral sama-sama menolak adegan eksplisit. Mythomax: '+mmWhy.slice(0,220));
+  if(isRefusal(o2.text))throw new Error('ASMR: Inferway, UncensoredLabs, Malibu, dan Mistral sama-sama gagal/menolak. Coba lagi sebentar lagi.');
   return{model:'mistral-large-4',atmoId:miId,text:o2.text,usage:o2.usage,toolCalls:o2.toolCalls||null};
 }
 
