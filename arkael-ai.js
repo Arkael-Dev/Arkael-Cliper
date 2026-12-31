@@ -1045,14 +1045,21 @@ async function asmr18Atmo(prompt,msgs,maxTok,timeoutMs,tools,toolChoice){
   /* Malibu dulu (17 Des 2026): GLM 5.3 Flash Uncensored gratis
      1jt token/hari, key MALIBU_API_KEY di env server. Gagal/menolak/
      kosong -> lanjut Yeta lalu MythoMax. */
+  /* Inferway + UncensoredLabs balapan paralel (31 Des 2026, user: lama):
+     dulu berurutan, masing-masing bisa nunggu 120 dtk sebelum lanjut,
+     jadi satu balasan bisa menit-menitan. Sekarang dua-duanya jalan
+     bareng, yang jawab duluan dipakai, batas 60 dtk per provider. */
   const infKey=String(process.env.INFERWAY_API_KEY||'').trim();
-  if(infKey){try{const o=await aiOAFull('https://api.inferway.ai/v1',infKey,'qwen/qwen4-35b-a3b-uncensored',prompt,msgs,mt,Math.max(timeoutMs||0,120000),tools,toolChoice);if(o&&o.text&&!isRefusal(o.text))return{model:'qwen-uncensored-dev',atmoId:'qwen/qwen4-35b-a3b-uncensored',text:o.text,usage:o.usage,toolCalls:o.toolCalls||null};console.log('[asmr18] inferway menolak/kosong, lanjut unclabs')}catch(e){console.log('[asmr18] inferway gagal, lanjut unclabs: '+String(e.message||e).slice(0,200))}}
   const uncKey=String(process.env.UNCENSOREDLABS_API_KEY||'').trim();
-  if(uncKey){try{const o=await aiOAFull('https://uncensoredlabs.dev/v1',uncKey,'qwen4-35b-a3b-abliterated',prompt,msgs,mt,Math.max(timeoutMs||0,120000),tools,toolChoice);if(o&&o.text&&!isRefusal(o.text))return{model:'qwen-abliterated-dev',atmoId:'qwen4-35b-a3b-abliterated',text:o.text,usage:o.usage,toolCalls:o.toolCalls||null};console.log('[asmr18] unclabs menolak/kosong, lanjut malibu')}catch(e){console.log('[asmr18] unclabs gagal, lanjut malibu: '+String(e.message||e).slice(0,200))}}
+  const asmrTry=async(nama,base,key,model,atmoId)=>{const o=await aiOAFull(base,key,atmoId,prompt,msgs,mt,60000,tools,toolChoice);if(!o||!o.text||isRefusal(o.text))throw new Error(nama+' menolak/kosong');return{model,atmoId,text:o.text,usage:o.usage,toolCalls:o.toolCalls||null}};
+  const asmrRace=[];
+  if(infKey)asmrRace.push(asmrTry('inferway','https://api.inferway.ai/v1',infKey,'qwen-uncensored-dev','qwen/qwen4-35b-a3b-uncensored'));
+  if(uncKey)asmrRace.push(asmrTry('unclabs','https://uncensoredlabs.dev/v1',uncKey,'qwen-abliterated-dev','qwen4-35b-a3b-abliterated'));
+  if(asmrRace.length){try{return await Promise.any(asmrRace)}catch(e){console.log('[asmr18] inferway+unclabs gagal/menolak, lanjut malibu')}}
   const malibuKey=String(process.env.MALIBU_API_KEY||'').trim();
   if(malibuKey){
     try{
-      const o=await aiOAFull('https://api.malibu.tech/v1',malibuKey,'glm-5.3-flash-uncensored',prompt,msgs,mt,Math.max(timeoutMs||0,120000),tools,toolChoice);
+      const o=await aiOAFull('https://api.malibu.tech/v1',malibuKey,'glm-5.3-flash-uncensored',prompt,msgs,mt,45000,tools,toolChoice);
       if(o&&o.text&&!isRefusal(o.text))return{model:'glm-5.3-flash-uncensored',atmoId:'glm-5.3-flash-uncensored',text:o.text,usage:o.usage,toolCalls:o.toolCalls||null};
       console.log('[asmr18] malibu menolak/kosong, lanjut yeta');
     }catch(e){console.log('[asmr18] malibu gagal, lanjut yeta: '+String(e.message||e).slice(0,200))}
